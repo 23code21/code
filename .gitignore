@@ -1,0 +1,13 @@
+﻿target/
+target-verify/
+*.exe
+*.dll
+*.pdb
+*.idb
+*.d
+.Cargo.lock
+.vscode/
+.idea/
+*.swp
+*.swo
+~*
