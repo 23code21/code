@@ -1,0 +1,94 @@
+﻿# Milo — Local-first coding agent.
+# Copyright (c) Milo. All rights reserved.
+#
+# INERT (16.10.2026, Block ZZ): cargo reads `./.cargo/config.toml`
+# (plus `$CARGO_HOME`), never `./config.toml` — none of the settings
+# below take effect today (repo-wide grep: zero readers). Activating
+# them by moving this file is BLOCKED until the warning triage lands:
+# the per-target `-Dwarnings` would turn the ~100 triaged-accepted
+# warnings (STATUS.md §8) into local build failures. The `[alias]`
+# gates mirror real CI commands and stay usable as documentation.
+# See `.cargo/Cargo.toml` (same inert status).
+
+[build]
+# Fail fast on a missing toolchain (RUSTUP_TOOLCHAIN is set by CI).
+# Use incremental compilation for local dev; CI sets
+# `CARGO_INCREMENTAL=0` to make the build deterministic.
+incremental = true
+
+# Default target directory (relative to the workspace root).
+target-dir = "target"
+
+[env]
+# `MILO_BUILD_*` overrides were removed 16.10.2026 (Block ZZ): nothing
+# in the tree read them (repo-wide grep: zero consumers), so they
+# could not pin anything the attestation records. The toolchain
+# truth lives in `rust-toolchain.toml` (default pin) plus the
+# `rust-version` MSRV floor in the workspace `Cargo.toml`.
+# Re-adding an env default requires a reader plus a test.
+
+# Make `RUST_BACKTRACE` visible to tests without leaking it into
+# release builds.
+RUST_BACKTRACE = { value = "1", force = false }
+
+[target.'cfg(unix)']
+# On Unix, the sandbox layer requires `PR_SET_NO_NEW_PRIVS` and
+# Landlock. The crate must not be built with `-C target-feature=...`
+# that would change the kernel-visible personality.
+rustflags = [
+    # Deny any `unsafe` code that is not inside a module annotated
+    # `#[allow(unsafe_code)]`. This is a belt-and-braces against
+    # adding unsafe code without review.
+    "-Dunsafe_code",
+    # Deny every `warnings` category so a warning is a build failure.
+    # The CI gate runs with `-D warnings` anyway; this makes a local
+    # `cargo build` produce the same failure.
+    "-Dwarnings",
+    # Deny the specific lint categories the design contract requires.
+    "-Dunused",
+    "-Ddead_code",
+    "-Dunused_variables",
+    "-Dunused_imports",
+]
+
+[target.'cfg(windows)']
+# Windows uses the Job Object backend. The build is otherwise the
+# same as Unix, but `-Dunsafe_code` is relaxed for the FFI bindings
+# to `windows-sys`, which are annotated `#[allow(unsafe_code)]` in
+# `sandbox/windows.rs` and nowhere else.
+rustflags = [
+    "-Dwarnings",
+    "-Dunused",
+    "-Ddead_code",
+    "-Dunused_variables",
+    "-Dunused_imports",
+]
+
+[target.'cfg(target_os = "macos")']
+rustflags = [
+    "-Dunsafe_code",
+    "-Dwarnings",
+    "-Dunused",
+    "-Ddead_code",
+    "-Dunused_variables",
+    "-Dunused_imports",
+]
+
+[net]
+# `retry` is the number of times cargo will retry a failed registry
+# fetch. Two is a reasonable default for a flaky network; more is
+# not worth the wait.
+retry = 2
+
+[term]
+verbose = false
+color = "auto"
+
+[alias]
+# The Phase-1 gate commands the CI workflow invokes. Local use:
+#     cargo gate
+c-gate = "check --workspace --all-targets --locked"
+t-gate = "test --workspace --all-targets --locked"
+l-gate = "clippy --workspace --all-targets --all-features --locked -- -D warnings"
+f-gate = "fmt --all -- --check"
+gate = "!cargo f-gate && cargo c-gate && cargo t-gate && cargo l-gate"

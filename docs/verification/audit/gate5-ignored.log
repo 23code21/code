@@ -1,0 +1,19 @@
+﻿
+=== STAGE GATE-G-ignored-allfeatures START 00:37:04 ===
+cargo :    Compiling milo-core v0.1.0 (C:\SYSTEME\MYLO\crates\core)
+In C:\SYSTEME\MYLO\docs\verification\audit\run-gates-audit3.ps1:22 Zeichen:47
++ ... tures" $g { cargo test -p milo-core --lib --all-features --locked --  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling mi...LO\crates\core):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    Finished `test` profile [optimized] target(s) in 9m 27s
+     Running unittests src\lib.rs (target-audit\debug\deps\milo_core-ac8a7f78765c9f8a.exe)
+
+running 15 tests
+test cloud_agents::tests::cancel_during_execution_marks_job_cancelled has been running for over 60 seconds
+test cloud_agents::tests::no_executor_leaves_job_running has been running for over 60 seconds
+test cloud_agents::tests::no_executor_leaves_job_running ... ok
+test cloud_agents::tests::cancel_during_execution_marks_job_cancelled ... ok
+test cloud_agents::tests::noop_executor_cancel_race_is_safe has been running for over 60 seconds
+test cloud_agents::tests::noop_executor_drives_job_to_completion has been running for over 60 seconds

@@ -1,0 +1,16 @@
+   Compiling milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)
+apps\desktop\src-tauri\src\main.rs:12823:9: warning: unnecessary qualification
+apps\desktop\src-tauri\src\main.rs:12856:9: warning: unnecessary qualification
+apps\desktop\src-tauri\src\main.rs:12859:13: warning: unnecessary qualification
+warning: `milo-desktop` (bin "milo-desktop" test) generated 3 warnings (run `cargo fix --bin "milo-desktop" -p milo-desktop --tests` to apply 3 suggestions)
+    Finished `test` profile [unoptimized] target(s) in 21.95s
+     Running unittests src\main.rs (target\debug\deps\milo_desktop-0465d32a19d8c0ac.exe)
+
+running 4 tests
+test desktop_credit_tests::the_billing_card_shows_a_refusal_without_a_charge_figure ... ok
+test desktop_credit_tests::a_desktop_refusal_lands_in_a_bundle_the_verifier_reads ... ok
+test desktop_credit_tests::a_desktop_charge_lands_in_the_same_bundle_shape ... ok
+test desktop_credit_tests::the_billing_card_can_show_what_the_runs_cost ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.09s
+

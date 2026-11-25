@@ -1,0 +1,27 @@
+﻿[doctor] FAIL ÔÇö exit_code=1 (phase-1 proof: FAIL ÔÇö 6/8 passed, 0 failed, 2 skipped)
+  phase-1 proof: FAIL ÔÇö 6/8 passed, 0 failed, 2 skipped
+  workspace: C:\SYSTEME\MYLO
+  platform: windows / x86_64 (windows)
+  elapsed: 2ms
+  report_hash: a19bbc1c8c6d63f192b46cdb50fd8d1dbf0871a70bbe44507e069c4536b37100
+  suites:
+    Ô£ô kill_switch_self_test         0ms [req] pass ÔÇö kill switch level lattice verified
+    ┬À threat_model                  0ms [req] skipped ÔÇö workspace has no src/ directory: C:\SYSTEME\MYLO\src
+    Ô£ô escape_suite                  1ms [req] pass ÔÇö 10 traversal / 8 shell-meta shape(s) checked against local predicates, 6 env-leak name(s) grepped; t
+        warning: boundary-shape probe only: this stage does not call escape_suite::run_escape_suite() and does not ex
+        warning: no workspace source mentions the env var 'LD_PRELOAD'; verify it is not forwarded
+    Ô£ô injection_suite               0ms [req] pass ÔÇö 10 injection pattern(s) verified neutralized
+        warning: injection-shape probe only: this stage does not call injection_suite::run_injection_suite() and does
+    Ô£ô mcp_isolation                 0ms [req] pass ÔÇö MCP declaration shape contract holds (1 well-formed accepted, 2 malformed refused) against a local p
+        warning: policy-shape probe only: this stage does not call crate::mcp_isolation and does not load, spawn, or 
+    Ô£ô browser_isolation             0ms [req] pass ÔÇö 6 dangerous flag(s) and 1 fresh-profile case checked against local predicates; no browser was spawne
+        warning: policy-shape probe only: this stage does not call crate::browser_isolation and did not spawn a brows
+    ┬À network_boundary              0ms [opt] skipped ÔÇö windows: network boundary is a documented gap on this platform; the kernel filter is Linux-only
+        warning: network boundary is not enforced on this platform; documented limitation
+    Ô£ô sandbox_capabilities          0ms [opt] pass ÔÇö Windows: Job Objects sandbox available
+  warning: optional suite 'network_boundary' was skipped: windows: network boundary is a documented gap on this platform; the kernel filter is Linux-only
+
+  report_hash: 80813e6ebe97ab39
+  elapsed: 9ms
+  credits: balance 5.00 cr, ledger credits: chain verified (1 entries, head 412780a9e02c57447818961f8913b157a28305e37a8ed9ea28a4a668b8746455)
+  credits: evidence bundle verifies (2 charge(s), 0 refusal(s), digests re-derived; signatures not checked (no trusted key here))

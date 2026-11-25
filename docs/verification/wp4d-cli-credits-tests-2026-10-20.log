@@ -1,0 +1,24 @@
+   Compiling milo-core v0.1.0 (C:\Users\Toru\AppData\Local\Temp\opencode\milo-wp4c\crates\core)
+   Compiling milo-cli v0.1.0 (C:\Users\Toru\AppData\Local\Temp\opencode\milo-wp4c\crates\cli)
+    Finished `test` profile [unoptimized] target(s) in 4m 11s
+     Running unittests src\lib.rs (C:\Users\Toru\AppData\Local\Temp\opencode\milo-verify\debug\deps\milo_cli-8725f25d138c9e65.exe)
+
+running 15 tests
+test credits::tests::the_ledger_path_is_decided_in_one_place ... ok
+test credits::tests::quote_requires_a_cost_in_micro_usd ... ok
+test credits::tests::history_defaults_to_twenty_and_accepts_zero_for_all ... ok
+test credits::tests::reap_zero_means_use_the_policy_ttl ... ok
+test credits::tests::status_is_the_default_free_form ... ok
+test credits::tests::grant_requires_both_an_amount_and_a_reason ... ok
+test credits::tests::verify_parse ... ok
+test credits::tests::reap_refuses_a_negative_age ... ok
+test credits::tests::grant_without_a_reason_is_refused_by_the_ledger ... ok
+test credits::tests::reap_zero_never_releases_everything ... ok
+test credits::tests::history_is_empty_and_successful_before_any_run ... ok
+test credits::tests::verify_on_a_fresh_directory_is_ok_not_broken ... ok
+test credits::tests::quote_is_pure_and_charges_nothing ... ok
+test credits::tests::grant_then_status_round_trips_and_verifies ... ok
+test credits::tests::history_refuses_to_quote_a_bundle_that_does_not_verify ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.10s
+

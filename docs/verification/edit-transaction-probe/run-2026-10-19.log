@@ -1,0 +1,62 @@
+﻿PASS  pure identical files report 0% change
+PASS  pure full rewrite of equal length reports high change
+PASS  pure bom drop is detected
+PASS  pure trailing newline is advisory
+PASS  pure crlf->lf is blocking
+PASS  pure second owner refused
+PASS  pure expiry reaps
+PASS  pure committed is terminal
+PASS  pure open->prepared is legal, open->committed is not
+PASS  s1 edit landed
+PASS  s1 not a rebase
+PASS  s1 after_hash describes disk
+PASS  s2 crlf->lf refused
+PASS  s2 file untouched
+PASS  s3 bom survives
+PASS  s4 rebased
+PASS  s4 our change survived
+PASS  s4 their change survived
+PASS  s4 hash describes the merged file
+PASS  s4 rebase surfaced as a warning
+PASS  s5 conflict refused
+PASS  s5 file untouched
+PASS  s5 no conflict markers on disk
+PASS  s6 lease blocks
+PASS  s6 blocked writer wrote nothing
+PASS  s7 applied
+PASS  s7 restored
+PASS  s7 state is RolledBack
+PASS  s8 rollback did NOT clobber the later edit
+PASS  s8 reported as not clean
+PASS  s9 restored
+PASS  s9 counted one revert
+PASS  s9 second pass is idempotent
+PASS  s10 generated detected and warned
+PASS  s11 duplicate refused
+PASS  s12 committed
+PASS  s12 undo restored the original
+PASS  s12 undo reported the restore
+PASS  s12 undo is idempotent
+PASS  s13 undo did not clobber
+PASS  s13 undo reported the skip
+PASS  s14 stale second entry refused
+PASS  s14 first entry NOT applied (all-or-nothing)
+PASS  s15 retention is bounded
+PASS  s16 editor edit landed
+PASS  s16 after_hash describes disk
+PASS  s16 transaction id reported
+PASS  s16 no-op reports no transaction
+PASS  s16 rename applied
+PASS  s16 rename reports a transaction
+PASS  s16 real merge kept our change
+PASS  s16 real merge kept their change
+PASS  s16 external change is detected and reported
+PASS  s16 hash describes the merged file
+PASS  s18 extractor finds both symbols
+PASS  s18 editing alpha keeps beta
+PASS  s18 editing alpha applies the change
+PASS  s18 deleting alpha keeps beta
+PASS  s19 real merge refuses overlapping changes
+PASS  s19 file untouched by the refusal
+PASS  s19 no conflict markers reached disk
+61 passed, 0 failed

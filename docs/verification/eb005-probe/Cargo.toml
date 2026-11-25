@@ -1,0 +1,20 @@
+[package]
+name = "f005fix"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+# `Win32_Security` is not optional here: CreateJobObjectW takes a
+# *const SECURITY_ATTRIBUTES, and windows-sys gates the function on
+# the feature that defines that type. Without it the symbol does not
+# exist at all, and the error reads as "no CreateJobObjectW in
+# Win32::System::JobObjects" rather than "missing feature".
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[profile.release]
+opt-level = 2

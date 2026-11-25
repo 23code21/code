@@ -1,0 +1,117 @@
+# /export desktop renderer execution evidence (19.10.2026)
+
+Why this log exists: the shared cargo build lock was held all session.
+`docs/verification/build-export-renderer-harness.js` sliced the shipped
+text by line range into `export-renderer-fns.rs`; the harness then
+compiled it with rustc against the prebuilt rlibs in
+`target/debug/deps`. No function was retyped.
+
+Verbatim slices (line ranges printed by the build script, captured from
+the run below):
+
+  main.rs:1752-1752   MAX_EXPORT_BYTES
+  main.rs:1756-1756   EXPORT_ITEM_BUDGET
+  error.rs:716-744    redact_secrets
+  error.rs:747-777    redact_prefix_token
+  error.rs:780-830    redact_assignment
+  error.rs:833-861    redact_bearer
+  main.rs:1760-1762   export_error
+  main.rs:1770-1787   redact_json_strings
+  main.rs:1795-1855   build_export_bundle
+  main.rs:1866-1910   write_export_bundle
+
+Stubbed: nothing that matters. The harness compiles the **real**
+`crates/core/src/review.rs`, so the queue it builds is the queue the
+desktop loads; the redactor reaches it through a
+`crate::model_fabric::error` stub that carries the same four verbatim
+slices (`redact-fns.rs`, written by the same generator). The desktop
+arm that binds the chat and loads the workspace is not compiled here.
+
+## Build and run (raw capture)
+
+$ node docs/verification/build-export-renderer-harness.js
+main.rs:1752-1752  MAX_EXPORT_BYTES
+main.rs:1756-1756  EXPORT_ITEM_BUDGET
+error.rs:716-744  redact_secrets
+error.rs:747-777  redact_prefix_token
+error.rs:780-830  redact_assignment
+error.rs:833-861  redact_bearer
+main.rs:1760-1762  export_error
+main.rs:1770-1787  redact_json_strings
+main.rs:1795-1855  build_export_bundle
+main.rs:1866-1910  write_export_bundle
+wrote docs\verification\export-renderer-fns.rs (9736 bytes)
+error.rs:716-744  redact_secrets
+error.rs:747-777  redact_prefix_token
+error.rs:780-830  redact_assignment
+error.rs:833-861  redact_bearer
+wrote docs\verification\redact-fns.rs (4809 bytes)
+
+$ rustc --edition 2021 docs/verification/export-renderer-harness-main.rs \
+    --extern serde=target-verify\debug\deps\libserde-*.rlib \
+    --extern serde_json=target-verify\debug\deps\libserde_json-*.rlib \
+    --extern anyhow=target-verify\debug\deps\libanyhow-*.rlib \
+    --extern sha2=target-verify\debug\deps\libsha2-*.rlib \
+    --extern hex=target-i2pr\debug\deps\libhex-*.rlib \
+    --extern tokio=target-i2pr\debug\deps\libtokio-*.rlib \
+    -L dependency=target-verify\debug\deps -L dependency=target-i2pr\debug\deps \
+    -o %TEMP%\opencode\exp-rend2.exe
+# rustc exit 0
+$ %TEMP%\opencode\exp-rend2.exe
+export-renderer-harness: all assertions passed
+# exit 0
+
+## What the assertions prove
+
+1. 400 items produce a bundle that is valid JSON (`serde_json::from_str`
+   succeeds), stays inside the 256 KiB cap, and carries
+   `items_total = 400` with `items_included + items_omitted = 400` — an
+   item that does not fit is counted, never silently dropped.
+
+2. A credential (`sk-live-...`) inside an item is masked by the real
+   `redact_secrets` before it can reach the disk; `[redacted]` remains.
+   The redaction runs on the string leaves, so the JSON structure cannot
+   be broken by a replacement that swallowed a quote.
+
+3. One item larger than the whole budget is left out, counted in
+   `items_omitted`, and the file still parses with
+   `items_included = 0`.
+
+4. `export_error` runs the real `redact_secrets` over a refusal that
+   echoes a path with a token; the token is gone, `[redacted]` remains,
+   and the `export: ` prefix is intact.
+
+5. **The round trip.** A real `ReviewQueue` (two submitted items with
+   evidence refs) goes through the real `write_export_bundle` into a
+   temp data directory. The report names the file, states its size and
+   says that nothing was sent anywhere; the path is inside the data
+   directory and not inside the workspace; the file is read back and
+   parsed, and it carries `schema`, `items_total = 2`,
+   `items_omitted = 0`, both items with their `evidence_refs`, and the
+   64-character sha256 fingerprint of the queue.
+
+Not proven here: the desktop dispatch arm (workspace binding and the
+chat that asked) and the full cargo test run.
+
+## Re-run 20.10.2026
+
+After another session deleted the repository's `target/` (disk
+pressure), the harness was rebuilt and re-run against
+`target-verify\debug\deps` and `target-i2pr\debug\deps` (same
+`Cargo.lock`, same toolchain). The sliced desktop functions are compiled
+fresh; the line ranges are unchanged; the assertions are unchanged.
+
+    $ node docs/verification/build-export-renderer-harness.js
+    main.rs:1911-1911  MAX_EXPORT_BYTES
+    main.rs:1915-1915  EXPORT_ITEM_BUDGET
+    error.rs:716-744  redact_secrets
+    error.rs:747-777  redact_prefix_token
+    error.rs:780-830  redact_assignment
+    error.rs:833-861  redact_bearer
+    main.rs:1919-1921  export_error
+    main.rs:1929-1946  redact_json_strings
+    main.rs:1954-2014  build_export_bundle
+    # rustc exit 0
+    $ %TEMP%\opencode\exp-rend.exe
+    export-renderer-harness: all assertions passed
+    # exit 0

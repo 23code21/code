@@ -1,0 +1,15 @@
+﻿cargo : crates\cli\src\lib.rs:247:15: warning: unnecessary qualification
+In Zeile:1 Zeichen:268
++ ... \opencode"; cargo check -p milo-cli --tests -j 4 --message-format sho ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (crates\cli\src\...y qualification:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+crates\cli\src\lib.rs:2035:40: warning: unnecessary qualification
+crates\cli\src\lib.rs:3954:27: warning: unnecessary qualification
+crates\cli\src\lib.rs:2845:25: warning: trivial numeric cast: `u8` as `u8`
+crates\cli\src\lib.rs:780:4: warning: function `warn_if_model_outside_fabric` is never used
+    Checking milo-cli v0.1.0 (C:\Users\Toru\AppData\Local\Temp\opencode\milo-wp4c\crates\cli)
+warning: `milo-cli` (lib) generated 5 warnings (run `cargo fix --lib -p milo-cli` to apply 3 suggestions)
+warning: `milo-cli` (lib test) generated 5 warnings (5 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.21s

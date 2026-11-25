@@ -1,0 +1,25 @@
+==== check attempt 1/12 19.10.2026  9:44:13,51 
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+check attempt 1 failed, waiting 60s 
+==== check attempt 2/12 19.10.2026  9:44:13,51 
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+check attempt 2 failed, waiting 60s 
+==== check attempt 3/12 19.10.2026  9:44:13,51 
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+check attempt 3 failed, waiting 60s 
+==== check attempt 4/12 19.10.2026  9:44:13,51 
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory

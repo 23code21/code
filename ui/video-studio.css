@@ -1,0 +1,724 @@
+/* ============================================================================
+   Milo - Video Studio (video-studio.js).
+
+   Styles for the video workspace: project list, conversation, generation
+   cards, video player, settings and the credit estimate.
+
+   Kept in its own file on purpose, for the same reason ide-engineering.css
+   is: this module is mounted from ide.js and must be able to evolve without
+   a rewrite of the workbench stylesheet. Every selector is namespaced
+   (`.st-*`, `#view-video`) so it cannot collide with ide.css, and every
+   colour is a token from ide.css so light mode is inherited rather than
+   duplicated.
+
+   CSP note: `style-src 'self'` carries no 'unsafe-inline', so this has to
+   be a real stylesheet linked from ide.html, not a <style> element the
+   module injects.
+
+   Load AFTER ide.css and ide-engineering.css so these rules win on equal
+   specificity.
+   ========================================================================== */
+
+/* ---- layout --------------------------------------------------------------
+   Three columns on a wide window: projects, conversation, settings. The
+   settings column is progressive disclosure, not decoration - it holds
+   every control that is optional for a first render and mandatory for a
+   fifth one. Below 1180px it becomes an overlay drawer, below 820px the
+   project list does the same. Neither column is ever removed from the
+   DOM, so a control cannot disappear because the window got smaller. */
+
+#view-video.studio {
+  overflow: hidden;
+}
+
+.studio {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr) 288px;
+  min-height: 0;
+  width: 100%;
+}
+
+/* ---- projects ------------------------------------------------------------
+   A scrollable list, not a tree: a video project is flat, and a tree would
+   imply a hierarchy that does not exist. */
+
+.st-projects {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--edge);
+  background: var(--panel);
+}
+
+.st-projects-head {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.st-projects-head .st-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.st-projects-head input[type="search"] {
+  width: 100%;
+  appearance: none;
+  font: 400 12.5px var(--sans);
+  color: var(--fg);
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-sm);
+  padding: 6px 9px;
+}
+
+.st-projects-head input[type="search"]::placeholder { color: var(--dim); }
+.st-projects-head input[type="search"]:focus {
+  border-color: var(--edge-2);
+  outline: 0;
+}
+
+.st-project-list {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 6px 8px 18px;
+}
+
+.st-project {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  appearance: none;
+  font: 400 13px/1.35 var(--sans);
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.st-project:hover { background: var(--raised); }
+
+.st-project.on {
+  background: var(--raised);
+  border-color: var(--edge-2);
+}
+
+.st-project .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-project .s {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font: 400 11.5px var(--mono);
+}
+
+/* The live dot is the ONLY status signal a project row carries. It is
+   driven by a real job state from the backend, never by a timer. */
+.st-live {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+.st-live.on { animation: st-pulse 1.6s var(--ease) infinite; }
+
+@keyframes st-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-live.on { animation: none; opacity: 1; }
+}
+
+.st-projects-foot {
+  flex: none;
+  padding: 10px 12px;
+  border-top: 1px solid var(--edge);
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* Status filters. Three small buttons rather than a dropdown: a studio
+   with a handful of projects does not need a menu to answer "what is
+   running right now". */
+.st-filters {
+  display: flex;
+  gap: 4px;
+  padding: 8px 2px 4px;
+}
+
+.st-filters button {
+  flex: 1;
+  appearance: none;
+  font: 400 11px/1 var(--sans);
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-sm);
+  padding: 5px 4px;
+  cursor: pointer;
+  transition: color 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.st-filters button:hover { color: var(--fg); border-color: var(--edge-2); }
+.st-filters button[aria-pressed="true"] {
+  color: var(--fg);
+  border-color: var(--edge-2);
+  background: var(--raised);
+}
+
+/* ---- main column --------------------------------------------------------- */
+
+.st-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.st-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.st-head .st-title {
+  font: 600 15px/1.3 var(--sans);
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-head .st-title[contenteditable="true"] {
+  outline: 1px solid var(--edge-2);
+  border-radius: 6px;
+  padding: 1px 4px;
+}
+
+.st-ready {
+  color: var(--dim);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-ready.bad { color: var(--fg); }
+
+.st-thread {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 18px 20px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.st-msg {
+  max-width: 74ch;
+}
+
+.st-msg .who {
+  color: var(--dim);
+  font: 500 10px/1 var(--sans);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.st-msg .body {
+  font-size: 13.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.st-msg.user .body {
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  background: var(--raised);
+}
+
+.st-msg.system .body,
+.st-msg.assistant .body {
+  color: var(--fg);
+}
+
+.st-msg.system .body {
+  color: var(--muted);
+  font: 400 12px var(--mono);
+}
+
+/* The in-flight marker for an assistant turn.
+ *
+ * An activity indicator, not a message: it is removed when the real
+ * transcript arrives and is never persisted, so it cannot be read back
+ * as something the assistant said. The three dots are a CSS animation
+ * on a fixed element rather than growing text, so nothing here can be
+ * mistaken for output. */
+.st-thinking {
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.st-thinking::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dim);
+  box-shadow: 10px 0 0 var(--dim), 20px 0 0 var(--dim);
+  animation: st-breathe 1.4s var(--ease) infinite;
+}
+
+@keyframes st-breathe {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-thinking::after { animation: none; opacity: 0.6; }
+}
+
+/* ---- attachments in the transcript --------------------------------------- */
+
+.st-attach-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.st-attach {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--raised);
+}
+
+.st-attach img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.st-attach .x {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--edge-2);
+  background: var(--panel);
+  color: var(--fg);
+  font: 400 11px/1 var(--sans);
+  cursor: pointer;
+}
+
+.st-attach .x:hover { background: var(--raised); border-color: var(--edge-2); }
+
+/* ---- generation card -----------------------------------------------------
+   The card is the unit of truth about a render: state, model, settings,
+   what it was quoted and what it was settled at. It never shows a
+   percentage the provider did not report - an indeterminate bar is the
+   honest rendering of "the provider has not said how far along it is". */
+
+.st-card {
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  background: var(--panel);
+  overflow: hidden;
+  max-width: 78ch;
+}
+
+.st-card.live { border-color: var(--edge-2); }
+.st-card.failed { border-color: var(--edge-2); }
+
+.st-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.st-card-head .st-state {
+  font: 500 11px/1 var(--sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.st-card-head .st-when {
+  margin-left: auto;
+  color: var(--dim);
+  font: 400 11px var(--mono);
+}
+
+.st-bar {
+  height: 2px;
+  background: var(--edge);
+  overflow: hidden;
+}
+
+.st-bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--fg);
+  transition: width 400ms var(--ease);
+}
+
+/* Indeterminate: a moving segment, not a growing bar. The width never
+   reaches the end, so nothing here claims a completion percentage. */
+.st-bar.indet > i {
+  width: 34%;
+  animation: st-slide 1.5s var(--ease) infinite;
+}
+
+@keyframes st-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(295%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-bar.indet > i { animation: none; width: 100%; opacity: 0.4; }
+}
+
+.st-card-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.st-prompt {
+  font: 400 12.5px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+}
+
+.st-kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+
+.st-kv dt { color: var(--dim); }
+.st-kv dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+
+.st-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.st-card-error {
+  padding: 10px 12px;
+  border-top: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.st-video {
+  width: 100%;
+  max-height: 380px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  display: block;
+}
+
+/* ---- composer ------------------------------------------------------------ */
+
+.st-composer {
+  flex: none;
+  border-top: 1px solid var(--edge);
+  background: var(--panel);
+  padding: 12px 18px 14px;
+}
+
+.st-composer-box {
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  background: var(--raised);
+  padding: 10px 12px;
+}
+
+.st-composer-box:focus-within { border-color: var(--edge-2); }
+
+.st-composer textarea {
+  width: 100%;
+  appearance: none;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: 400 13.5px/1.55 var(--sans);
+  min-height: 44px;
+  max-height: 220px;
+}
+
+.st-composer textarea:focus { outline: 0; }
+.st-composer textarea::placeholder { color: var(--dim); }
+
+.st-composer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.st-composer-row .grow { flex: 1; }
+
+.st-est {
+  color: var(--muted);
+  font: 400 11.5px var(--mono);
+  white-space: nowrap;
+}
+
+.st-est.bad { color: var(--fg); }
+
+.st-drag {
+  border-color: var(--edge-2);
+  background: var(--panel);
+}
+
+/* ---- settings pane -------------------------------------------------------- */
+
+.st-settings {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--edge);
+  background: var(--panel);
+  padding: 14px 14px 26px;
+}
+
+.st-settings .sheet-label { margin-top: 16px; }
+
+.st-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.st-field > span {
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
+.st-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.st-seg button {
+  appearance: none;
+  font: 400 11.5px/1 var(--sans);
+  color: var(--muted);
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-sm);
+  padding: 6px 8px;
+  cursor: pointer;
+  transition: background 140ms var(--ease), color 140ms var(--ease),
+    border-color 140ms var(--ease);
+}
+
+.st-seg button:hover:not(:disabled) { color: var(--fg); border-color: var(--edge-2); }
+.st-seg button[aria-pressed="true"] { color: var(--solid-ink); background: var(--solid); border-color: var(--solid); }
+.st-seg button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.st-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0;
+  border-top: 1px solid var(--edge);
+}
+
+.st-toggle:first-of-type { border-top: 0; }
+.st-toggle label { flex: 1; font-size: 12.5px; }
+
+.st-toggle input {
+  appearance: none;
+  width: 30px;
+  height: 17px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--raised);
+  position: relative;
+  cursor: pointer;
+  flex: none;
+}
+
+.st-toggle input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 140ms var(--ease), background 140ms var(--ease);
+}
+
+.st-toggle input:checked { background: var(--solid); border-color: var(--solid); }
+.st-toggle input:checked::after { transform: translateX(13px); background: var(--solid-ink); }
+.st-toggle input:disabled { opacity: 0.4; cursor: not-allowed; }
+.st-toggle input:focus-visible { outline: 1px solid var(--muted); outline-offset: 2px; }
+
+.st-toggle.off label { color: var(--dim); }
+
+/* A capability the model does not have says so in words. A control that is
+   simply absent reads as "this version does not know about it"; a greyed
+   control with a title reads as "this model cannot do it", which is the
+   fact. */
+.st-unsupported {
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.5;
+  margin: -4px 0 10px;
+}
+
+.st-cost {
+  border: 1px solid var(--edge);
+  border-radius: var(--r-sm);
+  padding: 10px 11px;
+  background: var(--raised);
+}
+
+.st-cost .n {
+  font: 500 15px/1.2 var(--sans);
+  letter-spacing: -0.01em;
+}
+
+.st-cost .d {
+  margin-top: 5px;
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.st-cost.short .n { color: var(--fg); }
+
+/* ---- the prompt under edit ----------------------------------------------
+   The field the assistant's proposal lands in. It is the value that gets
+   submitted, so it is a textarea with the app's own type, not a
+   monospace preview: this is prose the user reads, not code. */
+
+.st-prompt-input {
+  width: 100%;
+  appearance: none;
+  resize: vertical;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-sm);
+  background: var(--raised);
+  color: var(--fg);
+  font: 400 12.5px/1.55 var(--sans);
+  padding: 8px 9px;
+  min-height: 76px;
+}
+
+.st-prompt-input:focus { border-color: var(--edge-2); outline: 0; }
+.st-prompt-input::placeholder { color: var(--dim); }
+
+/* ---- responsive ---------------------------------------------------------- */
+
+.st-scrim {
+  display: none;
+}
+
+.st-only-narrow {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .studio { grid-template-columns: 236px minmax(0, 1fr); }
+
+  .st-settings {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 300px;
+    z-index: 20;
+    border-left: 1px solid var(--edge-2);
+    transform: translateX(100%);
+    transition: transform 180ms var(--ease);
+  }
+
+  #view-video.studio.drawer-settings .st-settings { transform: none; }
+  #view-video.studio.drawer-settings .st-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 19;
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+  }
+
+  .st-only-narrow { display: inline-flex; }
+}
+
+@media (max-width: 820px) {
+  .studio { grid-template-columns: minmax(0, 1fr); }
+
+  .st-projects {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 260px;
+    z-index: 20;
+    border-right: 1px solid var(--edge-2);
+    transform: translateX(-100%);
+    transition: transform 180ms var(--ease);
+  }
+
+  #view-video.studio.drawer-projects .st-projects { transform: none; }
+  .st-msg { max-width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-settings,
+  .st-projects { transition: none; }
+}

@@ -1,0 +1,30 @@
+Milo verification manifest (partial — compile gates only)
+==========================================================
+generated:   2026-10-14T09:49:09Z
+repo root:   C:\SYSTEME\MYLO
+producer:    autonomous session 14.10.2026 (no full-script run;
+             box saturated by foreign suites, see README memory note)
+
+toolchain
+---------
+rustc:       rustc 1.99.0 (b940084d7 2026-09-28)
+cargo:       cargo 1.99.0 (5f94df478 2026-08-27)
+pinned by:   channel = "stable" (rust-toolchain.toml)
+
+stage results
+-------------
+  cargo-check-lib            exit=0    -> check-lib.out
+    command: cargo check -p milo-core --locked
+    result:  "milo-core (lib) generated 44 warnings", no errors
+  cargo-check-all-targets    exit=0    -> check-all-targets.out
+    command: cargo check -p milo-core --all-targets --locked
+    result:  lib 44 warnings, lib-test 195 warnings, no errors
+
+  files in this directory are verbatim command output, unedited.
+
+RESULT: PASS (compile gates only)
+NOT covered by this manifest: fmt gate (red, pre-existing, see
+STATUS.md), test execution, doc tests, release build, ignored
+suites. Those stages need a quiet box and a full
+run-full-verification pass (see README.md). Nothing here upgrades
+any IMPLEMENTED claim beyond "compiles".

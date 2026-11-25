@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="description" content="MYLO Studios - autonome Filmproduktion." />
+  <title>MYLO Studios</title>
+  <link rel="icon" type="image/png" href="milo.png" />
+  <!-- Load order is load order: the workbench stylesheet first (tokens and
+       the light/dark flip), then this window's own. `style-src 'self'` has no
+       'unsafe-inline', so both are real files and nothing below sets a style
+       attribute. -->
+  <link rel="stylesheet" href="ide.css" />
+  <link rel="stylesheet" href="milo-studios.css" />
+</head>
+<body class="ms-body">
+<div id="ms-root" class="ms-root" data-boot="pending">
+
+  <!-- ===================== left: projects + stations ===================== -->
+  <aside class="ms-left" aria-label="Productions and stations">
+
+    <header class="ms-brand">
+      <img class="ms-mark" src="milo.png" alt="" draggable="false" />
+      <div class="ms-brand-txt">
+        <strong>MYLO Studios</strong>
+        <span id="ms-brand-sub" class="ms-brand-sub">Autonomous film production</span>
+      </div>
+    </header>
+
+    <!-- Three independent facts, each of which can be false, and each of
+         which names the thing that is missing. A single green light would be
+         lying twice out of three times. -->
+    <section id="ms-readiness" class="ms-ready" aria-label="Readiness"></section>
+
+    <div class="ms-projects-head">
+      <label class="vh" for="ms-project-filter">Filter productions</label>
+      <input id="ms-project-filter" type="search" placeholder="Productions" spellcheck="false" autocomplete="off" />
+      <button id="ms-new" type="button" class="ms-ibtn" title="New production (Ctrl+Shift+N)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+        <span class="vh">New production</span>
+      </button>
+    </div>
+
+    <div id="ms-project-list" class="ms-project-list" role="list" aria-label="Productions"></div>
+
+    <!-- Station rail for the open production. Every entry is a real station
+         the surface can show; nothing here is decoration. -->
+    <nav id="ms-stages" class="ms-stages" role="tablist" aria-orientation="vertical" aria-label="Stations"></nav>
+
+    <footer class="ms-left-foot">
+      <div id="ms-budget-mini" class="ms-budget-mini"></div>
+    </footer>
+  </aside>
+
+  <!-- ===================== centre: the station ===================== -->
+  <main class="ms-main">
+    <header class="ms-bar">
+      <div class="ms-bar-l">
+        <h1 id="ms-title" class="ms-title" title="Double-click to rename">No production</h1>
+        <span id="ms-sub" class="ms-sub"></span>
+      </div>
+      <div class="ms-bar-r">
+        <span id="ms-run-state" class="ms-run" hidden></span>
+        <button id="ms-run" type="button" class="ms-btn solid" title="Produce, or continue a run">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5l11 6.5-11 6.5z"/></svg>
+          <span>Produce</span>
+        </button>
+        <button id="ms-pause" type="button" class="ms-btn" title="Pause (the checkpoint is kept)" disabled>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4h3v12H6zM11 4h3v12h-3z"/></svg>
+          <span>Pause</span>
+        </button>
+        <button id="ms-theme" type="button" class="ms-ibtn" title="Switch appearance">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.4 4.4l1.4 1.4M14.2 14.2l1.4 1.4M15.6 4.4l-1.4 1.4M5.8 14.2l-1.4 1.4"/></svg>
+          <span class="vh">Switch appearance</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="ms-progress" class="ms-progress" aria-label="Production progress"></div>
+
+    <section id="ms-stage" class="ms-stage" role="tabpanel" aria-live="polite"></section>
+  </main>
+
+  <!-- ===================== right: inspector ===================== -->
+  <aside id="ms-inspector" class="ms-inspector" aria-label="Inspector">
+    <div class="ms-insp-tabs" role="tablist" aria-label="Inspector">
+      <button type="button" class="ms-insp-tab" role="tab" data-insp="controls" aria-selected="true">Direction</button>
+      <button type="button" class="ms-insp-tab" role="tab" data-insp="agents" aria-selected="false">Agents</button>
+      <button type="button" class="ms-insp-tab" role="tab" data-insp="cost" aria-selected="false">Cost</button>
+    </div>
+    <div id="ms-insp-body" class="ms-insp-body"></div>
+  </aside>
+
+  <button id="ms-insp-toggle" type="button" class="ms-insp-toggle" title="Show or hide the inspector">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4l-5 6 5 6"/></svg>
+    <span class="vh">Inspector</span>
+  </button>
+
+  <!-- ===================== new production dialog ===================== -->
+  <div id="ms-new-modal" class="ms-modal" hidden>
+    <div class="ms-dialog" role="dialog" aria-modal="true" aria-labelledby="ms-new-title">
+      <h2 id="ms-new-title">New production</h2>
+      <p class="ms-dialog-note">
+        Ein Satz genuegt. Aus ihm entstehen Story, Szenen, Shots, Prompts und die
+        Schnittfassung - begrenzt durch das Budget, das du hier setzt.
+      </p>
+
+      <div class="ms-field">
+        <label for="ms-new-name">Title</label>
+        <input id="ms-new-name" type="text" maxlength="120" placeholder="The harbour in the fog" spellcheck="false" autocomplete="off" />
+      </div>
+
+      <div class="ms-field">
+        <label for="ms-new-brief">Creative direction</label>
+        <textarea id="ms-new-brief" rows="7" maxlength="4000" spellcheck="false"
+          placeholder="A noir crime film: a customs officer opens a parcel he should not have opened. 90 seconds, no dialogue, atmosphere only."></textarea>
+        <span id="ms-new-brief-count" class="ms-hint">0 / 4000</span>
+      </div>
+
+      <div class="ms-grid2">
+        <div class="ms-field">
+          <label for="ms-new-duration">Target duration (seconds)</label>
+          <input id="ms-new-duration" type="number" min="4" max="600" step="1" value="30" />
+        </div>
+        <div class="ms-field">
+          <label for="ms-new-budget">Budget (EUR)</label>
+          <input id="ms-new-budget" type="number" min="0" max="100000" step="0.5" value="5" />
+        </div>
+      </div>
+
+      <div class="ms-grid2">
+        <div class="ms-field">
+          <label for="ms-new-ratio">Format</label>
+          <select id="ms-new-ratio">
+            <option value="21:9">21:9</option>
+            <option value="16:9" selected>16:9</option>
+            <option value="4:3">4:3</option>
+            <option value="1:1">1:1</option>
+            <option value="3:4">3:4</option>
+            <option value="9:16">9:16</option>
+          </select>
+        </div>
+        <div class="ms-field">
+          <label for="ms-new-res">Resolution</label>
+          <select id="ms-new-res">
+            <option value="480p">480p</option>
+            <option value="720p">720p</option>
+            <option value="1080p" selected>1080p</option>
+          </select>
+        </div>
+      </div>
+      <!-- There is no frame-rate field here, and there used to be one: a
+           select offering 24, 25 and 30 that the backend never read, so
+           every choice but 24 was discarded without a word. The film's
+           rate is not a parameter of a production - the cut takes the
+           rate of the clips it joins - and a control the product does
+           not have is a lie in the form. -->
+
+      <div class="ms-field">
+        <label for="ms-new-autonomy">Autonomy</label>
+        <select id="ms-new-autonomy">
+          <!-- Exactly the three levels the core has (`Autonomy::ALL`).
+               This list used to start with a `manual` option that had no
+               backend variant; the server silently fell back to
+               `supervised`, so picking "nothing runs by itself" produced
+               a production that renders and spends unattended. The
+               closest real level is `guided`, and it is honest about what
+               it is: the same two paid checkpoints as `supervised`
+               (before the first render and before delivery), with the
+               plan shown for acceptance first. No level stops after
+               every station; a label promising that would be a lie. -->
+          <option value="guided" selected>Guided - the plan is shown for approval, with a gate before the render and before the delivery</option>
+          <option value="supervised">Supervised - produces and checks automatically up to the approvals</option>
+          <option value="autonomous">Autonomous - runs until the budget is spent</option>
+        </select>
+        <span id="ms-new-autonomy-note" class="ms-hint"></span>
+      </div>
+
+      <p id="ms-new-error" class="ms-dialog-error" hidden></p>
+
+      <!-- `ms-row2` is the stylesheet's own button row, and it already
+           carries the dialog's padding and its bottom margin. The
+           markup used a class of its own that no rule matched, so the
+           two buttons stacked instead of sitting side by side. -->
+      <div class="ms-row2">
+        <button id="ms-new-cancel" type="button" class="ms-btn">Cancel</button>
+        <button id="ms-new-go" type="button" class="ms-btn solid">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ms-notice" class="ms-notice" role="status" hidden></div>
+</div>
+
+<script type="module" src="milo-studios.js"></script>
+</body>
+</html>

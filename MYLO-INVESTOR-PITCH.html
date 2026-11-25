@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mylo — Pre-Seed Investor Pitch · Portugal</title>
+<style>
+/* ══════════════════════════════════════════════════════════════════
+   MYLO — PRE-SEED INVESTOR PITCH · PORTUGAL · MONOCHROME GLASS
+   Palette: black / white / gray only. Apple liquid-glass style.
+   ══════════════════════════════════════════════════════════════════ */
+
+@font-face{font-family:"SF Pro Display";src:local("SF Pro Display"),local("Segoe UI"),local("system-ui");font-weight:400;font-display:swap}
+@font-face{font-family:"SF Pro Display";src:local("SF Pro Display"),local("Segoe UI"),local("system-ui");font-weight:500;font-display:swap}
+@font-face{font-family:"SF Pro Display";src:local("SF Pro Display"),local("Segoe UI"),local("system-ui");font-weight:700;font-display:swap}
+@font-face{font-family:"SF Pro Display";src:local("SF Pro Display"),local("Segoe UI"),local("system-ui");font-weight:800;font-display:swap}
+@font-face{font-family:"SF Pro Display";src:local("SF Pro Display"),local("Segoe UI"),local("system-ui");font-weight:900;font-display:swap}
+@font-face{font-family:"SF Pro Text";src:local("SF Pro Text"),local("Segoe UI"),local("system-ui");font-weight:400;font-display:swap}
+@font-face{font-family:"SF Pro Text";src:local("SF Pro Text"),local("Segoe UI"),local("system-ui");font-weight:500;font-display:swap}
+@font-face{font-family:"SF Pro Text";src:local("SF Pro Text"),local("Segoe UI"),local("system-ui");font-weight:600;font-display:swap}
+@font-face{font-family:"SF Mono";src:local("SF Mono"),local("Menlo"),local("Consolas"),monospace;font-weight:400;font-display:swap}
+@font-face{font-family:"SF Mono";src:local("SF Mono"),local("Menlo"),local("Consolas"),monospace;font-weight:700;font-display:swap}
+
+:root{
+  --ink-0:#000000;
+  --ink-1:#1A1A1A;
+  --ink-2:#4A4A4A;
+  --ink-3:#8A8A8A;
+  --ink-4:#B9B9B9;
+  --paper:#F4F3F0;
+  --bg:#050506;
+  --line:#E0E0E0;
+  --line-2:#C9C9C9;
+  --glass-bg:rgba(255,255,255,0.72);
+  --glass-border:rgba(255,255,255,0.55);
+  --glass-shadow:0 24px 48px rgba(0,0,0,0.30);
+  --f-d:"SF Pro Display","Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,"Roboto",sans-serif;
+  --f-t:"SF Pro Text","Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,"Roboto",sans-serif;
+  --f-m:"SF Mono","Menlo","Consolas","Courier New",monospace;
+}
+
+@page{size:1920px 1080px;margin:0}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:var(--bg);color:var(--ink-0);font-family:var(--f-t);-webkit-font-smoothing:antialiased;overflow:hidden;width:100%;height:100%}
+body{font-variant-numeric:tabular-nums}
+
+.slide{position:relative;width:1920px;height:1080px;overflow:hidden;background:var(--bg);page-break-after:always;break-after:page;display:none}
+.slide.active{display:block}
+.slide:last-child{page-break-after:auto;break-after:auto}
+
+.grid{position:absolute;inset:0;pointer-events:none;z-index:0;opacity:0.10;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:128px 128px}
+.wash{position:absolute;z-index:1;pointer-events:none;border-radius:50%;filter:blur(120px)}
+.wash-m{background:radial-gradient(circle,rgba(255,255,255,0.08),transparent 68%)}
+.wash-a{background:radial-gradient(circle,rgba(255,255,255,0.05),transparent 68%)}
+.edge{position:absolute;top:0;left:0;bottom:0;width:4px;background:linear-gradient(180deg,transparent,#000,transparent);z-index:5}
+.sheet{position:absolute;inset:0;padding:76px 100px 72px;display:flex;flex-direction:column;z-index:2}
+.sheet .content{flex:1;overflow-y:auto;min-height:0}
+.fill{flex:1;min-height:0}
+
+.eyebrow{display:flex;align-items:center;gap:15px;font-family:var(--f-d);font-weight:700;font-size:13px;letter-spacing:0.20em;text-transform:uppercase;color:var(--ink-3);margin-bottom:24px}
+.eyebrow .ix{color:var(--ink-0)}
+.eyebrow .ln{flex:0 0 56px;height:1px;background:var(--line-2)}
+
+h1{font-family:var(--f-d);font-weight:800;font-size:126px;line-height:0.93;letter-spacing:-0.045em}
+h2{font-family:var(--f-d);font-weight:800;font-size:76px;line-height:0.98;letter-spacing:-0.038em}
+h3{font-family:var(--f-d);font-weight:700;font-size:37px;line-height:1.14;letter-spacing:-0.024em}
+h4{font-family:var(--f-d);font-weight:700;font-size:25px;line-height:1.24;letter-spacing:-0.018em}
+
+.lede{font-size:24px;line-height:1.50;color:var(--ink-1);font-weight:400;letter-spacing:-0.008em}
+.small{font-size:18px;line-height:1.52;color:var(--ink-1);font-weight:400}
+.micro{font-family:var(--f-d);font-weight:600;font-size:12.5px;letter-spacing:0.17em;text-transform:uppercase;color:var(--ink-3)}
+.dim{color:var(--ink-2)}
+.acc{color:var(--ink-0)}
+.hero{font-family:var(--f-d);font-weight:900;line-height:0.84;letter-spacing:-0.045em}
+.kpi-l{font-family:var(--f-d);font-weight:600;font-size:13px;letter-spacing:0.17em;text-transform:uppercase;color:var(--ink-1);margin-top:15px}
+
+.kwrap{margin-top:auto;padding-top:30px}
+.push{margin-top:auto}
+.kicker{border-top:1px solid var(--line);padding-top:20px;display:flex;align-items:baseline;gap:28px}
+.kicker .k{font-weight:900;font-size:17px;letter-spacing:-0.01em;color:var(--ink-0)}
+.kicker .t{font-size:15px;line-height:1.5;color:var(--ink-1)}
+
+/* Components */
+.card{border:1px solid var(--line);border-radius:20px;background:var(--paper);padding:26px 30px;display:flex;flex-direction:column}
+.card.glass{background:var(--glass-bg);border:1px solid var(--glass-border);box-shadow:var(--glass-shadow);backdrop-filter:blur(20px)saturate(180%)}
+.cn{font-family:var(--f-m);font-size:10px;letter-spacing:0.14em;color:var(--ink-3);text-transform:uppercase;margin-bottom:8px}
+.hero-n{font-family:var(--f-d);font-weight:900;font-size:44px;line-height:1.1;letter-spacing:-0.02em}
+.statline{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink-2)}
+.statline:last-child{border-bottom:none}
+.bigbar{height:10px;background:var(--line-2);border-radius:6px;overflow:hidden}
+.bigbar i{height:100%;background:linear-gradient(90deg,#000,#666)}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{text-align:left;padding:10px 12px;font-family:var(--f-m);font-size:10px;letter-spacing:0.12em;color:var(--ink-3);text-transform:uppercase;border-bottom:1px solid var(--line)}
+table.t td{padding:10px 12px;border-bottom:1px solid var(--line);color:var(--ink-2)}
+table.t .b{font-weight:700;color:var(--ink-0)}
+table.t .hi{color:var(--ink-0);font-weight:600}
+table.t .dim{color:var(--ink-3)}
+.flex{display:flex;gap:26px}
+.flex>div{flex:1}
+.center{text-align:center}
+.logo{width:48px;height:48px;border-radius:12px;overflow:hidden;background:var(--paper);border:1px solid var(--line)}
+.wordmark{font-family:var(--f-m);font-weight:800;font-size:17px;letter-spacing:0.04em}
+.foot{position:absolute;bottom:30px;left:100px;right:100px;display:flex;justify-content:space-between;align-items:center;font-family:var(--f-m);font-size:11px;color:var(--ink-3);letter-spacing:0.12em;text-transform:uppercase;z-index:10}
+.foot .r{font-weight:700;color:var(--ink-0)}
+
+/* Terminal */
+.terminal{width:100%;height:100%;background:#0A0A0A;border-radius:20px;overflow:hidden;position:relative;border:1px solid var(--line-2)}
+.term-header{height:34px;background:#1A1A1A;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid #333}
+.term-dots{display:flex;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%}
+.dot.r{background:#FF5F56}.dot.y{background:#FFBD2E}.dot.g{background:#27C93F}
+.term-body{padding:20px;font-family:var(--f-m);font-size:14px;line-height:1.6;color:#E0E0E0;height:calc(100% - 34px);overflow:auto}
+.term-prompt{color:#00FF41}
+.term-cmd{color:#A5F3FC}
+.term-out{color:#E0E0E0;margin-left:22px}
+.term-err{color:#FF5F56}
+.term-input{color:#F0F0F0}
+.cursor{display:inline-block;width:8px;height:16px;background:#000;vertical-align:middle;animation:blink 1s infinite}
+@keyframes blink{0%,50%{opacity:1}51%,100%{opacity:0}}
+</style>
+</head>
+<body>
+
+<!-- ══════════ 01 — TITLE ══════════ -->
+<section class="slide active">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">01</i><span class="ln"></span></div>
+      <div style="max-width:1560px">
+        <h1>Mylo.<br><span style="font-weight:300">The chat that proves it works.</span></h1>
+        <p class="lede" style="margin-top:26px">Every message. Every command. Every answer.<br>
+        Verified on your device. Not trusted. Proven.</p>
+        <div class="flex" style="margin-top:44px">
+          <div class="card glass" style="flex:1;padding:34px 40px">
+            <div class="cn">Founder</div>
+            <div style="font-size:20px;font-weight:800;margin-bottom:10px">Paweł Walawski</div>
+            <div class="small" style="color:var(--ink-1)">Solo founder. Built the entire product alone.<br>
+            AI-assisted. Zero outside capital. Zero team.</div>
+          </div>
+          <div class="card glass" style="flex:1;padding:34px 40px">
+            <div class="cn">Location</div>
+            <div style="font-size:20px;font-weight:800;margin-bottom:10px">Lisbon · Portugal</div>
+            <div class="small" style="color:var(--ink-1)">EU base. Lda formed.<br>
+            Web Summit stage. November 2026.</div>
+          </div>
+        </div>
+        <div style="margin-top:56px;padding:30px 38px;border:1px solid var(--line);border-radius:24px;background:rgba(0,0,0,0.02)">
+          <div class="micro" style="margin-bottom:10px">The Ask</div>
+          <div class="hero" style="font-size:56px">€5 Mio.</div>
+          <div class="small" style="margin-top:10px;color:var(--ink-1)">Pre-Seed. Three years of runway.<br>
+          Includes independent security audit.</div>
+        </div>
+      </div>
+    </div>
+    <div class="foot"><div class="l">Mylo · Investor Pitch · Portugal</div><div class="r">01</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 02 — PROBLEM ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">02</i><span class="ln"></span>The Problem</div>
+      <h1>You cannot trust<br>what your chat says.</h1>
+      <p class="lede">Threema, Telegram, Matrix — they deliver messages.<br>
+      None of them prove a message was sent,<br>
+      received, or untampered.</p>
+      <div class="flex" style="margin-top:34px">
+        <div class="card">
+          <div class="cn">Threema</div>
+          <div class="small" style="color:var(--ink-1)">End-to-end encrypted.<br>Closed source.<br>No public proof.</div>
+        </div>
+        <div class="card">
+          <div class="cn">Telegram</div>
+          <div class="small" style="color:var(--ink-1)">Cloud-based.<br>Default chats not E2EE.<br>No audit trail.</div>
+        </div>
+        <div class="card">
+          <div class="cn">Matrix</div>
+          <div class="small" style="color:var(--ink-1)">Federated.<br>Complex metadata.<br>No per-message proof.</div>
+        </div>
+      </div>
+      <div class="kwrap"><div class="kicker">
+        <div class="k">The gap</div>
+        <div class="t">Everyone can generate a message.<br>Almost nobody can prove it.</div>
+      </div></div>
+    </div>
+    <div class="foot"><div class="l">The Problem</div><div class="r">02</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 03 — SOLUTION ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">03</i><span class="ln"></span>The Solution</div>
+      <h1>Mylo proves<br>every message.</h1>
+      <p class="lede">A chat with a release gate.<br>
+      Not an opinion wearing a lab coat.<br>
+      Evidence, not promises.</p>
+      <div class="flex" style="margin-top:34px">
+        <div class="card glass">
+          <div class="cn">Step 01 · Intent</div>
+          <div class="small" style="color:var(--ink-1)">You write what should happen.<br>One workspace. One intent.</div>
+        </div>
+        <div class="card glass">
+          <div class="cn">Step 02 · Gate</div>
+          <div class="small" style="color:var(--ink-1)">The gate checks the ticket.<br>Scoped. Single-use. Bounded. Revocable.</div>
+        </div>
+        <div class="card glass">
+          <div class="cn">Step 03 · Evidence</div>
+          <div class="small" style="color:var(--ink-1)">Signed record. Chained.<br>Fail closed. Never fallthrough.</div>
+        </div>
+      </div>
+      <div style="margin:34px 0"></div>
+      <div class="center" style="font-size:24px;font-weight:800;letter-spacing:-0.01em">If it is not on the chain, it does not run.</div>
+    </div>
+    <div class="foot"><div class="l">The Solution</div><div class="r">03</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 04 — COMPARISON ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">04</i><span class="ln"></span>Why Mylo Wins</div>
+      <h1>Better than<br>Threema · Telegram · Matrix.</h1>
+      <p class="lede" style="max-width:1300px">They move messages.<br>Mylo proves them.<br>Side by side, the difference is binary.</p>
+      <div style="margin-top:34px">
+        <table class="t">
+          <thead>
+            <tr><th style="width:260px"></th><th>Threema</th><th>Telegram</th><th>Matrix</th><th class="b">Mylo</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="micro acc">End-to-end encryption</td><td>Yes</td><td>Optional</td><td>Yes</td><td class="b">Yes</td></tr>
+            <tr><td class="micro acc">Open source</td><td>No</td><td>Partial</td><td>Yes</td><td class="b">Yes</td></tr>
+            <tr><td class="micro acc">Per-message proof</td><td>No</td><td>No</td><td>No</td><td class="b">Yes</td></tr>
+            <tr><td class="micro acc">Release gate</td><td>No</td><td>No</td><td>No</td><td class="b">Yes</td></tr>
+            <tr><td class="micro acc">Fail closed</td><td>No</td><td>No</td><td>No</td><td class="b">Yes</td></tr>
+            <tr><td class="micro acc">Signed chain</td><td>No</td><td>No</td><td>No</td><td class="b">Yes</td></tr>
+            <tr><td class="micro acc">Local-first</td><td>No</td><td>No</td><td>No</td><td class="b">Yes</td></tr>
+            <tr><td class="micro acc">Audit-ready</td><td>No</td><td>No</td><td>No</td><td class="b">Yes</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="kwrap"><div class="kicker">
+        <div class="k">The verdict</div>
+        <div class="t">Threema, Telegram, and Matrix ask you to trust them.<br>Mylo gives you the proof instead.</div>
+      </div></div>
+    </div>
+    <div class="foot"><div class="l">Why Mylo Wins</div><div class="r">04</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 05 — LIVE DEMO ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">05</i><span class="ln"></span>Live Demo</div>
+      <h1>This is what<br>proof looks like.</h1>
+      <p class="lede">A real terminal session.<br>
+      Commands. Evidence. Verification.<br>
+      No theatre. No fiction.</p>
+      <div class="terminal" style="margin-top:30px">
+        <div class="term-header">
+          <div class="term-dots"><div class="dot r"></div><div class="dot y"></div><div class="dot g"></div></div>
+          <span class="micro" style="margin-left:14px;color:#666">mylo · session · proof</span>
+        </div>
+        <div class="term-body">
+          <div><span class="term-prompt">paulo@mylo:~$</span> <span class="term-input">milo send --to investor --msg "round closed" --gate</span></div>
+          <div class="term-out">[gate] ticket issued · scope=investor · single-use · ttl=300s</div>
+          <div class="term-out">[gate] authority bounded · revocable · hash-chained</div>
+          <div class="term-out">[execute] message delivered · signature recorded</div>
+          <div><span class="term-prompt">paulo@mylo:~$</span> <span class="term-input">milo verify --msg-id 7f3a9c</span></div>
+          <div class="term-out">[verify] proof valid · chain intact · fail-closed</div>
+          <div class="term-out">[status] verified · not asserted</div>
+          <div style="margin-top:10px"><span class="term-prompt">paulo@mylo:~$</span> <span class="cursor"></span></div>
+        </div>
+      </div>
+      <div class="micro" style="margin-top:14px">Every claim on this screen is traceable to the repository.</div>
+    </div>
+    <div class="foot"><div class="l">Live Demo</div><div class="r">05</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 06 — PORTUGAL / BASE ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">06</i><span class="ln"></span>Base</div>
+      <h1>Lisbon · Portugal.<br>EU headquartered.</h1>
+      <p class="lede">Not for the tax rate.<br>
+      For the speed, the openness,<br>
+      and the stage.</p>
+      <div class="flex" style="margin-top:30px">
+        <div class="card">
+          <div class="cn">Entity</div>
+          <div class="small" style="color:var(--ink-1)">Lda · Unipessoal<br>€1 minimum capital</div>
+        </div>
+        <div class="card">
+          <div class="cn">Formation</div>
+          <div class="small" style="color:var(--ink-1)">Same-day · Empresa na Hora<br>€220–€360 state fee</div>
+        </div>
+        <div class="card">
+          <div class="cn">Corporate tax</div>
+          <div class="small" style="color:var(--ink-1)">19% (2026) · 17% (2028)<br>15% SME band on first €50k</div>
+        </div>
+      </div>
+      <div class="kwrap"><div class="kicker">
+        <div class="k">Web Summit 2026</div>
+        <div class="t">Lisbon · MEO Arena · 9–12 November.<br>Investors, partners, customers —<br>one room. One week.</div>
+      </div></div>
+    </div>
+    <div class="foot"><div class="l">Base · Lisbon</div><div class="r">06</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 07 — MARKET ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">07</i><span class="ln"></span>Market</div>
+      <h1>The market is large.<br>The addressable part is larger.</h1>
+      <div class="flex" style="margin-top:30px">
+        <div class="card glass">
+          <div class="cn">TAM · Total Addressable</div>
+          <div class="hero-n" style="font-size:40px">~€20 Mrd.</div>
+          <div class="small" style="margin-top:10px;color:var(--ink-1)">55 Mio. developers worldwide ·<br>Ø €30/month · AI coding demand.</div>
+        </div>
+        <div class="card glass">
+          <div class="cn">SAM · EU · Regulated</div>
+          <div class="hero-n" style="font-size:40px">Europe</div>
+          <div class="small" style="margin-top:10px;color:var(--ink-1)">Banks, insurers, law firms, clinics,<br>authorities — oversight is the product.</div>
+        </div>
+        <div class="card glass">
+          <div class="cn">SOM · 12 Months</div>
+          <div class="hero-n" style="font-size:40px;color:var(--ink-0)">€15–24 Mio.</div>
+          <div class="small" style="margin-top:10px;color:var(--ink-1)">35.000–55.000 paying customers.<br>2.5–5× capital returned per year.</div>
+        </div>
+      </div>
+      <div class="kwrap"><div class="kicker">
+        <div class="k">The asymmetry</div>
+        <div class="t">Pessimistic: 41 months of capital,<br>no money lost.<br>Optimistic: ten times the investment.</div>
+      </div></div>
+    </div>
+    <div class="foot"><div class="l">Market</div><div class="r">07</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 08 — FOUNDER ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">08</i><span class="ln"></span>Founder</div>
+      <h1>One person.<br>Everything built.</h1>
+      <p class="lede" style="max-width:1400px">Paweł Walawski — founder &amp; CEO.<br>
+      Built the entire product alone.<br>
+      AI-assisted. Zero funding. Zero team.</p>
+      <div class="flex" style="margin-top:30px">
+        <div class="card glass" style="flex:1">
+          <div class="cn">$40 Mio.</div>
+          <div class="small" style="color:var(--ink-1);margin-top:8px">Futures volume, 3+ years.<br>
+          6 evaluations passed, 3 payouts.</div>
+        </div>
+        <div class="card glass" style="flex:1">
+          <div class="cn">Layer-1</div>
+          <div class="small" style="color:var(--ink-1);margin-top:8px">Own blockchain in Rust.<br>
+          Shielded Pool, RingCT, FROST.</div>
+        </div>
+        <div class="card glass" style="flex:1">
+          <div class="cn">24/7</div>
+          <div class="small" style="color:var(--ink-1);margin-top:8px">Autonomous bug-bounty scanners<br>
+          across 6 platforms.</div>
+        </div>
+        <div class="card glass" style="flex:1">
+          <div class="cn">5 Mio.</div>
+          <div class="small" style="color:var(--ink-1);margin-top:8px">Organic views without ads.<br>
+          €20.000+ revenue built.</div>
+        </div>
+      </div>
+      <div style="margin:30px 0"></div>
+      <div class="small" style="color:var(--ink-1);max-width:1300px">"I lead. I take responsibility others avoid.<br>
+      Think fast, think deep, filter weak products honestly."</div>
+    </div>
+    <div class="foot"><div class="l">Founder</div><div class="r">08</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 09 — THE ROUND ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">09</i><span class="ln"></span>The Round</div>
+      <h1>€5 Mio.<br>Pre-Seed.</h1>
+      <p class="lede" style="max-width:1300px">Not for an experiment.<br>
+      For three years of operation.<br>
+      24 product phases. First enterprise contracts.<br>
+      And a full independent security audit.</p>
+      <div style="margin-top:30px">
+        <table class="t">
+          <thead>
+            <tr><th style="width:340px">Use of Capital</th><th class="b" style="width:220px">Amount</th><th class="b" style="width:140px">Share</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Marketing &amp; Partnerships</td><td class="b">€3.28 Mio.</td><td class="b">65.5%</td></tr>
+            <tr><td>Team &amp; Operations</td><td class="b">€0.65 Mio.</td><td class="b">13%</td></tr>
+            <tr><td>Audits &amp; Cybersecurity</td><td class="b">€0.50 Mio.</td><td class="b">10%</td></tr>
+            <tr><td>Reserves &amp; Buffer</td><td class="b">€0.575 Mio.</td><td class="b">11.5%</td></tr>
+            <tr style="border-top:2px solid var(--line)"><td class="b">Total</td><td class="b">€5.00 Mio.</td><td class="b">100%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="kwrap"><div class="kicker">
+        <div class="k">Why we need this money</div>
+        <div class="t">We need capital to independently audit the product.<br>
+        A third-party security audit verifies every claim we make —<br>
+        so investors do not have to trust us. They can verify.</div>
+      </div></div>
+      <div class="micro" style="margin-top:24px">Runway: 41 months · to Series A</div>
+    </div>
+    <div class="foot"><div class="l">The Round · €5 Mio.</div><div class="r">09</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 10 — AUDIT BREAKDOWN ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content">
+      <div class="eyebrow"><i class="ix">10</i><span class="ln"></span>Audit</div>
+      <h1>Security audit ·<br>calculated.</h1>
+      <p class="lede">Independent audit cost.<br>
+      Itemized. Realistic.<br>
+      Paid from the round.</p>
+      <div style="margin-top:30px">
+        <table class="t">
+          <thead>
+            <tr><th style="width:420px">Audit Component</th><th class="b" style="width:260px">Provider</th><th class="b" style="width:220px">Cost</th><th class="b" style="width:180px">Timeline</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Cryptographic protocol review</td><td class="b">Top-tier firm</td><td class="b">€180.000</td><td class="b">4 weeks</td></tr>
+            <tr><td>Smart contract &amp; on-chain audit</td><td class="b">Specialist firm</td><td class="b">€120.000</td><td class="b">3 weeks</td></tr>
+            <tr><td>Desktop &amp; terminal security audit</td><td class="b">Penetration tester</td><td class="b">€90.000</td><td class="b">3 weeks</td></tr>
+            <tr><td>Infrastructure &amp; cloud review</td><td class="b">Infrastructure firm</td><td class="b">€60.000</td><td class="b">2 weeks</td></tr>
+            <tr><td>Remediation retest &amp; report</td><td class="b">Original auditor</td><td class="b">€50.000</td><td class="b">2 weeks</td></tr>
+            <tr style="border-top:2px solid var(--line)"><td class="b">Total audit budget</td><td class="b">—</td><td class="b">€500.000</td><td class="b">14 weeks</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="kwrap"><div class="kicker">
+        <div class="k">Why audit first</div>
+        <div class="t">Before a single customer pays,<br>
+        an independent firm signs off.<br>
+        That is the product.<br>
+        Everything else is distribution.</div>
+      </div></div>
+    </div>
+    <div class="foot"><div class="l">Audit · €500.000</div><div class="r">10</div></div>
+  </div>
+</section>
+
+<!-- ══════════ 11 — CLOSE ══════════ -->
+<section class="slide">
+  <div class="grid"></div><div class="edge"></div>
+  <div class="sheet">
+    <div class="content" style="text-align:center;padding-top:120px">
+      <div style="display:inline-flex;align-items:center;gap:12px">
+        <div class="logo"><img src="mylo.png" alt="Mylo" style="width:100%;height:100%;object-fit:cover"></div>
+        <div class="wordmark">MYLO</div>
+      </div>
+      <h1 style="margin-top:44px">Five reasons.<br><span style="font-weight:300">No excuses.</span></h1>
+      <div class="flex" style="margin-top:44px">
+        <div style="flex:1;padding:0 20px;border-right:1px solid var(--line)">
+          <div class="micro acc">Why the project</div>
+          <div class="small" style="color:var(--ink-1);margin-top:10px">Infrastructure no competitor can copy without destroying their own.</div>
+        </div>
+        <div style="flex:1;padding:0 20px;border-right:1px solid var(--line)">
+          <div class="micro acc">Why the founder</div>
+          <div class="small" style="color:var(--ink-1);margin-top:10px">Built the entire product alone. AI-assisted. Zero funding.</div>
+        </div>
+        <div style="flex:1;padding:0 20px;border-right:1px solid var(--line)">
+          <div class="micro acc">Why now</div>
+          <div class="small" style="color:var(--ink-1);margin-top:10px">Regulation demands sovereignty. The window is open.</div>
+        </div>
+        <div style="flex:1;padding:0 20px">
+          <div class="micro acc">Why invest</div>
+          <div class="small" style="color:var(--ink-1);margin-top:10px">Proof, not promises. Verified, not asserted.</div>
+        </div>
+      </div>
+      <div style="margin-top:60px;padding-top:40px;border-top:1px solid var(--line)">
+        <div class="micro acc">Contact</div>
+        <div style="font-size:44px;font-weight:800;letter-spacing:-0.02em;margin-top:8px">Paweł Walawski</div>
+        <div class="small" style="color:var(--ink-1);margin-top:6px">Founder &amp; CEO · Mylo</div>
+        <div class="small" style="color:var(--ink-2);margin-top:4px">Lda · Lisboa · Portugal</div>
+        <div style="margin-top:14px;display:flex;gap:14px;justify-content:center">
+          <span class="tag" style="font-family:var(--f-m);font-size:10px;padding:6px 10px;border:1px solid var(--line-2);border-radius:10px;color:var(--ink-2)">€5 Mio. Pre-Seed</span>
+          <span class="tag" style="font-family:var(--f-m);font-size:10px;padding:6px 10px;border:1px solid var(--line-2);border-radius:10px;color:var(--ink-2)">mylo.dev</span>
+          <span class="tag" style="font-family:var(--f-m);font-size:10px;padding:6px 10px;border:1px solid var(--line-2);border-radius:10px;color:var(--ink-2)">Live Demo</span>
+        </div>
+      </div>
+    </div>
+    <div class="foot"><div class="l">Close</div><div class="r">11</div></div>
+  </div>
+</section>
+
+<script>
+  const slides = document.querySelectorAll('.slide')
+  let current = 0
+  function show(n){
+    slides.forEach((s,i)=>s.classList.toggle('active',i===n))
+  }
+  show(current)
+  document.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'||e.key===' '){current=Math.min(current+1,slides.length-1);show(current)}
+    if(e.key==='ArrowLeft'){current=Math.max(current-1,0);show(current)}
+  })
+</script>
+</body>
+</html>

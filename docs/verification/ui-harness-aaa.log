@@ -1,0 +1,21 @@
+Milo UI harness evidence (16.10.2026, AAA pass; each harness exit 0)
+==============================================================================
+
+=== ui-surface-check ===
+{"ids":193,"dupIds":[],"unclosed":[],"mismatches":[]}
+{"paletteIds":59,"caseArms":86,"orphanPalette":[]}
+{"unreferencedIds":["workspace-bar","opt-plan","opt-autotest","opt-policy","opt-approval","opt-audit","editor-area","pty-tabs","plan-title","approval-title"]}
+{"cssBytes":57135,"cssBraces":0,"cssMin":0,"cssUnclosedComments":0}
+{"uiInvokeTargets":36,"orphanInvoke":[]}
+
+=== ui-delete-harness ===
+[["t1-active-cleared",true],["t1-invoke",true],["t1-pty-killed",true],["t1-lists-refreshed",true],["t2-no-invoke-on-deny",true],["t3-kept-on-refusal",true],["t3-error-printed",true],["t4-row",true],["t5-abort-keeps-all",true],["t6-run-guard",true]]
+
+=== ui-routing-harness ===
+[["queue-payload",true],["queue-empty",true],["execute-error",true],["execute-ok",true],["search",true],["diff",true],["branch",true],["migration-mentions-review",true],["log",true],["evidence",true],["coverage",true],["plan",true],["security-pass",true],["sbom-ok",true],["sbom-fail",true],["iac-clean",true],["iac-dirty",true]]
+
+=== ui-runstate-harness ===
+[["t1-running-held",true],["t2-released",true],["t2-printed",true],["t3-stub-releases",true],["t4-throw-releases",true],["t5-guard",true],["t6-kill-invoked",true],["t6-state-cleared",true],["t7-noop",true],["t8-spawned",true],["t8-pid-line",true],["t9-degraded",true]]
+
+=== ui-vault-harness ===
+[["t1-modal-shown",true],["t1-repeat-hidden",true],["t1-title",true],["t1-focused",true],["t1-resolves-values",true],["t1-fields-cleared",true],["t1-modal-hidden",true],["t1-handlers-cleaned",true],["t2-cancel-null",true],["t2-hidden-after-cancel",true],["t3-repeat-visible",true],["t3-enter-resolves",true],["t4-escape-null",true],["t5-mismatch-passthrough",true]]

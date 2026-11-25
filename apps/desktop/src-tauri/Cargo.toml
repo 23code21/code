@@ -1,0 +1,79 @@
+[package]
+name = "milo-desktop"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+# Like every other member: Milo ships as a binary (Tauri bundler),
+# never as a crates.io library. Blocks accidental `cargo publish`.
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# NO feature is requested for a studios module here, and the reason is
+# factual rather than stylistic: the registered IPC layer is
+# `src/studio.rs`, and it imports `milo_core::milo_studio` (singular). At the
+# time of writing `milo_studios` (plural) has no code reference anywhere in
+# this crate - only prose in `main.rs` - and does not compile, so requesting
+# it here would add its errors to the product's build and nothing else.
+# `milo_studios` stays on disk behind its own feature in `milo-core`.
+milo-core = { path = "../../../crates/core" }
+
+# `protocol-asset` is REQUIRED, not optional.
+#
+# `tauri.conf.json` declares `assetProtocol.enable = true` with a narrow
+# scope (`$APPDATA/Milo/video-studio/**`, `$APPLOCALDATA/...`), and
+# `tauri-build` refuses to run when the config asks for a capability the
+# crate's features do not provide:
+#
+#     The `tauri` dependency features on the `Cargo.toml` file does not
+#     match the allowlist defined under `tauri.conf.json`.
+#
+# That build script runs BEFORE any Rust is compiled, so the whole
+# workspace — `milo-core` and `milo-cli` included — fails to build until
+# this is set. Enabling the feature is what makes the declared scope
+# effective; the scope itself still limits what the WebView may read.
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-process = "2"
+
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+dirs = "5"
+once_cell = "1"
+async-trait = "0.1"
+portable-pty = "0.9"
+sha2 = "0.10"
+reqwest = "0.12"
+hex = "0.4"
+
+# Image uploads for the Video Studio arrive over IPC as base64, because the
+# WebView reads the file itself and the backend therefore never receives a
+# path it would have to trust. Already in the lockfile through `milo-core`,
+# so this adds no new crate to the dependency graph - it only makes an
+# existing dependency nameable from the desktop.
+base64 = "0.22"
+
+# The device key for the passwordless local vault open is 32 bytes of OS
+# entropy, so it needs a real CSPRNG - `rand`'s `OsRng` is the workspace's
+# existing one (`milo-core` already depends on the same version, so the
+# lockfile does not grow a new crate).
+rand.workspace = true
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+# Adopt the workspace lint policy like every other member (P0 §2.1):
+# no skeleton code, fail-closed error handling, correctness deny.
+# This only aligns local `cargo check` with what CI clippy
+# (`-D warnings`) already enforces — no new rule invented here.
+[lints]
+workspace = true

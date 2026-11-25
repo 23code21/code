@@ -26,6 +26,7 @@ use milo_core::model_fabric::error::redact_secrets;
 use milo_core::reproducibility_v2::{
     AttestationBuilder, AttestationChain, IsolationClaim, RunStatus, SignerRole, SigningKey,
 };
+use milo_core::sandbox::{apply as sandbox_apply, SandboxConfig};
 use milo_core::task_state::{AutonomyBudget, TaskMachine, TaskState, TransitionCause};
 use milo_core::team_policy::{PolicyResolver, PolicyStore};
 use milo_core::tools::{safe_join, ToolContext};
@@ -4879,6 +4880,11 @@ async fn pty_spawn(
     cmd.env("COLORTERM", "truecolor");
     cmd.env("MILO_PTY", "1");
     cmd.env("MILO_JOB_ID", format!("pty-{}", now_unix()));
+
+    // Apply OS-level sandbox isolation before spawning the shell.
+    // Fail-closed: if sandboxing cannot be installed, refuse to spawn.
+    let _sandbox_report = sandbox_apply(&SandboxConfig::for_workspace(cwd.clone()).strict(true))
+        .map_err(|e| format!("sandbox: {e:#}"))?;
 
     let child = pair
         .slave
@@ -11653,6 +11659,38 @@ fn main() {
     // environment still wins over it.
     let _ = milo_core::env_file::load();
 
+    // ------------------------------------------------------------------
+    // Panic hook — writes to disk before anything else can fail.
+    // `dirs::data_dir()` may return None, so we also keep a temp-dir
+    // fallback. The hook is installed before tracing so a panic during
+    // startup is still captured.
+    // ------------------------------------------------------------------
+    let panic_dirs: Vec<std::path::PathBuf> = [
+        milo_data_dir().unwrap_or_else(|| std::env::temp_dir().join("milo")),
+        std::env::temp_dir().join("milo-crash"),
+    ]
+    .to_vec();
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        for dir in &panic_dirs {
+            let _ = std::fs::create_dir_all(dir);
+            let path = dir.join(format!(
+                "milo-panic-{}.txt",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0)
+            ));
+            let payload = format!(
+                "Milo panic ({})\n{}\n",
+                env!("CARGO_PKG_VERSION"),
+                info
+            );
+            let _ = std::fs::write(&path, payload);
+        }
+        default_hook(info);
+    }));
+
     // Crash reports on disk (local-first, never uploaded, no secrets by
     // construction). Installed before tracing so a panic during startup
     // is still caught, and before anything can fail.
@@ -11689,26 +11727,45 @@ fn main() {
             // instead of killing the process: runs that need the failing
             // subsystem report the error per command instead of the app
             // exiting after one second.
-            let state = match tauri::async_runtime::block_on(AppState::new()) {
-                Ok(state) => state,
-                Err(e) => {
+            //
+            // Wrapped in catch_unwind because `panic = "abort"` would
+            // otherwise kill the process silently with no diagnostic.
+            let state = match std::panic::catch_unwind(|| {
+                tauri::async_runtime::block_on(AppState::new())
+            }) {
+                Ok(Ok(state)) => state,
+                Ok(Err(e)) => {
                     tracing::error!("failed to init state: {e:#}; running in degraded mode");
-                    // Fall back to a temp directory so the window can
-                    // still open and show the error via `init_error`.
-                    match tauri::async_runtime::block_on(AppState::new_in(
-                        std::env::temp_dir().join("milo-degraded"),
-                    )) {
-                        Ok(state) => state,
-                        Err(e2) => {
+                    match std::panic::catch_unwind(|| {
+                        tauri::async_runtime::block_on(AppState::new_in(
+                            std::env::temp_dir().join("milo-degraded"),
+                        ))
+                    }) {
+                        Ok(Ok(state)) => state,
+                        Ok(Err(e2)) => {
                             tracing::error!(
                                 "failed to create degraded state: {e2:#}; app cannot start"
                             );
-                            return Err(std::io::Error::other(format!(
+return Err(std::io::Error::other(format!(
                                 "Milo kann nicht starten: {e2:#}"
+                            )))
+                            .map_err(|e| Box::<dyn std::error::Error>::from(e));
+                        }
+                        Err(panic) => {
+                            tracing::error!("degraded state creation panicked: {panic:?}");
+                            return Err(std::io::Error::other(
+                                "Milo kann den Fallback-Zustand nicht erstellen",
                             ))
-                            .into());
+                            .map_err(|e| Box::<dyn std::error::Error>::from(e));
                         }
                     }
+                }
+                Err(panic) => {
+                    tracing::error!("AppState::new panicked: {panic:?}");
+                    return Err(std::io::Error::other(
+                        "Milo kann nicht initialisiert werden",
+                    ))
+                    .map_err(|e| Box::<dyn std::error::Error>::from(e));
                 }
             };
             app.manage(state);

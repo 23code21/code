@@ -1,0 +1,168 @@
+==== check attempt 1/10 18.10.2026  9:50:43,36 
+    Blocking waiting for file lock on build directory
+CHECK_OK attempt 1 
+==== doctest attempt 1/10 18.10.2026 10:06:53,52 
+doctest attempt 1 failed, waiting 60s 
+==== doctest attempt 2/10 18.10.2026 10:06:53,52 
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling windows-sys v0.61.2
+   Compiling serde v1.0.229
+   Compiling zerocopy v0.8.61
+   Compiling libc v0.2.190
+   Compiling futures-util v0.3.34
+   Compiling yoke v0.8.3
+   Compiling tracing v0.1.44
+   Compiling zeroize v1.9.1
+   Compiling bitflags v2.13.2
+   Compiling equator v0.4.2
+   Compiling zerovec v0.11.8
+   Compiling zerotrie v0.2.5
+   Compiling aligned-vec v0.6.4
+   Compiling rustls-pki-types v1.15.1
+   Compiling either v1.19.0
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.6
+   Compiling ring v0.17.14
+   Compiling v_frame v0.3.9
+   Compiling windows-strings v0.5.1
+   Compiling icu_locale_core v2.3.0
+   Compiling icu_collections v2.3.0
+   Compiling rayon v1.12.0
+   Compiling itertools v0.14.0
+   Compiling windows-result v0.4.1
+   Compiling av1-grain v0.2.5
+   Compiling profiling v1.0.18
+   Compiling ahash v0.8.12
+   Compiling ppv-lite86 v0.2.21
+   Compiling icu_provider v2.3.1
+   Compiling windows-registry v0.6.1
+   Compiling half v2.7.1
+   Compiling rustls-webpki v0.103.15
+   Compiling serde_json v1.0.151
+   Compiling raw-cpuid v11.6.0
+   Compiling thiserror v1.0.69
+   Compiling hashbrown v0.14.5
+   Compiling icu_properties v2.3.0
+   Compiling icu_normalizer v2.3.0
+   Compiling maybe-rayon v0.1.1
+   Compiling av-scenechange v0.14.1
+   Compiling rand_chacha v0.9.0
+   Compiling hashlink v0.8.4
+   Compiling idna_adapter v1.2.2
+   Compiling rustls v0.23.45
+   Compiling onig_sys v69.9.3
+   Compiling idna v1.1.0
+   Compiling rav1e v0.8.1
+   Compiling pulp v0.22.3
+   Compiling futures-executor v0.3.34
+   Compiling url v2.5.8
+   Compiling tree-sitter v0.22.6
+   Compiling mio v1.2.4
+   Compiling socket2 v0.6.5
+   Compiling schannel v0.1.29
+   Compiling libz-sys v1.1.29
+   Compiling spm_precompiled v0.1.4
+   Compiling tokio v1.53.2
+   Compiling libssh2-sys v0.3.3
+   Compiling native-tls v0.2.18
+   Compiling tiff v0.11.3
+   Compiling compact_str v0.9.1
+   Compiling monostate v0.1.18
+   Compiling cipher v0.4.4
+   Compiling png v0.18.1
+   Compiling multiversion v0.9.0
+   Compiling onig v6.5.3
+   Compiling ort-sys v2.0.0-rc.9
+   Compiling derive_builder v0.20.2
+==== doctest attempt 3/10 18.10.2026 10:06:53,52 
+error: failed to select a version for `milo-core`.
+    ... required by package `milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)`
+versions that meet the requirements `*` (locked to 0.1.0) are: 0.1.0
+
+package `milo-desktop` depends on `milo-core` with feature `mod-milo_studios` but `milo-core` does not have that feature.
+help: available features: experimental, mod-agent_md, mod-assumption_ledger, mod-auth, mod-autonomy_quality, mod-browser_agent, mod-browser_isolation, mod-cloud_agents, mod-completion_gate, mod-content_trust, mod-enterprise, mod-escape_suite, mod-feasibility, mod-forensics, mod-fusion_search, mod-fuzzing, mod-git_history, mod-hooks, mod-injection_suite, mod-issue_to_pr, mod-mcp_isolation, mod-model_adapter, mod-model_benchmark, mod-model_consensus, mod-model_council, mod-model_ensemble, mod-model_fallback, mod-model_health, mod-model_latency, mod-model_policy, mod-model_profiles, mod-model_registry, mod-model_router, mod-mutation, mod-network_boundary, mod-parallel_agents, mod-policy_simulator, mod-preferences, mod-replay, mod-router, mod-secret_broker, mod-semantic_diff, mod-software_simulation, mod-sre_deployment_hook, mod-taint, mod-test_generator, mod-test_graph, mod-test_impact, mod-test_orchestrator, test-support
+
+
+failed to select a version for `milo-core` which could resolve this conflict
+doctest attempt 3 failed, waiting 60s 
+==== doctest attempt 4/10 18.10.2026 10:06:53,52 
+error: failed to select a version for `milo-core`.
+    ... required by package `milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)`
+versions that meet the requirements `*` (locked to 0.1.0) are: 0.1.0
+
+package `milo-desktop` depends on `milo-core` with feature `mod-milo_studios` but `milo-core` does not have that feature.
+help: available features: experimental, mod-agent_md, mod-assumption_ledger, mod-auth, mod-autonomy_quality, mod-browser_agent, mod-browser_isolation, mod-cloud_agents, mod-completion_gate, mod-content_trust, mod-enterprise, mod-escape_suite, mod-feasibility, mod-forensics, mod-fusion_search, mod-fuzzing, mod-git_history, mod-hooks, mod-injection_suite, mod-issue_to_pr, mod-mcp_isolation, mod-model_adapter, mod-model_benchmark, mod-model_consensus, mod-model_council, mod-model_ensemble, mod-model_fallback, mod-model_health, mod-model_latency, mod-model_policy, mod-model_profiles, mod-model_registry, mod-model_router, mod-mutation, mod-network_boundary, mod-parallel_agents, mod-policy_simulator, mod-preferences, mod-replay, mod-router, mod-secret_broker, mod-semantic_diff, mod-software_simulation, mod-sre_deployment_hook, mod-taint, mod-test_generator, mod-test_graph, mod-test_orchestrator, test-support
+
+
+failed to select a version for `milo-core` which could resolve this conflict
+doctest attempt 4 failed, waiting 60s 
+==== doctest attempt 5/10 18.10.2026 10:06:53,52 
+error: failed to select a version for `milo-core`.
+    ... required by package `milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)`
+versions that meet the requirements `*` (locked to 0.1.0) are: 0.1.0
+
+package `milo-desktop` depends on `milo-core` with feature `mod-milo_studios` but `milo-core` does not have that feature.
+help: available features: experimental, mod-agent_md, mod-assumption_ledger, mod-auth, mod-autonomy_quality, mod-browser_agent, mod-browser_isolation, mod-cloud_agents, mod-completion_gate, mod-content_trust, mod-enterprise, mod-escape_suite, mod-feasibility, mod-forensics, mod-fusion_search, mod-fuzzing, mod-git_history, mod-hooks, mod-injection_suite, mod-issue_to_pr, mod-mcp_isolation, mod-model_adapter, mod-model_benchmark, mod-model_consensus, mod-model_council, mod-model_ensemble, mod-model_fallback, mod-model_health, mod-model_latency, mod-model_policy, mod-model_profiles, mod-model_registry, mod-model_router, mod-mutation, mod-network_boundary, mod-parallel_agents, mod-policy_simulator, mod-preferences, mod-replay, mod-router, mod-secret_broker, mod-semantic_diff, mod-software_simulation, mod-sre_deployment_hook, mod-taint, mod-test_generator, mod-test_graph, mod-test_orchestrator, test-support
+
+
+failed to select a version for `milo-core` which could resolve this conflict
+doctest attempt 5 failed, waiting 60s 
+==== doctest attempt 6/10 18.10.2026 10:06:53,52 
+error: failed to select a version for `milo-core`.
+    ... required by package `milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)`
+versions that meet the requirements `*` (locked to 0.1.0) are: 0.1.0
+
+package `milo-desktop` depends on `milo-core` with feature `mod-milo_studios` but `milo-core` does not have that feature.
+help: available features: experimental, mod-agent_md, mod-assumption_ledger, mod-auth, mod-autonomy_quality, mod-browser_agent, mod-browser_isolation, mod-cloud_agents, mod-completion_gate, mod-content_trust, mod-enterprise, mod-escape_suite, mod-feasibility, mod-forensics, mod-fusion_search, mod-fuzzing, mod-git_history, mod-hooks, mod-injection_suite, mod-issue_to_pr, mod-mcp_isolation, mod-model_adapter, mod-model_benchmark, mod-model_consensus, mod-model_council, mod-model_ensemble, mod-model_fallback, mod-model_health, mod-model_latency, mod-model_policy, mod-model_profiles, mod-model_registry, mod-model_router, mod-mutation, mod-network_boundary, mod-parallel_agents, mod-policy_simulator, mod-preferences, mod-replay, mod-router, mod-secret_broker, mod-semantic_diff, mod-software_simulation, mod-sre_deployment_hook, mod-taint, mod-test_generator, mod-test_graph, mod-test_orchestrator, test-support
+
+
+failed to select a version for `milo-core` which could resolve this conflict
+doctest attempt 6 failed, waiting 60s 
+==== doctest attempt 7/10 18.10.2026 10:06:53,52 
+error: failed to select a version for `milo-core`.
+    ... required by package `milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)`
+versions that meet the requirements `*` (locked to 0.1.0) are: 0.1.0
+
+package `milo-desktop` depends on `milo-core` with feature `mod-milo_studios` but `milo-core` does not have that feature.
+help: available features: experimental, mod-agent_md, mod-assumption_ledger, mod-auth, mod-autonomy_quality, mod-browser_agent, mod-browser_isolation, mod-cloud_agents, mod-completion_gate, mod-content_trust, mod-enterprise, mod-escape_suite, mod-feasibility, mod-forensics, mod-fusion_search, mod-fuzzing, mod-git_history, mod-hooks, mod-injection_suite, mod-issue_to_pr, mod-mcp_isolation, mod-model_adapter, mod-model_benchmark, mod-model_consensus, mod-model_council, mod-model_ensemble, mod-model_fallback, mod-model_health, mod-model_latency, mod-model_policy, mod-model_profiles, mod-model_registry, mod-model_router, mod-mutation, mod-network_boundary, mod-parallel_agents, mod-policy_simulator, mod-preferences, mod-replay, mod-router, mod-secret_broker, mod-semantic_diff, mod-software_simulation, mod-sre_deployment_hook, mod-taint, mod-test_generator, mod-test_graph, mod-test_orchestrator, test-support
+
+
+failed to select a version for `milo-core` which could resolve this conflict
+doctest attempt 7 failed, waiting 60s 
+==== doctest attempt 8/10 18.10.2026 10:06:53,52 
+error: failed to select a version for `milo-core`.
+    ... required by package `milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)`
+versions that meet the requirements `*` (locked to 0.1.0) are: 0.1.0
+
+package `milo-desktop` depends on `milo-core` with feature `mod-milo_studios` but `milo-core` does not have that feature.
+help: available features: experimental, mod-agent_md, mod-assumption_ledger, mod-auth, mod-autonomy_quality, mod-browser_agent, mod-browser_isolation, mod-cloud_agents, mod-completion_gate, mod-content_trust, mod-enterprise, mod-escape_suite, mod-feasibility, mod-forensics, mod-fusion_search, mod-fuzzing, mod-git_history, mod-hooks, mod-injection_suite, mod-issue_to_pr, mod-mcp_isolation, mod-model_adapter, mod-model_benchmark, mod-model_consensus, mod-model_council, mod-model_ensemble, mod-model_fallback, mod-model_health, mod-model_latency, mod-model_policy, mod-model_profiles, mod-model_registry, mod-model_router, mod-mutation, mod-network_boundary, mod-parallel_agents, mod-policy_simulator, mod-preferences, mod-replay, mod-router, mod-secret_broker, mod-semantic_diff, mod-software_simulation, mod-sre_deployment_hook, mod-taint, mod-test_generator, mod-test_graph, mod-test_orchestrator, test-support
+
+
+failed to select a version for `milo-core` which could resolve this conflict
+doctest attempt 8 failed, waiting 60s 
+==== doctest attempt 9/10 18.10.2026 10:06:53,52 
+error: failed to select a version for `milo-core`.
+    ... required by package `milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)`
+versions that meet the requirements `*` (locked to 0.1.0) are: 0.1.0
+
+package `milo-desktop` depends on `milo-core` with feature `mod-milo_studios` but `milo-core` does not have that feature.
+help: available features: experimental, mod-agent_md, mod-assumption_ledger, mod-auth, mod-autonomy_quality, mod-browser_agent, mod-browser_isolation, mod-cloud_agents, mod-completion_gate, mod-content_trust, mod-enterprise, mod-escape_suite, mod-feasibility, mod-forensics, mod-fusion_search, mod-fuzzing, mod-git_history, mod-hooks, mod-injection_suite, mod-issue_to_pr, mod-mcp_isolation, mod-model_adapter, mod-model_benchmark, mod-model_consensus, mod-model_council, mod-model_ensemble, mod-model_fallback, mod-model_health, mod-model_latency, mod-model_policy, mod-model_profiles, mod-model_registry, mod-model_router, mod-mutation, mod-network_boundary, mod-parallel_agents, mod-policy_simulator, mod-preferences, mod-replay, mod-router, mod-secret_broker, mod-semantic_diff, mod-software_simulation, mod-sre_deployment_hook, mod-taint, mod-test_generator, mod-test_graph, mod-test_orchestrator, test-support
+
+
+failed to select a version for `milo-core` which could resolve this conflict
+doctest attempt 9 failed, waiting 60s 
+==== doctest attempt 10/10 18.10.2026 10:06:53,52 
+error: failed to select a version for `milo-core`.
+    ... required by package `milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)`
+versions that meet the requirements `*` (locked to 0.1.0) are: 0.1.0
+
+package `milo-desktop` depends on `milo-core` with feature `mod-milo_studios` but `milo-core` does not have that feature.
+help: available features: experimental, mod-agent_md, mod-assumption_ledger, mod-auth, mod-autonomy_quality, mod-browser_agent, mod-browser_isolation, mod-cloud_agents, mod-completion_gate, mod-content_trust, mod-enterprise, mod-escape_suite, mod-feasibility, mod-forensics, mod-fusion_search, mod-fuzzing, mod-git_history, mod-hooks, mod-injection_suite, mod-issue_to_pr, mod-mcp_isolation, mod-model_adapter, mod-model_benchmark, mod-model_consensus, mod-model_council, mod-model_ensemble, mod-model_fallback, mod-model_health, mod-model_latency, mod-model_policy, mod-model_profiles, mod-model_registry, mod-model_router, mod-mutation, mod-network_boundary, mod-parallel_agents, mod-policy_simulator, mod-preferences, mod-replay, mod-router, mod-secret_broker, mod-semantic_diff, mod-software_simulation, mod-sre_deployment_hook, mod-taint, mod-test_generator, mod-test_graph, mod-test_orchestrator, test-support
+
+
+failed to select a version for `milo-core` which could resolve this conflict
+doctest attempt 10 failed, waiting 60s 
+BOTH_GAVE_UP 

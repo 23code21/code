@@ -1,0 +1,51 @@
+﻿# ============================================================================
+# Milo — EditorConfig
+# ============================================================================
+#
+# Read by VS Code, IntelliJ, Vim, Emacs, Sublime, and every editor
+# that ships an EditorConfig plugin. It enforces a single whitespace
+# policy across every editor in the team.
+#
+# `.editorconfig` does not replace `rustfmt.toml`; `rustfmt` is the
+# source of truth for Rust files. The Rust block below only ensures a
+# new file starts with the right basics before the first `cargo fmt`.
+
+root = true
+
+# ---- Defaults for every file ----------------------------------------------
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# ---- Rust ------------------------------------------------------------------
+#
+# `rustfmt.toml` takes over once `cargo fmt` runs. This block exists so
+# a freshly created file is not 2-space indented before the first
+# `cargo fmt`.
+[*.rs]
+indent_size = 4
+max_line_length = 100
+
+# ---- Config / data ---------------------------------------------------------
+[*.{toml,yaml,yml,json,jsonc}]
+indent_size = 2
+
+# ---- Markdown --------------------------------------------------------------
+#
+# Trailing whitespace in Markdown is a hard line break. Do not trim.
+[*.md]
+trim_trailing_whitespace = false
+
+# ---- Makefile --------------------------------------------------------------
+#
+# Tabs are semantic in a Makefile.
+[Makefile]
+indent_style = tab
+
+# ---- Shell -----------------------------------------------------------------
+[*.{sh,bash,zsh}]
+indent_size = 2

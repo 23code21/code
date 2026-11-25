@@ -1,0 +1,40 @@
+
+=== 1. start the local stand-in provider on 192.168.178.45 ===
+  listening on http://192.168.178.45:8099/v1  (pid 9660)
+
+=== 2. fund the ledger ===
+  granted 5.00 cr -> balance 5.00 cr
+  credits: chain verified (1 entries, head d1ff11a37536e5dd21cb83ab04174a2f7401cf98386d710303410fa03755d615)
+
+=== 3. a metered run that actually costs something ===
+  metering: deepseek/deepseek-chat billed, holding 0.11 cr against a worst case of $0.100000
+  [provider] deepseek ┬À deepseek-chat
+  elapsed: 0.2s
+  usage: 0 tool call(s), 1 iteration(s), 1550 token(s) (1200 in / 350 out), 266 micro-USD
+  exit=0
+
+=== 4. the settlement document ===
+  {"schema":1,"run_id":"cli-8528-1792528082","target":{"provider":"deepseek","model":"deepseek-chat","locality":"remote"},"mode":"enforce","no_charge":null,"quote":{"cost_micros_usd":266,"net_micros_eur":239,"markup_micros_eur":47,"gross_micros_eur":286,"fx_eur_per_usd_ppm":900000,"markup_bps":2000},"charged_micros":286,"released_micros":107714,"balance_after_micros":4999714,"available_before_micros":5000000,"capped":false,"policy_fingerprint":"775ccf1dd555eeec2342ebffdb396f5ca91829cea769d1728d9723ddc1679796","descriptor_fingerprint":"80976081924ecbbb3f3a50e2bc3468fde781f1166f25d81714794be5d1741bd6","at_unix":1792528082}
+
+=== 5. the history, with the charge figure ===
+  credit history - 1 entry, charged so far 0.00 cr (286 micro)
+    (digests re-derived; signatures not checked - use `milo evidence verify --trust <key>`)
+    2026-10-20 20:28:02 UTC  charged  0.00 cr (286 micro)  cli-8528-1792528082           balance 5.00 cr
+  exit=0
+
+=== 6. the verifier re-derives the charge from the artifact ===
+  bundle verify: FAIL - 1 attestation(s), 1 artifact(s) re-hashed, 1 settlement(s), 0 refused
+    1 signature(s) failed
+    charge cli-8528-1792528082 charged=286 released=107714 balance=4999714
+    totals: charged=286 released=107714
+  exit=1   (1 = unsigned, which is expected here)
+
+=== 7. the ledger's own view of the spend ===
+  metering: mode=enforce markup=20.00% fx=0.900000 EUR/USD run_cap=$5.000000 hold_ttl=3600s [c4d8244b5a9f75b4]
+  plan: starter
+  balance: 5.00 cr (4999714 micro)
+  held by 0 open reservation(s): 0.00 cr ÔÇö spendable now: 5.00 cr
+  lifetime: granted 5.00 cr (5000000 micro) / spent 0.00 cr (286 micro) over 2 transaction(s)
+  credits: chain verified (2 entries, head 7af48a949a5fd4f83f2bdd290ea7db5c9576b1444aedb6beb5c452ec3b696e9e)
+
+=== the stand-in provider is stopped; no third party was ever contacted ===

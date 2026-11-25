@@ -1,0 +1,187 @@
+# Milo — CI integration.
+# Runs `milo exec` against a prompt on every PR. The result is posted as
+# a comment. The job fails if Milo reports a failure exit code.
+#
+# Requirements:
+#   * Secret MILO_DEEPSEEK_KEY must be set for the `turbo` provider.
+#     Alternatively use `local` (no key needed) with an Ollama service.
+#   * MILO_EXEC_PROMPT can be overridden per-PR with a label of the form
+#     `milo-prompt:<your prompt>`.
+
+name: Milo CI
+
+permissions:
+  contents: read
+  pull-requests: write
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # ==========================================================================
+  # Build the CLI once, cache it for the exec job.
+  # ==========================================================================
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
+        with:
+          workspaces: ". -> target"
+
+      - name: Build CLI
+        run: cargo build -p milo-cli --release --locked
+
+      - name: Upload milo binary
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: milo-bin
+          path: target/release/milo
+          if-no-files-found: error
+          retention-days: 1
+
+  # ==========================================================================
+  # Run Milo against the PR.
+  # ==========================================================================
+  milo-exec:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # milo uses git log / diff
+
+      - name: Download milo binary
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: milo-bin
+          path: /usr/local/bin
+
+      - name: Make executable
+        run: chmod +x /usr/local/bin/milo
+
+      - name: Verify milo runs
+        run: milo --version
+
+      - name: Resolve prompt
+        id: prompt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Look for a label of the form "milo-prompt:<text>".
+          LABEL=$(gh pr view "$PR" --json labels \
+            --jq '.labels[].name | select(startswith("milo-prompt:"))' \
+            | head -n1 || true)
+          if [ -n "$LABEL" ]; then
+            PROMPT="${LABEL#milo-prompt:}"
+          else
+            PROMPT="Review the changes in this PR. List any obvious bugs, missing tests, or security issues. Be concise."
+          fi
+          {
+            echo "value<<EOF"
+            echo "$PROMPT"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run Milo
+        id: run
+        env:
+          MILO_DEEPSEEK_KEY: ${{ secrets.MILO_DEEPSEEK_KEY }}
+          # Keep this low — CI minutes are precious.
+          MILO_MAX_ITER: 20
+        run: |
+          set +e
+          # `--sandbox auto`, NOT `strict`.
+          #
+          # `strict` is the operator saying "enforce these limits or
+          # refuse the run" (see `IsolationRequest::require_limits`).
+          # A GitHub runner has no delegated cgroup v2, so the RAM/PID
+          # limits cannot be enforced there — and `strict` correctly
+          # refuses such a run instead of pretending. The refusal would
+          # leave this step running without doing anything, and since
+          # the step never gated anything (`set +e`, `exit 0`), that
+          # would be a silently dead job review.
+          #
+          # `auto` still applies the sandbox as far as the host allows,
+          # records the degradation in the attestation, and lets the
+          # review run. The isolation gate lives in `phase1.yml` /
+          # `phase1-exit-gate.yml` and is unaffected by this flag.
+          milo exec "${{ steps.prompt.outputs.value }}" \
+            --workspace . \
+            --provider turbo \
+            --consent none \
+            --sandbox auto \
+            --max-iterations "$MILO_MAX_ITER" \
+            --timeout-secs 300 \
+            --print-sandbox-report \
+            --json \
+            > milo-out.ndjson 2> milo-err.log
+          CODE=$?
+          echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload Milo output
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882
+        with:
+          name: milo-output
+          path: |
+            milo-out.ndjson
+            milo-err.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Post PR comment
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Extract the final summary and any error events from NDJSON.
+          SUMMARY=$(jq -r 'select(.type=="done") | .summary' milo-out.ndjson | tail -n1 || true)
+          ERRORS=$(jq -r 'select(.type=="error") | "- " + .message' milo-out.ndjson || true)
+          BLOCKED=$(jq -r 'select(.type=="scope_blocked") | "- " + .tool + ": " + .reason' milo-out.ndjson || true)
+
+          BODY=$(cat <<EOF
+          ### Milo review
+
+          **Prompt:** ${{ steps.prompt.outputs.value }}
+          **Exit code:** ${{ steps.run.outputs.exit_code }}
+
+          ${SUMMARY:-(no summary)}
+
+          EOF
+          )
+          if [ -n "$ERRORS" ]; then
+            BODY="${BODY}
+
+          #### Errors
+          ${ERRORS}"
+          fi
+          if [ -n "$BLOCKED" ]; then
+            BODY="${BODY}
+
+          #### Blocked
+          ${BLOCKED}"
+          fi
+
+          printf '%s' "$BODY" > /tmp/comment.md
+          gh pr comment "$PR" --body-file /tmp/comment.md
+
+      - name: Fail if Milo failed
+        if: steps.run.outputs.exit_code != '0'
+        run: |
+          echo "Milo exited with code ${{ steps.run.outputs.exit_code }}"
+          exit 1

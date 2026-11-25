@@ -1,0 +1,73 @@
+# ============================================================================
+# Milo — Dependabot configuration
+# ============================================================================
+#
+# Automated dependency updates. Every PR Dependabot opens is subject
+# to the full CI gate in `.github/workflows/ci.yml`; a regression
+# cannot merge.
+#
+# Two ecosystems are configured:
+#
+#   1. `cargo` — the Rust dependency graph.
+#   2. `github-actions` — the actions referenced in the workflows.
+#
+# Every update is grouped by ecosystem and severity so a reviewer
+# sees a small number of PRs, not one per crate.
+# ============================================================================
+
+version: 2
+
+updates:
+  # ----- Rust / Cargo --------------------------------------------------------
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    rebase-strategy: auto
+    labels:
+      - "dependencies"
+      - "cargo"
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+      include: "scope"
+    # Group patch and minor updates so a weekly run produces at most
+    # one or two PRs, not fifty.
+    groups:
+      cargo-minor:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # Major version bumps are not automatic. A reviewer decides
+      # when to take a breaking change.
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+
+  # ----- GitHub Actions ------------------------------------------------------
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    rebase-strategy: auto
+    labels:
+      - "dependencies"
+      - "github-actions"
+    commit-message:
+      prefix: "chore(ci)"
+      include: "scope"
+    groups:
+      actions:
+        patterns:
+          - "*"

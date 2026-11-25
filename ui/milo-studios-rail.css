@@ -1,0 +1,55 @@
+/* ============================================================================
+   Milo Studios — the rail button, in the workbench.
+
+   Three rules. Three selectors.
+
+   1. It is not a tab. `.nav-btn` styles it like one because it must sit
+      and read like every other rail destination, but it opens a window and
+      owns no tabpanel. The visual sameness is deliberate; the semantics
+      differ and live in the markup (`role="button"`), not here.
+
+   2. It must not inherit the tablist's selected highlight. `.nav-btn`
+      matches on `[aria-selected="true"]`, which this button never sets,
+      so it stays neutral — and that neutrality is what makes it obvious
+      that activating it did not change any view.
+
+   3. It is visually separable from the views above it. A separator rather
+      than a gap: the rail reads as "chat/files/models… then something that
+      is not one of those", and a user who guesses wrong finds out in one
+      click rather than by losing their place.
+
+   Loaded from ide.html after ide.css so these win on equal specificity.
+   `style-src 'self'` has no 'unsafe-inline', so this is a real file.
+   ========================================================================== */
+
+.nav-btn.nav-external {
+  position: relative;
+  margin-top: 10px;
+  padding-top: 11px;
+}
+
+/* The rule above the button. Drawn as a pseudo-element rather than a real
+   element so it cannot be reached by a tab, read by a screen reader, or
+   counted as a rail child by a gate that counts rail children. */
+.nav-btn.nav-external::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: var(--edge);
+}
+
+/* Hover and focus stay exactly as `.nav-btn` defines them. The button must
+   feel like part of the rail even though it is not a tab, and a different
+   hover treatment would say it is something else. */
+.nav-btn.nav-external[aria-expanded="true"],
+.nav-btn.nav-external[data-open="true"] {
+  color: var(--fg);
+  border-color: var(--edge-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-btn.nav-external::before { opacity: 1; }
+}

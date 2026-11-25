@@ -1,0 +1,42 @@
+﻿# ============================================================================
+# Milo — Cargo configuration.
+# ============================================================================
+#
+# INERT (16.10.2026, Block ZZ): cargo reads `./.cargo/config.toml`,
+# never `./.cargo/Cargo.toml` — none of the settings below take
+# effect today (repo-wide grep: zero readers). Same status as the
+# root `./config.toml`. Activating either file by renaming it to
+# `config.toml` is BLOCKED until the warning triage lands (local
+# `-Dwarnings` would fail on the triaged-accepted warnings).
+#
+# Nothing here changes the semantics of a build. Every setting is
+# either a performance default, a network default, or a terminal
+# default. See `cargo help config` for the full schema.
+# ============================================================================
+
+[build]
+# Use a single target directory at the repository root. This keeps
+# incremental artifacts in one place and makes `cargo clean`
+# predictable.
+target-dir = "target"
+
+[net]
+# Retry a network request three times before failing. The default is
+# 2; 3 is more forgiving on a flaky connection without delaying a
+# real failure by much.
+retry = 3
+
+[term]
+# Colour on every terminal that supports it. `auto` is the default;
+# declared here so an operator can see it.
+color = "auto"
+
+[future-incompat-report]
+# Print a future-incompat report after a build that triggers one.
+frequency = "always"
+
+[env]
+# Force `RUST_BACKTRACE=1` on `cargo test` and `cargo run` unless the
+# caller has already set it. `force = false` means a caller's own
+# value wins, which is the correct precedence.
+RUST_BACKTRACE = { value = "1", force = false }

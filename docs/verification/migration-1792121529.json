@@ -1,0 +1,12 @@
+{
+  "outcome": {
+    "content_hash": "f56371c2de17dc646b5d572e02784fe2e122c5d5938eb145f014289e7a98a845",
+    "excerpt": "schema fingerprint d44562dc4cfcbe04b6b508e28753b337a0ccf8b512777bf6bbb75def89a08ed8",
+    "failure_count": 0,
+    "reference": "",
+    "status": "passed",
+    "summary": "migration ok: 1 up, 2 seed, 1 invariants, rollback verified"
+  },
+  "scope": "",
+  "spec": "C:\\Users\\Toru\\AppData\\Local\\Temp\\opencode\\migration-happy.json"
+}

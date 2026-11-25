@@ -1,0 +1,32 @@
+=== fund the ledger ===
+  granted 5.00 cr -> balance 5.00 cr
+  credits: chain verified (1 entries, head df651eb07e5a8bf5faece1a10d71598993e80f1f910f0a74da6be73aff17bc9a)
+
+=== run 1 ===
+  evidence: credit record written to C:\Users\Toru\AppData\Local\Temp\milo-e2e-twice\ledger\evidence\attestation-chain.json (chain head af716d2dce4020f5)
+
+=== run 2 ===
+  evidence: credit record written to C:\Users\Toru\AppData\Local\Temp\milo-e2e-twice\ledger\evidence\attestation-chain.json (chain head 8d5353465f1bc163)
+
+=== what is on disk ===
+  attestation-chain.json  (3047 bytes)
+  cli-19364-1792546882-credit_settlement.json  (618 bytes)
+  cli-20956-1792546897-credit_settlement.json  (618 bytes)
+
+=== what the CHAIN covers ===
+  settlement-cli-19364-1792546882: , cli-19364-1792546882-credit_settlement.json
+  settlement-cli-20956-1792546897: , cli-20956-1792546897-credit_settlement.json
+
+=== what the verifier says ===
+  bundle verify: FAIL - 2 attestation(s), 2 artifact(s) re-hashed, 2 settlement(s), 0 refused
+    2 signature(s) failed
+    charge cli-19364-1792546882 charged=0 released=108000 balance=5000000
+    charge cli-20956-1792546897 charged=0 released=108000 balance=5000000
+    totals: charged=0 released=216000
+  exit=1
+
+=== what history says ===
+  credit history - 2 entries, charged so far 0.00 cr
+    (digests re-derived; signatures not checked - use `milo evidence verify --trust <key>`)
+    2026-10-21 01:41:52 UTC  charged  0.00 cr  cli-20956-1792546897          balance 5.00 cr
+    2026-10-21 01:41:37 UTC  charged  0.00 cr  cli-19364-1792546882          balance 5.00 cr

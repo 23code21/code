@@ -1,0 +1,113 @@
+# /replay desktop renderer execution evidence (19.10.2026)
+
+Why this log exists: the shared cargo build lock was held all session.
+`docs/verification/build-replay-renderer-harness.js` sliced the shipped
+text by line range into `replay-renderer-fns.rs`; the harness then
+compiled it with rustc against the prebuilt rlibs in `target/debug/deps`.
+No function was retyped.
+
+Verbatim slices (line ranges printed by the build script, captured from
+the run below):
+
+  main.rs:1679-1679   TRUNCATION_MARKER
+  main.rs:1816-1816   MAX_REPLAY_OUTPUT_BYTES
+  main.rs:1818-1818   MAX_REPLAY_ROWS
+  main.rs:1820-1820   MAX_REPLAY_ROW_BYTES
+  error.rs:716-744    redact_secrets
+  error.rs:747-777    redact_prefix_token
+  error.rs:780-830    redact_assignment
+  error.rs:833-861    redact_bearer
+  main.rs:2253-2262   truncate_utf8
+  main.rs:1824-1826   replay_error
+  main.rs:1829-1836   bound_replay
+  main.rs:1839-1875   render_replay_runs
+  main.rs:1879-1902   render_replay_events
+
+Stubbed (not reached by these assertions): `trajectory::RunMeta` (fields
+mirrored) and `agent::AgentEvent` (only the two variants the assertions
+construct; the renderer only serializes it). The Tauri arm that reads the
+real `TrajectoryLog` is not compiled here.
+
+(Re-run on 19.10.2026 after the `/export` promotion added functions above
+`truncate_utf8`: it moved from 1876-1885 to 2035-2044, every other slice
+kept its range, and all assertions still pass.)
+
+## Build and run (raw capture)
+
+$ node docs/verification/build-replay-renderer-harness.js
+main.rs:1679-1679  TRUNCATION_MARKER
+main.rs:1816-1816  MAX_REPLAY_OUTPUT_BYTES
+main.rs:1818-1818  MAX_REPLAY_ROWS
+main.rs:1820-1820  MAX_REPLAY_ROW_BYTES
+error.rs:716-744  redact_secrets
+error.rs:747-777  redact_prefix_token
+error.rs:780-830  redact_assignment
+error.rs:833-861  redact_bearer
+main.rs:2253-2262  truncate_utf8
+main.rs:1824-1826  replay_error
+main.rs:1829-1836  bound_replay
+main.rs:1839-1875  render_replay_runs
+main.rs:1879-1902  render_replay_events
+wrote docs\verification\replay-renderer-fns.rs (8099 bytes)
+
+$ rustc --edition 2021 docs/verification/replay-renderer-harness-main.rs \
+    --extern serde=target/debug/deps/libserde-*.rlib \
+    --extern serde_json=target/debug/deps/libserde_json-*.rlib \
+    --extern anyhow=target/debug/deps/libanyhow-*.rlib \
+    -L dependency=target/debug/deps \
+    -o %TEMP%\opencode\replay_renderer_harness.exe
+# rustc exit 0 (rlibs resolved newest-first from target/debug/deps)
+
+$ %TEMP%\opencode\replay_renderer_harness.exe
+replay-renderer-harness: all assertions passed
+# exit 0
+
+## What the assertions prove
+
+1. A 300-run list is bounded at 8 KiB, the header says `nothing
+   re-executed`, `.truncated` is the last visible token, and the cut is
+   valid UTF-8.
+
+2. A credential (`sk-live-...`) inside a run id is masked by the real
+   `redact_secrets` before it is printed; `[redacted]` remains.
+
+3. An event stream (302 events, one carrying a 2,000-character multi-byte
+   payload) is bounded at 8 KiB, secrets are masked, the header says
+   `read-only`, `.truncated` survives the cut, and the cut lands on a
+   character boundary with valid UTF-8.
+
+4. `replay_error` runs the real `redact_secrets` over a refusal that
+   echoes a composer run id; the token is gone, `[redacted]` remains, and
+   the `replay: ` prefix is intact.
+
+Not proven here: the Tauri dispatch arm (bundle lookup, the real
+`TrajectoryLog::list_runs`/`replay` reads, and the recorder flush at run
+end). Those still need the cargo test run.
+
+## Re-run 20.10.2026
+
+After the `/export` promotion moved `truncate_utf8` (now 2035-2044) and
+after another session deleted the repository's `target/` (disk
+pressure), the harness was rebuilt and re-run against
+`target-verify\debug\deps` and `target-i2pr\debug\deps` (same
+`Cargo.lock`, same toolchain). The sliced desktop functions are compiled
+fresh; the assertions are unchanged.
+
+    $ node docs/verification/build-replay-renderer-harness.js
+    main.rs:1679-1679  TRUNCATION_MARKER
+    main.rs:1816-1816  MAX_REPLAY_OUTPUT_BYTES
+    main.rs:1818-1818  MAX_REPLAY_ROWS
+    main.rs:1820-1820  MAX_REPLAY_ROW_BYTES
+    error.rs:716-744  redact_secrets
+    error.rs:747-777  redact_prefix_token
+    error.rs:780-830  redact_assignment
+    error.rs:833-861  redact_bearer
+    main.rs:2253-2262  truncate_utf8
+    main.rs:1824-1826  replay_error
+    main.rs:1829-1836  bound_replay
+    main.rs:1839-1875  render_replay_runs
+    main.rs:1879-1902  render_replay_events
+    # rustc exit 0
+    $ %TEMP%\opencode\rep-rend.exe
+    replay-renderer-harness: all assertions passed
+    # exit 0

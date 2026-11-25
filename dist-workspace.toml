@@ -1,0 +1,81 @@
+﻿# Milo — Release Configuration
+# cargo-dist workspace manifest.
+# Generates .github/workflows/release.yml on `dist init`.
+#
+# Docs: https://opensource.axo.dev/cargo-dist/book/
+
+[workspace]
+# Only the CLI is distributed. The desktop app is shipped via Tauri's own bundler.
+members = ["cargo:crates/cli"]
+
+[dist]
+# Pinned cargo-dist version. CI installs exactly this.
+cargo-dist-version = "0.32.0"
+
+# CI backend.
+ci = "github"
+
+# Create the GitHub Release (not a draft) when the tag is pushed.
+create-release = true
+
+# Installer types:
+#   shell      — curl | sh for Linux/macOS
+#   powershell — irm | iex for Windows
+#   homebrew   — brew install milo/tap/milo
+installers = ["shell", "powershell", "homebrew"]
+
+# Archive formats.
+unix-archive = ".tar.gz"
+windows-archive = ".zip"
+
+# Target platforms. All builds are native — no cross-compilation.
+targets = [
+    # macOS
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    # Linux (static musl — no glibc dependency)
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    # Windows
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+]
+
+# Checksum algorithm. SHA-256 is the default and is what GitHub attestations verify against.
+checksum = "sha256"
+
+# Emit GitHub artifact attestations (Sigstore / SLSA build provenance).
+# Requires `id-token: write` and `attestations: write` in the workflow,
+# which cargo-dist generates automatically.
+github-attestations = true
+
+# Homebrew tap repository. Must be a separate GitHub repo named `homebrew-<something>`.
+tap = "milo-dev/homebrew-tap"
+
+# Publish the Homebrew formula automatically on every release.
+publish-jobs = ["homebrew"]
+
+# Also publish a source tarball of the workspace.
+source-tarball = true
+
+# Path where installers put the binary.
+install-path = ["$XDG_BIN_HOME/", "$XDG_DATA_HOME/../bin", "~/.local/bin"]
+
+# Do not bundle an auto-updater in the CLI. Tauri handles that for the desktop app.
+install-updater = false
+
+# PR behaviour: skip the full build on every PR to save CI minutes.
+pr-run-mode = "skip"
+
+# Trigger releases via `workflow_dispatch` instead of tag pushes.
+# This gives you a "dry run" button in the Actions UI before going live.
+dispatch-releases = true
+
+# Use the newest Ubuntu runner for global steps (plan, host, announce).
+# The default is the oldest supported Linux, which is slow.
+[dist.github-custom-runners]
+global = "ubuntu-latest"
+
+# Rust toolchain installed on every runner.
+[dist.rust-toolchain]
+channel = "stable"

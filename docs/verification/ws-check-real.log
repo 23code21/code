@@ -1,0 +1,84 @@
+﻿cargo :     Blocking waiting for file lock on package cache
+In Zeile:1 Zeichen:6
++ $o = cargo check --workspace --all-targets --locked 2>&1 | Out-String ...
++      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Blocking wa...n package cache:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Checking milo-core v0.1.0 (C:\SYSTEME\MYLO\crates\core)
+error[E0583]: file not found for module `render`
+  --> crates\core\src\milo_studios\mod.rs:62:1
+   |
+62 | pub mod render;
+   | ^^^^^^^^^^^^^^^
+   |
+   = help: to create the module `render`, create file "crates\core\src\milo_studios\render.rs" or 
+"crates\core\src\milo_studios\render\mod.rs"
+   = note: if there is a `mod render` elsewhere in the crate already, import it with `use crate::...` instead
+
+    Checking tauri-plugin-fs v2.6.0
+    Checking tauri-plugin-process v2.4.0
+    Checking tauri-plugin-opener v2.7.0
+   Compiling milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)
+error: failed to run custom build command for `milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)`
+
+Caused by:
+  process didn't exit successfully: 
+`C:\SYSTEME\MYLO\target\debug\build\milo-desktop-d45654b34981a386\build-script-build` (exit code: 1)
+  --- stdout
+  cargo:rerun-if-env-changed=TAURI_CONFIG
+  cargo:rustc-check-cfg=cfg(desktop)
+  cargo:rustc-cfg=desktop
+  cargo:rustc-check-cfg=cfg(mobile)
+  cargo:rerun-if-changed=C:\SYSTEME\MYLO\apps\desktop\src-tauri\tauri.conf.json
+  cargo:rustc-env=TAURI_ANDROID_PACKAGE_NAME_APP_NAME=desktop
+  cargo:rustc-env=TAURI_ANDROID_PACKAGE_NAME_PREFIX=com_milo
+  cargo:rustc-check-cfg=cfg(dev)
+
+        The `tauri` dependency features on the `Cargo.toml` file does not match the allowlist defined under 
+`tauri.conf.json`.
+        Please run `tauri dev` or `tauri build` or add the `protocol-asset` feature.
+      
+warning: build failed, waiting for other jobs to finish...
+error: 3 positional arguments in format string, but there are 2 arguments
+    --> crates\core\src\edit_tx.rs:3108:31
+     |
+3108 |                     "{cause}; {} file(s) restored, {} could NOT be restored: {}",
+     |                               ^^                   ^^                        ^^
+3109 |                     restored.len(),
+     |                     --------------
+3110 |                     failures.join(", ")
+     |                     -------------------
+
+error: no rules expected `::`
+   --> crates\core\src\module_registry.rs:215:24
+    |
+152 | macro_rules! staged_modules {
+    | --------------------------- when calling this macro
+...
+215 |             film_studio::views "film_studio/views.rs" "mod-film_studio-views" "REPLACE: one sentence on what 
+this module is for and...
+    |                        ^^ no rules expected this token in macro call
+    |
+note: while trying to match meta-variable `$file:literal`
+   --> crates\core\src\module_registry.rs:153:20
+    |
+153 |     ($($name:ident $file:literal $feature:literal $purpose:literal,)*) => {
+    |                    ^^^^^^^^^^^^^
+
+error: argument never used
+   --> crates\core\src\video_studio\provider.rs:797:57
+    |
+797 |     #[error("provider key is not configured (set {0})", env_keys::PROVIDER_API_KEY)]
+    |             ------------------------------------------  ^^^^^^^^^^^^^^^^^^^^^^^^^^ argument never used
+    |             |
+    |             formatting specifier missing
+
+For more information about this error, try `rustc --explain E0583`.
+error: could not compile `milo-core` (lib) due to 4 previous errors
+error: could not compile `milo-core` (lib test) due to 4 previous errors
+

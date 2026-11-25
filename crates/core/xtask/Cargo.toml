@@ -1,0 +1,49 @@
+﻿# ============================================================================
+# xtask — Milo build tooling.
+# ============================================================================
+#
+# The `xtask` pattern: a crate that is deliberately NOT part of the
+# main workspace. It has its own empty `[workspace]` table, which
+# makes it a standalone crate. It is not in the root `Cargo.toml`'s
+# `members`, so `cargo build` and `cargo test` from the workspace root
+# do not touch it.
+#
+# Why standalone:
+#
+#   * The tool must run even when `milo-core` does not compile.
+#     A workspace member cannot be built if a sibling crate fails to
+#     build.
+#   * The tool has no interest in `milo-core`. Making it a
+#     workspace member would couple its build to the main crate's.
+#   * The pattern is the Rust community's convention for build
+#     tooling precisely because of these two properties.
+#
+# The dependencies are deliberately minimal:
+#
+#   * `serde_json` — to parse `cargo check`'s JSON diagnostics.
+#   * `anyhow`     — for error handling in the xtask itself.
+#
+# Nothing else. The tool is small, fast, and does not need a runtime.
+# ============================================================================
+
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2021"
+publish = false
+rust-version = "1.75"
+description = "Milo build tooling. Standalone. Not a workspace member."
+
+# An empty `[workspace]` table makes this crate its own workspace
+# root. It is therefore excluded from the parent workspace by
+# definition, and cannot accidentally be pulled into a
+# `cargo build --workspace` at the repository root.
+[workspace]
+
+[dependencies]
+serde_json = "1"
+anyhow = "1"
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"

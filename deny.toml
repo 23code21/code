@@ -1,0 +1,178 @@
+﻿# ============================================================================
+# Milo — cargo-deny configuration
+# ============================================================================
+#
+# This file is the supply-chain policy. It is consulted by
+# `cargo deny check` in CI (see `.github/workflows/ci.yml`).
+#
+# The policy is deliberately fail-closed:
+#
+#   * Only OSI-approved or explicitly-allowed licenses.
+#   * No unmaintained advisories. A yanked or RUSTSEC-listed crate
+#     fails the build.
+#   * No wildcard version requirements.
+#   * No git dependencies except the ones explicitly listed.
+#   * No unknown registries.
+#   * A bounded list of duplicate-version exceptions.
+#
+# A reviewer who needs a new exception must add it here, with a
+# comment explaining *why*, and the change will be visible in the
+# PR.
+# ============================================================================
+
+[graph]
+# Check the whole workspace, all features, all targets.
+all-features = true
+# Targets to check. Skipping `wasm32-unknown-unknown` avoids
+# false-positive advisories on a target we do not ship.
+targets = [
+    { triple = "x86_64-unknown-linux-gnu" },
+    { triple = "aarch64-unknown-linux-gnu" },
+    { triple = "x86_64-apple-darwin" },
+    { triple = "aarch64-apple-darwin" },
+    { triple = "x86_64-pc-windows-msvc" },
+]
+
+# ============================================================================
+# ADVISORIES — supply-chain vulnerabilities
+# ============================================================================
+
+[advisories]
+# The advisory database is fetched from the RustSec GitHub repo.
+db-urls = ["https://github.com/rustsec/advisory-db"]
+
+# Fail on any unmaintained crate.
+# `yanked = "deny"` fails on a crate that was yanked from crates.io.
+yanked = "deny"
+unmaintained = "deny"
+unsound = "deny"
+vulnerability = "deny"
+notice = "warn"
+
+# Ignore specific advisories by RUSTSEC id. An entry here MUST have a
+# comment explaining the justification and a scheduled review date.
+ignore = [
+    # Example format:
+    # { id = "RUSTSEC-0000-0000", reason = "no fixed version; tracked in #1234" },
+]
+
+# ============================================================================
+# LICENSES — the license policy
+# ============================================================================
+
+[licenses]
+# The license of a crate MUST be one of these, or the check fails.
+# This list covers the OSI-approved licenses used by the Rust
+# ecosystem. A copyleft license (GPL, AGPL) is deliberately absent:
+# Milo is not distributed under a copyleft license, and a GPL
+# dependency would force that.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Unicode-DFS-2016",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
+    "0BSD",
+    "OpenSSL",
+    "CDLA-Permissive-2.0",
+]
+
+# Licenses that are not in `allow` but are still acceptable if the
+# crate is a transitive dependency. Every entry here MUST have a
+# comment.
+exceptions = [
+    # Example format:
+    # { name = "some-crate", allow = ["GPL-3.0"] },
+]
+
+# Confidence threshold for a detected license. `0.8` means the
+# scanner must be at least 80% confident.
+confidence-threshold = 0.8
+
+# Private workspace crates are `publish = false`; they are not
+# required to carry a `license` field.
+private = { ignore = true }
+
+# ============================================================================
+# BANS — crate-level restrictions
+# ============================================================================
+
+[bans]
+# Fail on a duplicate version of the same crate unless it is listed
+# below. Duplicate versions increase the audit surface and the binary
+# size; the exception list is intentionally short.
+multiple-versions = "warn"
+
+# Fail on a wildcard (`*`) version requirement.
+wildcards = "deny"
+
+# Fail on a git dependency unless it is listed below.
+allow = [
+    # Example format:
+    # { name = "some-crate", version = "=1.2.3" },
+]
+
+deny = [
+    # `openssl` and `openssl-sys`: Milo uses `rustls` end to end.
+    # Pulling in `openssl` would add a native dependency that is not
+    # present in the release environment.
+    { name = "openssl" },
+    { name = "openssl-sys" },
+
+    # `native-tls`: the same rationale. `reqwest` is configured with
+    # `rustls-tls` in the workspace manifest.
+    { name = "native-tls" },
+
+    # `ring`: the `rustls` backend. Kept as a deny so a future
+    # dependency that wants to pull it in must be audited.
+    # (Uncomment the line below to enforce.)
+    # { name = "ring" },
+]
+
+# The `skip` list is for crates that are known to be safe but whose
+# advisory database entry is stale. Every entry here MUST have a
+# comment.
+skip = [
+    # Example format:
+    # { name = "some-crate", version = "=1.0.0" },
+]
+
+skip-tree = [
+    # Example format:
+    # { name = "some-crate", version = "=1.0.0" },
+]
+
+# ============================================================================
+# SOURCES — where a crate may come from
+# ============================================================================
+
+[sources]
+# Fail on a crate from a registry that is not crates.io.
+unknown-registry = "deny"
+# Fail on a git dependency that is not explicitly allowed.
+unknown-git = "deny"
+
+# The only registry we accept.
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+
+# Git dependencies. Every entry here MUST have a comment.
+allow-git = [
+    # Example format:
+    # "https://github.com/some-org/some-repo",
+]
+
+# ============================================================================
+# OUTPUT — how the check reports
+# ============================================================================
+
+[output]
+# Show the dependency tree for a violation so the fix is obvious.
+feature-depth = 1

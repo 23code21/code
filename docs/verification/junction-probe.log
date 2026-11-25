@@ -1,0 +1,27 @@
+JUNCTION PROBE - Windows, unelevated, 17.10.2026 07:40:20
+elevation: False
+
+1) symbolic link (the shape the guard was written for):
+   REFUSED: UnauthorizedAccessException -> no privilege on this box, so the guard is UNVERIFIABLE with a symlink here
+
+2) junction (needs no privilege):
+   mklink exit=0
+   mklink said: Verbindung erstellt für C:\Users\Toru\AppData\Local\Temp\jprobe-84afc2db\outer\linked <<===>> C:\Users\Toru\AppData\Local\Temp\jprobe-84afc2db\inner
+   LinkType=Junction  Attributes=Directory, ReparsePoint
+   reparse tag: Analysenkennungswert : 0xa0000003
+   IO_REPARSE_TAG_MOUNT_POINT = 0xa0000003 (junction); IO_REPARSE_TAG_SYMLINK = 0xa000000c.
+   FileType::is_symlink() is true only for 0xa000000c -> FALSE for this link.
+   read through the link returns: SECRET
+
+3) trailing-dot/space premise check (measured; NOT changed):
+   component ".. " -> no read: Ein Teil des Pfades "C:\Users\Toru\AppData\Local\Temp\esc-53edaca2\root\
+   component ".. ." -> no read: Ein Teil des Pfades "C:\Users\Toru\AppData\Local\Temp\esc-53edaca2\root\
+   component "..  " -> no read: Ein Teil des Pfades "C:\Users\Toru\AppData\Local\Temp\esc-53edaca2\root\
+   component "... " -> no read: Ein Teil des Pfades "C:\Users\Toru\AppData\Local\Temp\esc-53edaca2\root\
+   reading the real parent path directly DOES work, so the probe path is the only variable:
+   root\..\marker.txt -> OUTSIDE
+
+
+CONCLUSION: the junction escape is real and reproducible unelevated;
+trailing-space/dot components are NOT an escape on this filesystem, so
+no rule was added for them (a measured negative result, not an omission).

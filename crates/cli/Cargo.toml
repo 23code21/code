@@ -1,0 +1,63 @@
+# ============================================================================
+# Milo CLI — the `milo` binary
+# ============================================================================
+#
+# A thin, honest driver over `MiloKernel`. Every subcommand either:
+#
+#   * reads a `MiloKernel` status or a Phase-1 proof report, or
+#   * delegates one mutating operation to the kernel, or
+#   * prints help.
+#
+# There is no business logic in this crate. All of it lives in
+# `milo-core`.
+#
+# Every dependency is inherited from the workspace. There are no
+# CLI-specific version pins.
+# ============================================================================
+
+[package]
+name = "milo-cli"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "The Milo command-line interface."
+
+[[bin]]
+name = "milo"
+path = "src/main.rs"
+
+[dependencies]
+regex.workspace = true
+# The engine.
+milo-core = { path = "../core" }
+
+# Runtime.
+tokio.workspace = true
+
+# CLI parsing.
+clap.workspace = true
+
+# Errors + serialization.
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# Observability.
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+# Hashing, for the release-signing and hardening-audit surfaces in
+# `src/lib.rs`. Both are workspace-pinned and already in the lockfile via
+# `milo-core`, so this adds no new crate to the dependency graph — it
+# only makes two existing, already-compiled dependencies nameable from
+# the CLI. What is hashed is a byte string the CLI already holds; no
+# secret is ever hashed here.
+sha2.workspace = true
+hex.workspace = true
+
+[lints]
+workspace = true
+[dev-dependencies]
+tempfile = "3"

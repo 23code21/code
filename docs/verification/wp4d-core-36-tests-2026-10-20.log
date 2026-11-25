@@ -1,0 +1,44 @@
+   Compiling milo-core v0.1.0 (C:\Users\Toru\AppData\Local\Temp\opencode\milo-wp4c\crates\core)
+    Finished `test` profile [unoptimized] target(s) in 2m 29s
+     Running unittests src\lib.rs (C:\Users\Toru\AppData\Local\Temp\opencode\milo-verify\debug\deps\milo_core-664b663b5c2e4e28.exe)
+
+running 36 tests
+test credit_evidence::tests::a_parent_component_is_refused_outright ... ok
+test credit_evidence::tests::a_refusal_run_id_is_sanitised_like_a_settlement ... ok
+test credit_evidence::tests::a_degenerate_run_id_still_yields_a_usable_name ... ok
+test credit_evidence::tests::a_refusal_detail_is_capped_without_splitting_a_code_point ... ok
+test credit_evidence::tests::a_refusal_reason_label_matches_its_serde_tag ... ok
+test credit_evidence::tests::a_traversal_run_id_cannot_escape_the_bundle_directory ... ok
+test credit_evidence::tests::an_absolute_artifact_path_is_refused ... ok
+test credit_evidence::tests::an_ordinary_run_id_is_left_readable ... ok
+test credit_evidence::tests::a_writer_refuses_to_extend_a_tampered_chain ... ok
+test credit_evidence::tests::a_bundle_with_no_chain_is_an_error_not_a_pass ... ok
+test credit_evidence::tests::an_ordinary_artifact_path_is_accepted ... ok
+test credit_evidence::tests::an_unreadable_bundle_chain_is_an_error_not_an_empty_chain ... ok
+test credit_evidence::tests::every_meter_error_maps_to_exactly_one_refusal_reason ... ok
+test credit_evidence::tests::a_refused_run_is_recorded_with_its_reason ... ok
+test credit_evidence::tests::a_writer_refuses_to_extend_a_broken_chain ... ok
+test credit_evidence::tests::the_bundle_names_are_distinct_per_run ... ok
+test credit_evidence::tests::an_uncharged_run_is_still_evidenced ... ok
+test credit_evidence::tests::a_freshly_written_bundle_verifies ... ok
+test credit_evidence::tests::stripping_the_settlement_changes_the_head ... ok
+test credit_evidence::tests::a_missing_artifact_is_a_failure_not_a_skip ... ok
+test credit_evidence::tests::an_uncharged_bundle_reports_zero_rather_than_omitting_it ... ok
+test credit_evidence::tests::a_tampered_settlement_file_is_detectable_against_the_recorded_digest ... ok
+test credit_evidence::tests::the_bundle_is_written_and_readable_by_a_third_party ... ok
+test credit_evidence::tests::a_signed_bundle_passes_a_signature_check ... ok
+test credit_evidence::tests::a_refusal_chains_into_the_same_history_as_a_settlement ... ok
+test credit_evidence::tests::an_unsigned_bundle_fails_even_with_a_trusted_key ... ok
+test credit_evidence::tests::a_forged_charge_is_caught_by_the_digest_check ... ok
+test credit_evidence::tests::a_refusal_does_not_report_a_balance_it_never_measured ... ok
+test credit_evidence::tests::the_policy_fingerprint_is_recorded_alongside_the_charge ... ok
+test credit_evidence::tests::an_artifact_pointing_outside_the_bundle_is_refused ... ok
+test credit_evidence::tests::the_recorded_digest_matches_the_file_on_disk ... ok
+test credit_evidence::tests::the_report_names_the_failure_and_never_softens_it ... ok
+test credit_evidence::tests::the_run_attestation_is_not_displaced_by_its_settlement ... ok
+test credit_evidence::tests::verification_reads_the_charge_back_as_money ... ok
+test credit_evidence::tests::a_refusal_joins_the_same_bundle_chain_as_a_settlement ... ok
+test credit_evidence::tests::a_second_record_extends_the_bundle_chain_instead_of_replacing_it ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 4972 filtered out; finished in 0.25s
+

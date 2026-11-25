@@ -1,0 +1,20 @@
+HARD LINK PROBE - Windows, 17.10.2026 07:44:20
+elevation: False
+
+1) create a hard link inside the workspace pointing outside:
+   exit=0  said: Feste Verknüpfung erstellt für C:\Users\Toru\AppData\Local\Temp\hlprobe-d0310124\workspace\looks-local.txt <<===>> C:\Users\Toru\AppData\Local\Temp\hlprobe-d0310124\outside\secret.txt
+   Attributes=Archive  (no ReparsePoint => is_link_like returns false)
+   read through the link: OUTSIDE-SECRET
+
+   outside file now contains: WRITTEN-THROUGH-LINK
+   link count on the outside file: 2
+
+RESULT: an unelevated process can both READ and WRITE outside content
+through a path that every lexical and link predicate in this crate
+accepts. This is a property of NTFS, not of this code.
+
+WHY IT CANNOT BE CLOSED HERE: a hard link is a normal directory entry
+on the same volume. Distinguishing it would require a volume-level
+record (USN/MFT enumeration) that no path API exposes, and refusing
+all files with nlink > 1 would refuse ordinary build output.
+Recorded as an accepted limit with its reasoning, not fixed.

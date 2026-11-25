@@ -1,0 +1,126 @@
+# ============================================================================
+# docs/verification/gates.txt — THE canonical Node verification gate list.
+# ============================================================================
+#
+# One file, so there is one rule and not several implementations of it.
+#
+# WHO READS THIS FILE
+#   scripts/run-gates.ps1          Windows / PowerShell runner
+#   scripts/run-gates.sh           Linux / macOS runner
+#   (the `desktop-surface` job in .github/workflows/ci.yml runs the same
+#    scripts as explicit per-step `node docs/verification/*.js` steps, so a
+#    failing gate names itself in the GitHub UI rather than only in a log)
+#
+# WHY IT IS NOT ONLY IN THE WORKFLOW
+#   `run-full-verification.{ps1,sh}` is what STATUS.md, README.md and the CI
+#   header tell an operator to run to produce the evidence bundle. For a long
+#   time those wrappers ran ONLY the eight cargo stages — the entire Node gate
+#   layer, which is where the UI/IPC/CSP contracts, the unsafe allowlist, the
+#   module-surface ledger and the threat-model citations are actually checked,
+#   was silently absent from the thing the project calls its gate. A gate that
+#   omits half its own checks is a placebo, so the runners are now a stage of
+#   the wrappers, and this file is what both of them read.
+#
+# FORMAT
+#   * One gate per line: `<script>.js[ <arg> ...]`
+#   * `#` starts a comment; blank lines are ignored.
+#   * Paths are relative to the REPOSITORY ROOT.
+#
+# ORDER
+#   The order is the CI order. It is a report order, not a dependency order:
+#   every gate is independent, and the runners execute all of them even after
+#   one fails, so a single run reports the full set of findings rather than
+#   only the first.
+#
+# WHAT IS *NOT* HERE
+#   The cargo stages (`fmt`, `check`, `clippy`, `test`, `doc`, `build`) are
+#   not here because they are not Node gates; they are stages of the same
+#   wrapper, in the same manifest.
+# ============================================================================
+
+# ---- UI / IPC / CSP surface -----------------------------------------------
+ui-surface-check.js
+command-registry-check.js
+command-bar-check.js
+command-surface-contract-check.js
+check-section-order-check.js
+
+# ---- Rust unsafe allowlist -------------------------------------------------
+hardening-gate-check.js
+
+# ---- Self-tests: a gate that only ever passes is decoration ---------------
+boundary-selftest.js
+scan-selftest.js
+rust-syntax-check-selftest.js
+ui-reachability-selftest.js
+fix-integrity-selftest.js
+threat-mitigation-reachability-selftest.js
+env-allowlist-check-selftest.js
+check-rust-parses-selftest.js
+check-splice-shape-selftest.js
+check-memory-arm-selftest.js
+
+# ---- Rust source hygiene ---------------------------------------------------
+rust-syntax-check.js
+edit-audit.js
+encoding-check.js
+check-rust-parses.js
+check-splice-shape.js
+
+# ---- Command arms (the real implementation, read from the source) --------
+check-replay-export-arms.js
+check-rollback-arm.js
+check-compare-arm.js
+check-commit-arm.js
+check-memory-arm.js
+
+# ---- Doc claims vs reality -------------------------------------------------
+claim-check.js
+
+# ---- Module surface ledger -------------------------------------------------
+module-surface-check.js
+module-surface-selftest.js
+unwired-modules.js
+
+# ---- Backend command reachability -----------------------------------------
+ui-command-reachability.js
+
+# ---- IPC contracts ---------------------------------------------------------
+invoke-target-check.js
+ipc-arg-case-check.js
+ipc-args-struct-check.js
+ipc-response-check.js
+event-payload-check.js
+
+# ---- Hardening / policy contracts -----------------------------------------
+serde-default-bound-check.js
+workspace-write-guard-check.js
+billing-label-check.js
+fix-integrity-check.js
+limit-reach-check.js
+identifier-class-check.js
+
+# ---- Subprocess environment -------------------------------------------------
+# Every spawn site clears the environment and rebuilds it from a closed
+# allowlist; the allowlists were written on POSIX and on Windows each one
+# also dropped SYSTEMROOT/COMSPEC/PATHEXT/USERPROFILE, so `git` could not
+# find its config and `cmd`/`powershell` calls ran without the system
+# environment. This gate pins the base set and fails on an unregistered
+# allowlist, so a sixteenth spawn site cannot copy the hole.
+env-allowlist-check.js
+
+# ---- Threat model ----------------------------------------------------------
+threat-citation-check.js
+threat-model-pointer-check.js
+threat-mitigation-reachability.js
+
+# ---- Negative control for the modified project gates ----------------------
+gate-selftest.js
+
+# ---- Surveys (exit 0 by design; findings are informational) ---------------
+duplicate-scan.js
+glob-engine-matrix.js
+glob-diff.js
+boundary-probe.js
+threat-suite-test-probe.js
+ui-harness-tally.js

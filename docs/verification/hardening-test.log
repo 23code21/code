@@ -1,0 +1,30 @@
+﻿test hardening::tests::finds_unsafe_after_a_raw_string_terminates ... ok
+test hardening::tests::ignores_escaped_quote_inside_string ... ok
+test hardening::tests::ignores_unsafe_in_block_comment ... ok
+test hardening::tests::ignores_unsafe_in_raw_string ... ok
+test hardening::tests::ignores_unsafe_in_line_comment ... ok
+test hardening::tests::ignores_unsafe_in_nested_block_comment ... ok
+test hardening::tests::ignores_unsafe_in_string_literal ... ok
+test hardening::tests::json_is_parseable_and_escapes ... ok
+test hardening::tests::multi_hash_raw_string_is_terminated_correctly ... ok
+test hardening::tests::reason_id_with_trailing_junk_is_bounded ... ok
+test hardening::release_signing::tests::tampering_with_a_file_is_detected ... ok
+test hardening::tests::snippet_is_trimmed_and_bounded ... ok
+test hardening::tests::summary_states_the_verdict ... ok
+test hardening::tests::tracks_line_numbers_across_comments ... ok
+test hardening::tests::truncate_respects_utf8_boundary ... ok
+test hardening::tests::oversize_source_is_refused_not_truncated ... ok
+test hardening::release_signing::tests::round_trip_through_json_preserves_the_signature ... ok
+test hardening::release_signing::tests::build_manifest_is_deterministic ... ok
+test hardening::release_signing::tests::an_unsigned_manifest_is_refused ... ok
+test hardening::release_signing::tests::an_extra_planted_file_in_a_subdirectory_is_detected ... ok
+test hardening::tests::real_tree_audit_finds_only_declared_unsafe ... ok
+test hardening::release_signing::tests::signed_release_verifies ... ok
+test hardening::release_signing::tests::swapping_the_git_commit_after_signing_is_detected ... ok
+test hardening::release_signing::tests::an_extra_planted_file_is_detected ... ok
+test hardening::release_signing::tests::verification_without_trusted_keys_is_refused ... ok
+test hardening::release_signing::tests::two_independent_keys_both_verify ... ok
+test hardening::release_signing::tests::hash_file_handles_content_larger_than_one_chunk ... ok
+
+test result: ok. 114 passed; 0 failed; 0 ignored; 0 measured; 4430 filtered out; finished in 0.29s
+

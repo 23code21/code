@@ -1,0 +1,154 @@
+name: Continuous Eval
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Nightly at 03:00 UTC.
+    - cron: '0 3 * * *'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
+      - run: cargo build -p milo-cli --release --locked
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: milo-bin
+          path: target/release/milo
+          if-no-files-found: error
+          retention-days: 1
+
+  bench:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: milo-bin
+          path: /usr/local/bin
+      - run: chmod +x /usr/local/bin/milo
+      - name: Run benchmark suite
+        env:
+          MILO_DEEPSEEK_KEY: ${{ secrets.MILO_DEEPSEEK_KEY }}
+        run: |
+          mkdir -p .milo
+          milo bench --workspace . --provider turbo --json > bench_new.json || true
+      - name: Compare against baseline
+        run: |
+          if [ -f .milo/bench_baseline.json ]; then
+            milo bench --workspace . --provider turbo --baseline .milo/bench_baseline.json --json > /tmp/bench_out.json || {
+              echo "::error::benchmark regressions detected"
+              jq -r '.outcomes[] | select(.passed==false) | "- [\(.id)] \(.title)"' /tmp/bench_out.json
+              exit 1
+            }
+          else
+            echo "no baseline yet; this run becomes the baseline"
+          fi
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882
+        with:
+          name: bench-results
+          path: bench_new.json
+          retention-days: 30
+
+  regress:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          name: milo-bin
+          path: /usr/local/bin
+      - run: chmod +x /usr/local/bin/milo
+      - name: Run agent regression suite
+        # Hung suites must not burn the 6h job default: `cargo test`
+        # has no internal timeout, so the step carries its own.
+        timeout-minutes: 60
+        env:
+          MILO_DEEPSEEK_KEY: ${{ secrets.MILO_DEEPSEEK_KEY }}
+        run: |
+          milo regress --workspace . --provider turbo --json > regress.json
+      - name: Report violations
+        if: failure()
+        run: |
+          jq -r '[(.new_failures[]?, .new_test_failures[]?, .still_failing[]?, .flaky[]?) | "- [\(.id)] (\(.status))"] | .[]' regress.json || true
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882
+        with:
+          name: regress-results
+          path: regress.json
+          retention-days: 30
+
+  critic-self:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab
+      - run: cargo build -p milo-cli --release --locked
+      - name: Review own diff
+        run: |
+          BASE="${{ github.event.pull_request.base.sha || 'HEAD~1' }}"
+          git diff "$BASE"..HEAD > /tmp/pr.diff || true
+          if [ -s /tmp/pr.diff ]; then
+            ./target/release/milo critic /tmp/pr.diff --json > critic.json || true
+            if jq -e '.secrets_found > 0' critic.json > /dev/null; then
+              echo "::error::critic found secrets in the PR diff"
+              exit 1
+            fi
+            if jq -e '.findings | map(select(.severity == "critical")) | length > 0' critic.json > /dev/null; then
+              echo "::error::critic found critical issues in the PR diff"
+              exit 1
+            fi
+          fi
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882
+        with:
+          name: critic-self
+          path: critic.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  mutation-smoke:
+    # Optional job. Only runs if cargo-mutants is cached or on a schedule.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab
+      - name: Install cargo-mutants
+        run: cargo install cargo-mutants --locked
+      - name: Mutate safe_join (critical path)
+        run: |
+          cargo mutants --file crates/core/src/tools.rs --timeout 180 --json > mut.json || true
+          jq -r '.summary // empty' mut.json | head -1
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882
+        with:
+          name: mutation-report
+          path: mut.json
+          if-no-files-found: ignore
+          retention-days: 90

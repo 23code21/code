@@ -1,0 +1,110 @@
+MILO SOFTWARE LICENSE AGREEMENT
+PROPRIETARY AND CONFIDENTIAL
+
+Copyright (c) 2026 Milo. All rights reserved.
+
+1. DEFINITION OF SOFTWARE
+
+   "Software" means the Milo software engineering system, in source or
+   binary form, including this repository and all directories, files, and
+   assets within it: the `crates/` and `apps/` source trees, the built
+   `milo` and `milo-desktop` executables, the Tauri frontend under
+   `apps/desktop/ui/`, the scripts in `scripts/`, all configuration and
+   CI definitions, all documentation, and all derivative works of the
+   foregoing.
+
+2. OWNERSHIP
+
+   The Software is the confidential, proprietary property of Milo. All
+   right, title, and interest in and to the Software, including all
+   intellectual property rights, vest exclusively in Milo. No transfer of
+   ownership is effected by this agreement.
+
+3. NO LICENCE GRANTED
+
+   Strict peace and quiet license. NOTHING IN THIS AGREEMENT, AND NO
+   ACCESS TO THE SOFTWARE, GRANTS YOU ANY RIGHT OR LICENCE TO USE, COPY,
+   MODIFY, MERGE, SUBLICENSE, PUBLISH, DISTRIBUTE, DISPLAY, PERFORM,
+   TRANSMIT, OR CREATE DERIVATIVE WORKS OF THE SOFTWARE, IN WHOLE OR IN
+   PART, IN SOURCE OR BINARY FORM, WITHOUT A SEPARATE WRITTEN AGREEMENT
+   SIGNED BY AN AUTHORISED REPRESENTATIVE OF MILO.
+
+   The Software is not open source. It is not MIT licensed, not Apache
+   licensed, not GPL licensed, and not licensed under any other approved
+   open-source terms.
+
+4. INTERNAL VERSIONS AND CONFIDENTIALITY
+
+   Any personnel granted access under a separate written agreement
+   receives it as a licence, not as an ownership transfer, and must keep
+   the Software and any internal version confidential to at least the
+   same standard applied to Milo's own trade secrets, including the
+   source control history, issues, and benchmark results.
+
+5. THIRD-PARTY COMPONENTS
+
+   Milo links open-source packages under their own licences, principally
+   permissively-licensed dependencies such as MIT, Apache-2.0,
+   BSD-2-Clause, BSD-3-Clause, and ISC. Those licences apply to those
+   packages and are unaffected by this agreement.
+
+   A complete bill of materials for every dependency, with the licence
+   of each, is reproduced from source by `cargo metadata` and
+   `cargo build --profile dist`. See `deny.toml` for the licence
+   allow-list the build enforces. Nothing in this agreement relicences
+   any third-party component.
+
+6. TRADEMARKS
+
+   "Milo", the Milo wordmark, and the logos in `milo.png` and `mira.png`
+   are trademarks of Milo and are not licensed by this agreement.
+   Distribution of the Software does not convey any right to use them.
+
+7. NO WARRANTY AND LIMITATION OF LIABILITY
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+   EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND
+   NON-INFRINGEMENT. IN NO EVENT SHALL MILO BE LIABLE FOR ANY CLAIM,
+   DAMAGES, OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT, OR OTHERWISE,
+   ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR ITS USE,
+   EVEN IF ADVISED OF THE POSSIBILITY THEREOF.
+
+8. TERMINATION
+
+   Any licence granted under a separate written agreement terminates
+   automatically upon its expiry or breach. The obligations of
+   confidentiality and the limitation of liability survive.
+
+9. GOVERNING LAW
+
+   This agreement is given under the law of the Federal Republic of
+   Germany, including the Copyright Act (Urheberrechtsgesetz), without
+   prejudice to mandatory consumer protection law.
+
+10. QUESTIONS
+
+    Contact: engineering@milo.local
+
+
+APPENDIX A - WHY THIS FILE EXISTS
+
+The repository previously declared `license = "Apache-2.0"` in
+`Cargo.toml` while carrying the notice "Copyright (c) Milo. All rights
+reserved." at the top of 163 Rust source files, with no LICENSE file
+present at all. Those three statements could not all be true at once,
+and a diligence reader cannot tell which one governs.
+
+This file exists to remove that ambiguity. The decision made is
+proprietary, which matches the source headers, the `publish = false`
+setting, and the commercial model.
+
+If the intended answer is in fact open source, this decision is a
+one-line revert: replace the contents of this file with the Apache-2.0
+text, change `license-file = "LICENSE"` back to `license = "Apache-2.0"`
+in the root `Cargo.toml`, and correct the 163 "All rights reserved"
+headers in the source files. No other file in the tree cites a licence
+identifier.
+
+Until that change is made, the repository should not be described as
+Apache-2.0 licensed.

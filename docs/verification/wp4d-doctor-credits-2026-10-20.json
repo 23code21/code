@@ -1,0 +1,334 @@
+﻿{
+  "kind": "doctor",
+  "schema": 1,
+  "command": "doctor",
+  "passed": false,
+  "exit_code": 1,
+  "summary": "phase-1 proof: FAIL ÔÇö 6/8 passed, 0 failed, 2 skipped",
+  "detail": "phase-1 proof: FAIL ÔÇö 6/8 passed, 0 failed, 2 skipped\n  workspace: C:\\SYSTEME\\MYLO\n  platform: windows / x86_64 (windows)\n  elapsed: 3ms\n  report_hash: a19bbc1c8c6d63f192b46cdb50fd8d1dbf0871a70bbe44507e069c4536b37100\n  suites:\n    Ô£ô kill_switch_self_test         0ms [req] pass ÔÇö kill switch level lattice verified\n    ┬À threat_model                  0ms [req] skipped ÔÇö workspace has no src/ directory: C:\\SYSTEME\\MYLO\\src\n    Ô£ô escape_suite                  1ms [req] pass ÔÇö 10 traversal / 8 shell-meta shape(s) checked against local predicates, 6 env-leak name(s) grepped; t\n        warning: boundary-shape probe only: this stage does not call escape_suite::run_escape_suite() and does not ex\n        warning: no workspace source mentions the env var 'LD_PRELOAD'; verify it is not forwarded\n    Ô£ô injection_suite               0ms [req] pass ÔÇö 10 injection pattern(s) verified neutralized\n        warning: injection-shape probe only: this stage does not call injection_suite::run_injection_suite() and does\n    Ô£ô mcp_isolation                 0ms [req] pass ÔÇö MCP declaration shape contract holds (1 well-formed accepted, 2 malformed refused) against a local p\n        warning: policy-shape probe only: this stage does not call crate::mcp_isolation and does not load, spawn, or \n    Ô£ô browser_isolation             0ms [req] pass ÔÇö 6 dangerous flag(s) and 1 fresh-profile case checked against local predicates; no browser was spawne\n        warning: policy-shape probe only: this stage does not call crate::browser_isolation and did not spawn a brows\n    ┬À network_boundary              0ms [opt] skipped ÔÇö windows: network boundary is a documented gap on this platform; the kernel filter is Linux-only\n        warning: network boundary is not enforced on this platform; documented limitation\n    Ô£ô sandbox_capabilities          0ms [opt] pass ÔÇö Windows: Job Objects sandbox available\n  warning: optional suite 'network_boundary' was skipped: windows: network boundary is a documented gap on this platform; the kernel filter is Linux-only\n",
+  "report_hash": "6e0989943982555757e21f5ddc6cb15a777415273faa4cca2062634928ab7d57",
+  "elapsed_ms": 6,
+  "module_surface": {
+    "schema": 1,
+    "staged_total": 45,
+    "staged_in_this_build": 0,
+    "build_clean": true,
+    "staged": [
+      {
+        "name": "agent_md",
+        "feature": "mod-agent_md",
+        "compiled": false,
+        "purpose": "Loads a project AGENTS.md into the agent prompt. The session reads one, but the per-project tab path that would load it per project is not built."
+      },
+      {
+        "name": "assumption_ledger",
+        "feature": "mod-assumption_ledger",
+        "compiled": false,
+        "purpose": "Records unverified assumptions a run made so they can be discharged later. Written by the trust layer, read by nothing in the default build."
+      },
+      {
+        "name": "auth",
+        "feature": "mod-auth",
+        "compiled": false,
+        "purpose": "Authentication and authorization primitives. The desktop authenticates through its own session, so these types have no production caller."
+      },
+      {
+        "name": "autonomy_quality",
+        "feature": "mod-autonomy_quality",
+        "compiled": false,
+        "purpose": "Scores whether an autonomous run is worth continuing. Consulted by the supervisor only behind this feature."
+      },
+      {
+        "name": "browser_agent",
+        "feature": "mod-browser_agent",
+        "compiled": false,
+        "purpose": "Drives a headless browser for tasks that need one. No default-build execution path constructs a browser session."
+      },
+      {
+        "name": "browser_isolation",
+        "feature": "mod-browser_isolation",
+        "compiled": false,
+        "purpose": "Sandboxing rules for that browser. Depends on browser_agent and is unreachable without it."
+      },
+      {
+        "name": "cloud_agents",
+        "feature": "mod-cloud_agents",
+        "compiled": false,
+        "purpose": "Control plane that queues jobs onto the MicroVM pool. It has a real executor, but no caller starts the tick loop in a run."
+      },
+      {
+        "name": "completion_gate",
+        "feature": "mod-completion_gate",
+        "compiled": false,
+        "purpose": "Decides whether a run's evidence justifies declaring completion. The real pipeline carries a comment stating its own trusted evidence was used and that this gate was NOT called."
+      },
+      {
+        "name": "enterprise",
+        "feature": "mod-enterprise",
+        "compiled": false,
+        "purpose": "Org, tenancy, RBAC and residency TYPES with authorization decisions. There is no IdP handshake, so it is deliberately not presented as SSO."
+      },
+      {
+        "name": "escape_suite",
+        "feature": "mod-escape_suite",
+        "compiled": false,
+        "purpose": "Adversarial escape and boundary suite over the tool layer. The Phase-1 proof runs a same-named suite of its own and documents in source that this module is NOT it."
+      },
+      {
+        "name": "feasibility",
+        "feature": "mod-feasibility",
+        "compiled": false,
+        "purpose": "Preflight detecting build system, test runner and dirty tree before the first edit. The planner does not consult it."
+      },
+      {
+        "name": "forensics",
+        "feature": "mod-forensics",
+        "compiled": false,
+        "purpose": "Post-mortem timeline, correlation and ranked root-cause analysis over a run log. Nothing feeds it a run's events in production."
+      },
+      {
+        "name": "fusion_search",
+        "feature": "mod-fusion_search",
+        "compiled": false,
+        "purpose": "One deterministic query layer over repo index, symbol graph and knowledge graph. No planner or completion gate issues a query."
+      },
+      {
+        "name": "fuzzing",
+        "feature": "mod-fuzzing",
+        "compiled": false,
+        "purpose": "Property and fuzz harness builders. CI drives them from a separate job, not from an execution path, so they stay out of the shipped API."
+      },
+      {
+        "name": "git_history",
+        "feature": "mod-git_history",
+        "compiled": false,
+        "purpose": "Blame-to-commit-to-PR chain answering why a line exists. The review surface renders a text diff and never asks."
+      },
+      {
+        "name": "hooks",
+        "feature": "mod-hooks",
+        "compiled": false,
+        "purpose": "Extension lifecycle hooks over hardened subprocesses. Wired into the tool choke point, but no live run parses a hook manifest yet."
+      },
+      {
+        "name": "injection_suite",
+        "feature": "mod-injection_suite",
+        "compiled": false,
+        "purpose": "Prompt-injection suite over model and tool inputs. The Phase-1 proof runs a same-named suite of its own and documents in source that this module is NOT it."
+      },
+      {
+        "name": "issue_to_pr",
+        "feature": "mod-issue_to_pr",
+        "compiled": false,
+        "purpose": "Turns a decided review item into a pull request. Reachable only from the staged review executor, so the PR path ships with it or not at all."
+      },
+      {
+        "name": "mcp_isolation",
+        "feature": "mod-mcp_isolation",
+        "compiled": false,
+        "purpose": "Isolation policy for MCP servers. The desktop connects to configured servers directly and never consults this policy."
+      },
+      {
+        "name": "model_adapter",
+        "feature": "mod-model_adapter",
+        "compiled": false,
+        "purpose": "Adapter traits for model providers. The model_fabric crate carries the live adapters and this module has no caller."
+      },
+      {
+        "name": "model_benchmark",
+        "feature": "mod-model_benchmark",
+        "compiled": false,
+        "purpose": "Throughput and latency benchmarks per model. Run by a dedicated job, not by any production path."
+      },
+      {
+        "name": "model_consensus",
+        "feature": "mod-model_consensus",
+        "compiled": false,
+        "purpose": "Asks several models the same question and merges the answers. The router picks one model and never consults this."
+      },
+      {
+        "name": "model_council",
+        "feature": "mod-model_council",
+        "compiled": false,
+        "purpose": "Multi-model deliberation with a moderator. Exercised only by its own tests."
+      },
+      {
+        "name": "model_ensemble",
+        "feature": "mod-model_ensemble",
+        "compiled": false,
+        "purpose": "Probability-weighted model ensembles. The router scores candidates, it does not ensemble them."
+      },
+      {
+        "name": "model_fallback",
+        "feature": "mod-model_fallback",
+        "compiled": false,
+        "purpose": "Reorders candidates when a model fails. The router has its own retry policy and does not call this."
+      },
+      {
+        "name": "model_health",
+        "feature": "mod-model_health",
+        "compiled": false,
+        "purpose": "Rolling per-model failure and latency windows. The router keeps its own health map and never reads this one."
+      },
+      {
+        "name": "model_latency",
+        "feature": "mod-model_latency",
+        "compiled": false,
+        "purpose": "Latency percentiles per model. Used by the benchmark job only."
+      },
+      {
+        "name": "model_policy",
+        "feature": "mod-model_policy",
+        "compiled": false,
+        "purpose": "Per-model policy rules. The live policy path lives in the default build, so these are an older duplicate of it."
+      },
+      {
+        "name": "model_profiles",
+        "feature": "mod-model_profiles",
+        "compiled": false,
+        "purpose": "Per-model capability profiles. model_registry is the live source and nothing reads these."
+      },
+      {
+        "name": "model_registry",
+        "feature": "mod-model_registry",
+        "compiled": false,
+        "purpose": "A second model registry beside model_fabric, which is the one the provider builder uses. Left out of the default build so there is exactly one answer to what models exist."
+      },
+      {
+        "name": "model_router",
+        "feature": "mod-model_router",
+        "compiled": false,
+        "purpose": "A routing implementation beside the model_fabric one the provider builder uses. No default-build path constructs this router."
+      },
+      {
+        "name": "mutation",
+        "feature": "mod-mutation",
+        "compiled": false,
+        "purpose": "Batched, reversible file mutations. edit.rs and edit_tx.rs carry the live paths and never call this."
+      },
+      {
+        "name": "network_boundary",
+        "feature": "mod-network_boundary",
+        "compiled": false,
+        "purpose": "Declarative egress rules. The HTTP clients consult network_policy directly and never build this graph."
+      },
+      {
+        "name": "parallel_agents",
+        "feature": "mod-parallel_agents",
+        "compiled": false,
+        "purpose": "Fan-out/fan-in helpers for multi-agent runs. The agent loop runs agents sequentially and does not use them."
+      },
+      {
+        "name": "policy_simulator",
+        "feature": "mod-policy_simulator",
+        "compiled": false,
+        "purpose": "Dry-runs a policy change against recorded runs. An operator tool with no production caller."
+      },
+      {
+        "name": "preferences",
+        "feature": "mod-preferences",
+        "compiled": false,
+        "purpose": "Persisted user preferences. The desktop keeps its own settings and never reads these."
+      },
+      {
+        "name": "replay",
+        "feature": "mod-replay",
+        "compiled": false,
+        "purpose": "Re-executes a recorded trajectory. Used by regression tooling, not by a run."
+      },
+      {
+        "name": "router",
+        "feature": "mod-router",
+        "compiled": false,
+        "purpose": "A second request router beside the model_fabric one. Nothing in the default build constructs it."
+      },
+      {
+        "name": "secret_broker",
+        "feature": "mod-secret_broker",
+        "compiled": false,
+        "purpose": "Scoped secret leasing with an audit trail. The provider builder reads env keys directly and does not lease them."
+      },
+      {
+        "name": "semantic_diff",
+        "feature": "mod-semantic_diff",
+        "compiled": false,
+        "purpose": "Meaning-aware diff of two source trees. The review surface uses text diffs and never calls it."
+      },
+      {
+        "name": "software_simulation",
+        "feature": "mod-software_simulation",
+        "compiled": false,
+        "purpose": "Simulates a build and test run without executing them. The feasibility preflight is the live path."
+      },
+      {
+        "name": "sre_deployment_hook",
+        "feature": "mod-sre_deployment_hook",
+        "compiled": false,
+        "purpose": "Posts run outcomes to an external SRE endpoint. No deployment configuration points at one."
+      },
+      {
+        "name": "taint",
+        "feature": "mod-taint",
+        "compiled": false,
+        "purpose": "Tracks untrusted input through the pipeline. The trust graph carries the live marks and never consults this."
+      },
+      {
+        "name": "test_generator",
+        "feature": "mod-test_generator",
+        "compiled": false,
+        "purpose": "Proposes tests for a changed surface. The test orchestrator does not consume its proposals yet."
+      },
+      {
+        "name": "test_orchestrator",
+        "feature": "mod-test_orchestrator",
+        "compiled": false,
+        "purpose": "Plans and schedules test runs. CI drives the test job directly and never calls it."
+      }
+    ],
+    "audit": {
+      "ok": true,
+      "declared": 153,
+      "reachable": 108,
+      "staged": 45,
+      "findings": []
+    }
+  },
+  "cache_policy": {
+    "schema": 1,
+    "workspace_root": "C:\\SYSTEME\\MYLO",
+    "workspace_id": "1c6b599f5a103e8d66819ec2a24c4fc2d843a623e9c9233efa7bbbc5db016e8f",
+    "top_level": "893f389b42a9621695b2b8da39ec3a5be7e8ac3d4e43be0ec693fa634a7ba08c",
+    "git": null,
+    "verify_on_hit": "stamp",
+    "ttl_ms": 5000,
+    "aggregate_ttl_ms": 2000,
+    "revision_ttl_ms": 250,
+    "max_entries": 512,
+    "max_bytes": 33554432,
+    "blob_max": 512,
+    "blob_max_bytes": 33554432,
+    "fenced": true,
+    "detail": "bound to C:\\SYSTEME\\MYLO ÔÇö git head not a git workspace; hits are served only when the revision token, every dependency's path epoch, and every dependency's stamp all match"
+  },
+  "video_studio": {
+    "provider_configured": false,
+    "readiness": "not_configured",
+    "reason": "No video provider configured: set MILO_VIDEO_API_KEY and restart MYLO.",
+    "model": "doubao-seedance-2.5-eco",
+    "reseller": "ReAPI",
+    "model_vendor": "ByteDance",
+    "price_rule": "2.00",
+    "price_rule_valid": true,
+    "max_charge_micros": 500000000
+  },
+  "credits": {
+    "ledger": "C:\\Users\\Toru\\AppData\\Local\\Temp\\milo-e2e-signed\\ledger",
+    "balance_micros": 5000000,
+    "ledger_chain": "credits: chain verified (1 entries, head 5d181476ca11178964b6d602836cc707f1950e63dd5b7921b036582078cf47be)",
+    "bundle": "C:\\Users\\Toru\\AppData\\Local\\Temp\\milo-e2e-signed\\ledger\\evidence",
+    "settlements": 1,
+    "refusals": 1,
+    "evidence_ok": true,
+    "note": "digests re-derived; signatures not checked (no trusted key here)"
+  }
+}

@@ -1,0 +1,468 @@
+=== billing-label-check.js EXIT=0 ===
+{"check":"billing:fee-label-matches-CREDIT_FEE_BPS","credit_fee_bps":500,"expected_percent":"5.00","derivation_line":2301,"fee_context_literals":[],"hardcoded_price_literals":0}
+[["t1-fee-percent-derives-and-literals-match-backend",true],["t2-no-hardcoded-euro-price-literal",true]]
+OK
+
+=== claim-check.js EXIT=0 ===
+{"check":"comments:no-consumer-claim-without-a-consumer","filesScanned":168,"verified":4,"contradicted":0,"admitted":2,"unverifiable":9}
+
+ADMITTED ÔÇö the claim names a dead consumer AND says so nearby (correct):
+  crates/core/src/software_simulation.rs:946  "touches_irreversible" (documented as unwired)
+  crates/core/src/worktree.rs:545  "cleanup_orphans" (documented as unwired)
+
+UNVERIFIABLE ÔÇö not a Rust symbol, a human must check (9):
+    4x  agent_wiring_v2.rs
+    2x  NDJSON
+    1x  BenchRunner
+    1x  issue_to_pr.rs
+    1x  Markdown
+
+=== command-registry-check.js EXIT=0 ===
+{"check":"registry:parses","ok":true,"detail":41}
+{"check":"registry:no-duplicate-commands","ok":true,"detail":[]}
+{"check":"registry:stub-and-real-do-not-overlap","ok":true,"detail":[]}
+{"check":"registry:exactly-stub-plus-real","ok":true,"detail":{"inRegistryOnly":[],"inListsOnly":[]}}
+{"check":"dispatch:every-real-command-has-an-arm","ok":true,"detail":[]}
+{"check":"dispatch:no-arm-outside-the-registry","ok":true,"detail":[]}
+{"check":"sections:every-real-command-has-a-caption","ok":true,"detail":[]}
+{"check":"sections:no-blank-caption","ok":true,"detail":[]}
+{"check":"sections:all-groups-declared-in-section-order","ok":true,"detail":[]}
+{"check":"sections:section-order-covers-stubs-and-reals","ok":true,"detail":{"order":8,"groups":7}}
+{"check":"ipc:registered-exactly-once","ok":true,"detail":[]}
+{"check":"ipc:no-unreachable-definitions","ok":true,"detail":[]}
+{"check":"ipc:no-dangling-registrations","ok":true,"detail":[]}
+{"summary":true,"stub":16,"real":25,"registry":41,"dispatchArms":40,"peeledArms":1,"sections":25,"commands":66,"failures":0}
+
+=== encoding-check.js EXIT=0 ===
+{"check":"encoding:no-U+FFFD-in-source","root":"C:/SYSTEME/MYLO","filesScanned":265,"sourceFindings":0,"sourceChars":0,"mdFindings":87,"mdChars":111,"bomFiles":12}
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1401 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1410 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1412 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1417 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1423 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1432 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1436 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1441 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1444 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1462 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1466 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1469 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1479 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1480 U+FFFD x3 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1488 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1494 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1513 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1535 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1536 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1672 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1682 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1714 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1722 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1723 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1737 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1740 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1770 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1771 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1774 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1787 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1789 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1793 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1796 U+FFFD x3 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1800 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:1801 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2044 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2046 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2068 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2069 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2070 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2074 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2078 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2081 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2085 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2409 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2412 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2413 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2426 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2427 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2428 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2429 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2433 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2435 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2436 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2439 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2442 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2455 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2457 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2461 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2462 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2468 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2657 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2664 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2670 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2676 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:2682 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3280 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3281 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3282 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3283 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3286 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3287 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3301 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3305 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3307 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3308 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3310 U+FFFD x3 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3312 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3316 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3317 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3320 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3321 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3330 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3331 U+FFFD x3 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3334 U+FFFD x2 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3339 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  docs/V5_ONE_PASS_HANDOFF.md:3341 U+FFFD x1 (md, accepted per MIN-45.4)
+INFO  BOM .cargo/Cargo.toml (pre-existing, informational)
+INFO  BOM config.toml (pre-existing, informational)
+INFO  BOM crates/core/src/embedded_kernel.rs (pre-existing, informational)
+INFO  BOM crates/core/src/router.rs (pre-existing, informational)
+INFO  BOM crates/core/xtask/Cargo.toml (pre-existing, informational)
+INFO  BOM crates/core/xtask/main.rs (pre-existing, informational)
+INFO  BOM crates/core/xtask/src/main.rs (pre-existing, informational)
+INFO  BOM crates/core/xtask/src/preflight.rs (pre-existing, informational)
+INFO  BOM deny.toml (pre-existing, informational)
+INFO  BOM dist-workspace.toml (pre-existing, informational)
+INFO  BOM rust-toolchain.toml (pre-existing, informational)
+INFO  BOM rustfmt.toml (pre-existing, informational)
+OK source is U+FFFD-free (244 source files; md damage 111 chars in 87 doc sits, accepted; BOM files 12)
+
+=== event-payload-check.js EXIT=0 ===
+{"agent_event_variants":43,"agent_event_case_labels":["message","thinking","action","result","diff","test_run","consent_required","consent_auto_denied","plan_proposed","plan_accepted","plan_rejected","capability_denied","scope_blocked","authorization_refused","role_rejected","invariants_violated","context_compacted","graph_task_rolled_back","diagnostics","usage","authorized","model_routed","critic_blocked","provider","error","default"],"agent_event_reads_checked":55,"emit_sites":21,"emitted_events":["account-oauth-callback","account-oauth-error","agent-event","agent-run-complete","chat-renamed","command-result","exec-confirm-required","model-pull-progress","provider-changed","pty-data","pty-exit","workspace-clone"],"js_listeners":10,"ui_dir_unscanned":[],"listened_events":["account-oauth-callback","account-oauth-error","agent-event","agent-run-complete","chat-renamed","command-result","exec-confirm-required","model-pull-progress","provider-changed","workspace-clone"],"events_with_json_payloads":["account-oauth-callback","account-oauth-error","agent-run-complete","chat-renamed","command-result","exec-confirm-required","model-pull-progress","provider-changed","workspace-clone"],"payload_shape_not_statically_checkable":["agent-event"],"unverified_emit_sites":["agent-event@main.rs:166 shape=other"],"emitted_not_listened":["pty-data","pty-exit"],"listener_emit_not_proven":[]}
+[["t1-agent-event-enum-contract",true],["t2-emitted-json-payload-keys-cover-ui-reads",true],["t3-every-listener-has-an-emit-site",true]]
+
+=== fix-integrity-check.js EXIT=0 ===
+{"check":"rights gate uses the canonical decision function","ok":true,"detail":"desktop must call the same fn the CLI runner does"}
+{"check":"Route is the fail-safe fallback","ok":true,"detail":"no policy / unmapped tool / send failure must fall through to Route"}
+{"check":"core policy_decision_for is public","ok":true,"detail":null}
+{"check":"PolicyDecision still derives PartialEq","ok":true,"detail":"the desktop compares decisions with =="}
+{"check":"PolicyDecision keeps Allow/Deny/Route","ok":true,"detail":null}
+{"check":"unconfigured kinds are written as explicit denies","ok":true,"detail":null}
+{"check":"defaulted kinds are reported to the caller","ok":true,"detail":"the UI must be able to say which capabilities the publish turned off"}
+{"check":"rights regression tests present","ok":true,"detail":"covers / excludes / partition / deny-not-allow"}
+{"check":"RuleKind::all() is a static slice","ok":true,"detail":null}
+{"check":"RuleKind::label() returns &'static str","ok":true,"detail":"rights_default_denies pushes kind.label() into Vec<&'static str>"}
+{"check":"task machine advances out of Discovering","ok":true,"detail":null}
+{"check":"failed runs are marked Failed","ok":true,"detail":null}
+{"check":"no fabricated Completed transition","ok":true,"detail":"only Testing/Verifying/ReadyForReview may reach Completed"}
+{"check":"bench records ordered by recency","ok":true,"detail":null}
+{"check":"hooks_enforced is reported beside hooks","ok":true,"detail":null}
+{"check":"TTS cancel and store share one guard","ok":true,"detail":null}
+{"check":"engineering stylesheet is linked from ide.html","ok":true,"detail":null}
+{"check":"engineering stylesheet exists as its own file","ok":true,"detail":"it must not live in ide.css, which has been rewritten wholesale before"}
+{"check":"every class the engineering module applies is styled","ok":true,"detail":"30 classes, all defined"}
+{"check":"engineering mount is guarded","ok":true,"detail":"an optional add-on must never abort boot()"}
+{"check":"pending_exec is keyed per chat","ok":true,"detail":null}
+{"check":"confirm takes only the confirming chat's slot","ok":true,"detail":null}
+{"check":"confirm refuses a tab-identity mismatch","ok":true,"detail":null}
+{"check":"tool advertisement is filtered","ok":true,"detail":null}
+{"check":"system prompt carries a capability note","ok":true,"detail":null}
+{"check":"both read one shared capability list","ok":true,"detail":"the filter and the prompt note must not be able to drift apart"}
+{"check":"capability regression tests present","ok":true,"detail":"the third pins that the advertised names still exist in standard_tools()"}
+{"check":"lib.rs declares a sane number of modules","ok":true,"detail":137}
+{"check":"no declared module lacks a file","ok":true,"detail":""}
+{"check":"no module file lacks a declaration","ok":true,"detail":""}
+{"check":"every milo_core:: reference resolves to a declared module","ok":true,"detail":""}
+{"check":"every tauri command is registered exactly once","ok":true,"detail":"66 defined / 66 registered"}
+{"check":"no command is registered twice","ok":true,"detail":"66 entries, 66 unique"}
+{"check":"command present and registered: workspace_rights","ok":true,"detail":null}
+{"check":"command present and registered: chat_running","ok":true,"detail":null}
+{"check":"command present and registered: tts_stop","ok":true,"detail":null}
+{"check":"command present and registered: model_pull","ok":true,"detail":null}
+{"check":"engineering views are mounted","ok":true,"detail":"the add-on is wired and guarded; leaving it false hides six views and their command bars"}
+{"check":"run status and machine phase are separate facts","ok":true,"detail":"the Tasks view must not present the machine phase as the run outcome"}
+{"check":"a real terminal outcome still wins over the end stamp","ok":true,"detail":"a run that did reach a terminal state must report that state"}
+{"check":"the run end stamp clears the working indicator","ok":true,"detail":"a successful run stays `executing`, so the machine state alone leaves the spinner up"}
+{"check":"hooks is reported with the same not-active suffix as rules","ok":true,"detail":"a declared-but-dead hook must be visible, not silently omitted"}
+{"check":"an unset rights kind is labelled as blocked","ok":true,"detail":"unset means deny; a bare \"Standard\" next to a locked switch reads as allowed"}
+{"check":"the run cost is not described as billed","ok":true,"detail":"billing::consume has no caller, so no run cost is charged and there is no invoice"}
+{"check":"the balance says runs do not spend it","ok":true,"detail":"a user who buys credits expects to watch the balance fall; it does not"}
+{"check":"nothing spends credits","ok":true,"detail":"expected no caller of billing::consume; found 0: "}
+{"summary":true,"failures":0,"note":"presence and shape only -- not a substitute for cargo test"}
+
+=== identifier-class-check.js EXIT=0 ===
+identifier-class-check
+  dir    : C:\SYSTEME\MYLO\docs\verification
+  gates  : 40
+  pairs scanned : 71
+
+FINDINGS: 0  (no identifier class is truncated at its first underscore)
+
+=== invoke-target-check.js EXIT=0 ===
+{"ui_modules":["ide.js","ide-engineering.js"],"ui_dir_unscanned":[],"invoke_sites":70,"distinct_invoked":53,"distinct_declared":66,"declared_never_invoked_from_ui":["create_dir_ipc","create_project","delete_path_ipc","get_provider","ide_load_policy","is_running","list_projects","lsp_diagnostics","mcp_tools","pty_list","pty_resize","rename_path_ipc","tts_available"]}
+[["t1-every-invoked-command-is-declared",true]]
+
+=== ipc-arg-case-check.js EXIT=0 ===
+{"commands_in_rust":90,"ui_dir_unscanned":[],"invocations_with_object_payload":50,"struct_payload_commands":21,"command_attr_params":0}
+[["t1-no-snake-top-level-keys",true],["t2-top-level-keys-match-signature",true],["t3-no-unmodelled-command-attribute-params",true]]
+
+=== ipc-args-struct-check.js EXIT=0 ===
+{"ui_modules":["ide.js","ide-engineering.js"],"ui_dir_unscanned":[],"rust_structs_parsed":53,"commands_with_args_struct":21,"invoke_objects_seen":50,"invoke_objects_lost_to_mask":0,"args_payload_invocations":21,"rights_out_keys":["max_cost_micros_per_run","max_tokens_per_run","max_tool_calls_per_run","max_wall_secs_per_run"],"rights_in_keys":["max_cost_micros_per_run","max_tokens_per_run","max_tool_calls_per_run","max_wall_secs_per_run"]}
+[["t1-args-keys-match-struct-contract",true],["t2-rights-out-keys-match-in-struct",true]]
+
+=== ipc-response-check.js EXIT=0 ===
+{"ui_modules":["ide.js","ide-engineering.js"],"ui_dir_unscanned":[],"structs_parsed":53,"fns_with_return_types":128,"response_struct_checks":6,"unchecked_counts":{"multi_assignment_vars":3,"property_assignment_responses":6,"vec_returns":4,"dynamic_returns":4,"unknown_returns":1,"primitive_returns":4,"struct_not_parsed":0,"method_reads_on_struct_returns":0,"computed_reads_unchecked":0},"template_literal_backticks":178}
+[["t1-response-field-reads-match-struct-keys",true]]
+
+=== limit-reach-check.js EXIT=0 ===
+limit-reach-check
+  repo                    : C:\SYSTEME\MYLO
+  AutonomyBudget literals : 2 in the desktop
+  rust files scanned      : 161
+
+A. WIRING  - does a published policy reach the budget?
+   wired     max_wall_secs      <- max_wall_secs_per_run
+   wired     max_tool_calls     <- max_tool_calls_per_run
+   wired     max_cost_micros    <- max_cost_micros_per_run
+   wired     max_tokens         <- max_tokens_per_run
+
+B. FEEDING  - AgentEvent::Usage  ->  TaskMachine recorder
+   live      max_tool_calls     source:tool_calls=read   sink:record_tool_calls()=called
+   live      max_cost_micros    source:cost_micros=read   sink:record_cost()=called
+   live      max_tokens         source:tokens=read   sink:record_tokens()=called
+   DELIBERATE  max_iterations     source:iterations=read   sink:tick_iteration()=never called
+            tick_iteration() is never called BY DECISION, and the code says so next to
+            the omission. The dimension therefore never exhausts - that is the
+            intended state, not a gap. Activating it is a product decision.
+   clocked   max_wall_secs       elapsed_secs() exists, Instant::now() used
+
+wired 4/4   live 3/4 (+wall clock)
+
+FINDINGS: 0  (every declared limit reaches the budget and is fed from the agent)
+
+=== reachability-check.js EXIT=0 ===
+{"modules_total":139,"roots":52,"reachable":86,"unreachable":53,"no_references_at_all":20,"look_wired_but_unreachable":33}
+
+unreachable at any depth (53):
+  agent_md, assumption_ledger, auth, autonomy_quality, browser_agent, browser_isolation, cli, cloud_agents, completion_gate, content_trust, enterprise, escape_suite, feasibility, forensics, fusion_search, fuzzing, git_history, hooks, injection_suite, issue_to_pr, mcp_isolation, microvm_firecracker, model_adapter, model_benchmark, model_consensus, model_council, model_ensemble, model_fallback, model_health, model_latency, model_policy, model_profiles, model_registry, model_router, mutation, network_boundary, parallel_agents, phase1_contract_tests, phase1_integration_tests, policy, policy_simulator, preferences, replay, router, secret_broker, semantic_diff, software_simulation, sre_deployment_hook, taint, task_supervisor, test_generator, test_orchestrator, worktree
+
+bare -- no outgoing reference anywhere (20):
+  agent_md, assumption_ledger, auth, autonomy_quality, browser_agent, content_trust, enterprise, fuzzing, git_history, microvm_firecracker, mutation, network_boundary, policy, replay, router, secret_broker, semantic_diff, software_simulation, taint, test_orchestrator
+
+look wired, are not -- a direct-reference count reports these alive (33):
+  browser_isolation (refs 2, none from live code)
+  cli (refs 1, none from live code)
+  cloud_agents (refs 2, none from live code)
+  completion_gate (refs 2, none from live code)
+  escape_suite (refs 3, none from live code)
+  feasibility (refs 1, none from live code)
+  forensics (refs 1, none from live code)
+  fusion_search (refs 4, none from live code)
+  hooks (refs 1, none from live code)
+  injection_suite (refs 5, none from live code)
+  issue_to_pr (refs 7, none from live code)
+  mcp_isolation (refs 2, none from live code)
+  model_adapter (refs 4, none from live code)
+  model_benchmark (refs 1, none from live code)
+  model_consensus (refs 1, none from live code)
+  model_council (refs 2, none from live code)
+  model_ensemble (refs 1, none from live code)
+  model_fallback (refs 4, none from live code)
+  model_health (refs 1, none from live code)
+  model_latency (refs 1, none from live code)
+  model_policy (refs 4, none from live code)
+  model_profiles (refs 3, none from live code)
+  model_registry (refs 4, none from live code)
+  model_router (refs 1, none from live code)
+  parallel_agents (refs 4, none from live code)
+  phase1_contract_tests (refs 6, none from live code)
+  phase1_integration_tests (refs 4, none from live code)
+  policy_simulator (refs 3, none from live code)
+  preferences (refs 1, none from live code)
+  sre_deployment_hook (refs 3, none from live code)
+  task_supervisor (refs 4, none from live code)
+  test_generator (refs 4, none from live code)
+  worktree (refs 2, none from live code)
+
+{"summary":true,"failures":0}
+
+=== rust-syntax-check.js EXIT=0 ===
+{"check":"rust:no-cr-in-plain-string-literal","ok":true,"filesScanned":168,"filesContainingAnyCR":5,"hits":0}
+
+=== serde-default-bound-check.js EXIT=0 ===
+serde-default-bound-check
+  root       : C:\SYSTEME\MYLO
+  .rs files  : 169
+  types seen : 1383
+  bare default attrs examined : 530   (single- AND multi-attribute forms)
+  unknown   : 0
+
+FINDINGS: 0  (every bare #[serde(default)] field type provably implements Default)
+
+=== threat-citation-check.js EXIT=0 ===
+threat-citation-check
+  repo             : C:\SYSTEME\MYLO
+  model            : crates/core/src/threat_model.rs
+  verification strings parsed    : 25   (fixture `v` skipped)
+  mitigation strings parsed      : 25   (fixture `m` skipped)
+  citations                      :
+    verification  suite refs     : 22  (case labels; threat-model-pointer-check.js)
+                  prose notes    : 0
+                  resolved       : 35 strong, 0 weak   unresolved: 0
+    mitigation    resolved       : 45 strong, 2 weak (fields)   unresolved: 0
+  resolved total (suite + strong + weak) : 104   (the in-crate guard asserts >= 50 for mitigation+verification combined; informational here)
+
+  ok  [V]  authorized_executor::strict_policy_refuses_mutating_without_ticket  ->  crates/core/src/authorized_executor.rs
+  ok  [V]  authorized_executor::strict_policy_authorizes_with_valid_ticket  ->  crates/core/src/authorized_executor.rs
+  ok  [V]  tools::is_destructive_on_rm  ->  crates/core/src/tools.rs
+  ok  [V]  tools::is_destructive_on_git_reset  ->  crates/core/src/tools.rs
+  ok  [V]  tools::is_destructive_normalizes_paths_and_suffixes  ->  crates/core/src/tools.rs
+  ok  [V]  sandbox::linux::no_new_privs_succeeds  ->  crates/core/src/sandbox/linux.rs
+  ok  [V]  sandbox::linux::blocklist_contains_critical_syscalls  ->  crates/core/src/sandbox/linux.rs
+  ok  [V]  sandbox::workspace_symlink_to_root_is_rejected  ->  crates/core/src/sandbox/mod.rs
+  ok  [V]  sandbox::validate_rejects_relative_writable_extra  ->  crates/core/src/sandbox/mod.rs
+  ok  [V]  network_policy::https_only_denies_unlisted  ->  crates/core/src/network_policy.rs
+  ok  [V]  network_policy::https_only_allows_listed_hosts  ->  crates/core/src/network_policy.rs
+  ok  [V]  network_policy::localhost_only_denies_external  ->  crates/core/src/network_policy.rs
+  ok  [V]  network_policy::host_pattern_wildcard_does_not_match_partial_label  ->  crates/core/src/network_policy.rs
+  ok  [V]  llm::provider_debug_never_prints_api_keys  ->  crates/core/src/llm.rs
+  ok  [V]  crypto::debug_does_not_leak_key  ->  crates/core/src/crypto.rs
+  ok  [V]  crypto::key_id_does_not_leak_key_material  ->  crates/core/src/crypto.rs
+  ok  [V]  model_fabric::adapters::common::secret_gate_refuses_known_secret  ->  crates/core/src/model_fabric/adapters/common.rs
+  ok  [V]  model_fabric::adapters::common::secret_gate_scans_tool_results_and_call_args  ->  crates/core/src/model_fabric/adapters/common.rs
+  ok  [V]  model_fabric::adapters::common::secret_gate_refuses_oversize_text  ->  crates/core/src/model_fabric/adapters/common.rs
+  ok  [V]  llm::secret_gate_refuses_a_credential_in_the_message_body  ->  crates/core/src/llm.rs
+  ok  [V]  llm::secret_gate_scans_tool_call_arguments_too  ->  crates/core/src/llm.rs
+  ok  [V]  llm::secret_gate_refuses_over_cap_requests  ->  crates/core/src/llm.rs
+  ok  [V]  sandbox::linux::no_new_privs_succeeds  ->  crates/core/src/sandbox/linux.rs
+  ok  [V]  network_boundary::set_no_new_privs  ->  crates/core/src/network_boundary.rs  (NOTE: no #[test]/#[tokio::test] within 400 bytes before the fn)
+  ok  [V]  tools::read_file_refuses_file_over_the_read_cap  ->  crates/core/src/tools.rs
+  ok  [V]  tools::truncate_string_utf8_safe  ->  crates/core/src/tools.rs
+  ok  [V]  task_state::budget_exhausted_by_tool_calls  ->  crates/core/src/task_state.rs
+  ok  [V]  task_state::budget_exhausted_by_tokens  ->  crates/core/src/task_state.rs
+  ok  [V]  agent_loop::budget_exhaustion_pauses  ->  crates/core/src/agent_loop.rs
+  ok  [V]  agent::cost_budget_stops_before_the_next_model_call  ->  crates/core/src/agent.rs
+  ok  [V]  dependency_audit::detects_typosquatting  ->  crates/core/src/dependency_audit.rs
+  ok  [V]  dependency_audit::typosquat_references  ->  crates/core/src/dependency_audit.rs  (NOTE: no #[test]/#[tokio::test] within 400 bytes before the fn)
+  ok  [V]  continuous_engineering::typosquat_signal  ->  crates/core/src/continuous_engineering.rs  (NOTE: no #[test]/#[tokio::test] within 400 bytes before the fn)
+  ok  [V]  dependency_audit::detects_banned_package  ->  crates/core/src/dependency_audit.rs
+  ok  [V]  continuous_engineering::banned_signal  ->  crates/core/src/continuous_engineering.rs  (NOTE: no #[test]/#[tokio::test] within 400 bytes before the fn)
+  ok  [M]  tools::safe_join  ->  crates/core/src/tools.rs
+  ok  [M]  agent::TaskScope  ->  crates/core/src/agent.rs
+  ok  [M]  tools::safe_join  ->  crates/core/src/tools.rs
+  ok  [M]  authorized_executor::AuthorizedExecutor  ->  crates/core/src/authorized_executor.rs
+  ok  [M]  agent::execute_with_auth  ->  crates/core/src/agent.rs
+  ok  [M]  agent::execute_batch_with_auth  ->  crates/core/src/agent.rs
+  ok  [M]  tools::ToolContext::execute  ->  crates/core/src/tools.rs
+  ok  [M]  execution_ticket::normalize_rel_path  ->  crates/core/src/execution_ticket.rs
+  ok  [M]  execution_ticket::glob_match  ->  crates/core/src/execution_ticket.rs
+  ok  [M]  tools::safe_join  ->  crates/core/src/tools.rs
+  ok  [M]  execution_ticket::normalize_rel_path  ->  crates/core/src/execution_ticket.rs
+  ok  [M]  tools::safe_join  ->  crates/core/src/tools.rs
+  ok  [M]  tools::ToolContext::run_command  ->  crates/core/src/tools.rs
+  ok  [M]  tools::is_destructive  ->  crates/core/src/tools.rs
+  ok  [M]  issue_to_pr::escape_untrusted_text  ->  crates/core/src/issue_to_pr.rs
+  ok  [M]  mission::escape_xml  ->  crates/core/src/mission.rs
+  ok  [M]  plan::escape_xml  ->  crates/core/src/plan.rs
+  ok  [M]  agent_loop::DiscoveryContext::to_system_block  ->  crates/core/src/agent_loop.rs
+  ok  [M]  sandbox::apply  ->  crates/core/src/sandbox/mod.rs
+  ok  [M]  tools::run_subprocess  ->  crates/core/src/tools.rs
+  ok  [M]  tools::KEPT_ENV  ->  crates/core/src/tools.rs
+  ok  [M]  browser_agent::KEPT_ENV  ->  crates/core/src/browser_agent.rs
+  PROSE[M]  issue_to_pr push subprocess uses env_clear
+  PROSE[M]  env_remove of GIT_ASKPASS/SSH_ASKPASS
+  ok  [M]  network_policy::NetworkPolicy  ->  crates/core/src/network_policy.rs
+  ok  [M]  llm::Provider  ->  crates/core/src/llm.rs
+  PROSE[M]  secret_scan::scan via refuse_secret_request in every cloud send path: fabric adapters AND llm::stream_chat_json_opts
+  ok  [M]  secret_scan::scan  ->  crates/core/src/secret_scan.rs  (extracted from prose)
+  ok  [M]  llm::stream_chat_json_opts  ->  crates/core/src/llm.rs  (extracted from prose)
+  ok  [M]  content_trust::classify  ->  crates/core/src/content_trust.rs
+  ok  [M]  sandbox::linux::set_no_new_privs  ->  crates/core/src/sandbox/linux.rs
+  ok  [M]  tools::MAX_FILE_READ_BYTES  ->  crates/core/src/tools.rs
+  ok  [M]  tools::MAX_OUTPUT_BYTES  ->  crates/core/src/tools.rs
+  ok  [M]  task_state::AutonomyBudget  ->  crates/core/src/task_state.rs
+  ok~ [M]  agent::max_iterations  ->  crates/core/src/agent.rs  (word-boundary fallback (field/usage match))
+  ok~ [M]  agent_loop::phase_timeout_secs  ->  crates/core/src/agent_loop.rs  (word-boundary fallback (field/usage match))
+  ok  [M]  continuous_engineering::scan_dependency  ->  crates/core/src/continuous_engineering.rs
+  ok  [M]  dependency_audit::audit  ->  crates/core/src/dependency_audit.rs
+  PROSE[M]  dependency_audit::audit with AuditPolicy
+  ok  [M]  dependency_audit::audit  ->  crates/core/src/dependency_audit.rs  (extracted from prose)
+  ok  [M]  issue_to_pr::subject_line  ->  crates/core/src/issue_to_pr.rs
+  ok  [M]  critic::review  ->  crates/core/src/critic.rs
+  ok  [M]  execution_ticket::compute_ticket_hash  ->  crates/core/src/execution_ticket.rs
+  ok  [M]  execution_ticket::TicketConsumer::register  ->  crates/core/src/execution_ticket.rs
+  ok  [M]  execution_ticket::TicketConsumer  ->  crates/core/src/execution_ticket.rs
+  ok  [M]  mission_gate::PlanningTicket  ->  crates/core/src/mission_gate.rs
+  ok  [M]  execution_ticket::ExecutionTicket::is_expired_at  ->  crates/core/src/execution_ticket.rs
+  ok  [M]  execution_ticket::TicketConsumer::authorize  ->  crates/core/src/execution_ticket.rs
+  ok  [M]  execution_ticket::ExecutionLedger  ->  crates/core/src/execution_ticket.rs
+  ok  [M]  audit::AuditLog  ->  crates/core/src/audit.rs
+  ok  [M]  reproducibility_v2::AttestationChain  ->  crates/core/src/reproducibility_v2.rs
+
+FINDINGS: 0  (every machine-readable citation names an existing definition)
+
+=== threat-model-pointer-check.js EXIT=0 ===
+threat-model-pointer-check
+  repo                 : C:\SYSTEME\MYLO
+  threats parsed       : 25  (test module excluded)
+  escape-suite cases   : 41
+    by registration    : literal=33  format!-computed=5  loop-registered=3
+    computed names     : destructive_command_dd, destructive_command_mkfs, destructive_command_rm_rf, destructive_command_rm_rf_root, destructive_command_shred
+    computed from    : destructive_command_ + [rm_rf, rm_rf_root, mkfs, dd, shred]
+  verification refs    : 22   resolved: 22   dangling: 0
+
+FINDINGS: 0  (every escape_suite:: verification pointer resolves to a registered case)
+
+=== ui-surface-check.js EXIT=0 ===
+{"check":"html:no-duplicate-ids","ok":true,"detail":[]}
+{"check":"html:tags-balanced","ok":true,"detail":{"unclosed":[],"mismatches":[]}}
+{"check":"dom:every-lookup-resolves","ok":true,"detail":[]}
+{"check":"dom:every-view-has-a-panel-and-a-rail-button","ok":true,"detail":[]}
+{"check":"dom:no-unreachable-panels","ok":true,"detail":[]}
+{"check":"dom:controller-views-exist-in-markup","ok":true,"detail":[]}
+{"check":"ipc:every-ui-command-exists","ok":true,"detail":[]}
+{"check":"ipc:every-ui-command-is-registered","ok":true,"detail":[]}
+{"check":"ipc:no-unreachable-command-definitions","ok":true,"detail":[]}
+{"check":"ipc:no-dangling-registrations","ok":true,"detail":[]}
+{"check":"gate:approval-state-has-an-answer-path","ok":true,"detail":null}
+{"check":"gate:consent-request-can-be-answered","ok":true,"detail":null}
+{"check":"gate:review-execution-is-confirmed","ok":true,"detail":null}
+{"check":"boundary:path-predicate-works","ok":true,"detail":null}
+{"check":"boundary:workspace-paths-go-through-safe-join","ok":true,"detail":[]}
+{"check":"boundary:absolute-paths-are-validated","ok":true,"detail":[]}
+{"check":"secret:predicate-works","ok":true,"detail":null}
+{"check":"secret:no-credential-field-in-a-response-struct","ok":true,"detail":[]}
+{"check":"secret:no-credential-value-in-a-payload","ok":true,"detail":[]}
+{"check":"escape:weak-escaper-must-say-so-in-its-name","ok":true,"detail":[]}
+{"check":"boundary:no-private-reimplementation","ok":true,"detail":[]}
+{"check":"boundary:every-canonical-rule-has-an-implementation","ok":true,"detail":{"missing":[]}}
+{"check":"atomic-write:temp-is-created-not-followed","ok":true,"detail":[]}
+{"check":"atomic-write:refuses-to-write-through-a-symlink","ok":true,"detail":[]}
+{"check":"atomic-write:fsyncs-the-parent-directory","ok":true,"detail":[]}
+{"check":"evidence:before-after-pair-can-differ","ok":true,"detail":[]}
+{"check":"cache:invalidation-is-not-derived-from-a-path-field","ok":true,"detail":{"note":"see agent.rs::touches_workspace"}}
+{"check":"cache:invalidation-predicate-is-fail-closed","ok":true,"detail":{"note":"must be `!matches!(read-only allowlist)` so a new variant counts as mutating"}}
+{"check":"escape:weak-escaper-must-say-so-in-its-name","ok":true,"detail":[]}
+{"check":"css:braces-balanced","ok":true,"detail":{"depth":0,"min":0}}
+{"check":"css:comments-balanced","ok":true,"detail":{"opens":23,"closes":23}}
+{"check":"csp:no-inline-style-attribute","ok":true,"detail":null}
+{"check":"csp:no-inline-event-handler","ok":true,"detail":null}
+{"check":"csp:no-remote-asset","ok":true,"detail":null}
+{"check":"csp:no-eval","ok":true,"detail":null}
+{"check":"csp:script-src-self","ok":true,"detail":null}
+{"check":"csp:style-src-self","ok":true,"detail":null}
+{"check":"csp:updater-fail-closed","ok":true,"detail":null}
+{"summary":true,"ids":80,"views":8,"uiCommands":50,"backendCommands":66,"registered":66,"failures":0}
+
+=== workspace-write-guard-check.js EXIT=0 ===
+workspace-write-guard-check
+  repo                : C:\SYSTEME\MYLO
+  commands            : 66
+  bodies read in full : 66 of 66   (longest 2518 lines, cap 4000)
+  declared mutating   : 6   (all calling the guard: 6)
+  guarded in code     : 6  -> create_dir_ipc, create_file_ipc, delete_path_ipc, pty_spawn, rename_path_ipc, write_file_ipc
+  mutate elsewhere    : workspace_clone, workspace_rights_set
+
+FINDINGS: 0
+  every declared workspace-mutating command is guarded, nothing else is,
+  and every command with a mutating primitive is classified.
+

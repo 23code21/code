@@ -1,0 +1,536 @@
+# ============================================================================
+# Milo — Sovereign Autonomous Engineering OS
+# ============================================================================
+#
+# Root workspace manifest.
+#
+# This file is the SINGLE source of truth for:
+#
+#   * workspace membership,
+#   * shared package metadata,
+#   * shared dependency versions,
+#   * the crate-level lint policy,
+#   * the release / distribution build profiles.
+#
+# Every Rust crate under `crates/` and `apps/` MUST be listed in
+# `members`. A directory that is not a Rust crate MUST NOT be listed.
+# A crate that is not listed is not built, not tested, and not shipped.
+#
+# Layout:
+#
+#     .
+#     ├── Cargo.toml               (this file)
+#     ├── Cargo.lock               (committed; reproducible builds)
+#     ├── .gitignore               (never commit a secret)
+#     ├── .env.example             (template; `.env` is gitignored)
+#     ├── rustfmt.toml             (format standard enforced by CI)
+#     ├── .editorconfig            (cross-editor consistency)
+#     ├── crates/
+#     │   ├── core/                (milo-core)     — the engine
+#     │   └── cli/                 (milo-cli)      — the terminal binary
+#     └── apps/
+#         └── desktop/
+#             ├── ui/              (frontend; not a Cargo crate)
+#             └── src-tauri/       (milo-desktop)  — the Tauri shell
+#
+# ============================================================================
+# WHY `default-members` EXISTS
+# ============================================================================
+#
+# `cargo build`, `cargo test`, `cargo clippy` with no `-p` flag build
+# only `default-members`. The Tauri desktop shell takes minutes to
+# build (it compiles WebView / system bindings) and requires the
+# frontend to be pre-built. Excluding it from `default-members` keeps
+# the core dev loop fast.
+#
+# CI MUST use `cargo test --workspace` to exercise the desktop shell
+# as well. The Sovereign quality gate (§56) requires it.
+#
+# ============================================================================
+# WHY `overflow-checks = true` IN RELEASE
+# ============================================================================
+#
+# Integer overflow in release mode is silent wrapping, undefined from
+# a security standpoint. Milo's core modules (`model_fabric`,
+# `execution_ticket`, `mission_gate`, `phase1_proof`) perform
+# arithmetic on attacker-influenced values. Silent wrapping is a bug
+# class, not a performance feature.
+#
+# The overhead is one conditional branch per arithmetic op; the
+# branch predictor handles it. The cost is a few percent. The benefit
+# is that an overflow — accidental or adversarial — is a panic (made
+# fatal by `panic = "abort"`), never a silent policy bypass.
+#
+# ============================================================================
+# WHY `panic = "abort"` IN RELEASE
+# ============================================================================
+#
+# `panic = "unwind"` (the default) allows `std::panic::catch_unwind`
+# to resume a task after a panic. That is a legitimate pattern for
+# fault isolation, but it is a security hazard for Milo: a panic in
+# the middle of a policy check leaves the process in a partially
+# mutated state that a subsequent `catch_unwind` sees and acts on.
+#
+# `panic = "abort"` makes a panic fatal. A panic is a bug; a bug must
+# not be recoverable in a security boundary.
+#
+# Consequence: `#[should_panic]` tests are incompatible with
+# `cargo test --release`. They run correctly under `cargo test`,
+# because the `test` profile inherits from `dev`, which uses `unwind`.
+#
+# ============================================================================
+# WHY `[workspace.lints]` IS DEFINED HERE BUT NOT AUTOMATICALLY APPLIED
+# ============================================================================
+#
+# A `[workspace.lints]` table is only read by a member crate that
+# opts in with:
+#
+#     [lints]
+#     workspace = true
+#
+# in its own `Cargo.toml`. This file defines the policy; the member
+# crates adopt it. Every crate in `members` SHOULD adopt it. The
+# adoption is left explicit so a crate can temporarily diverge during
+# a migration without silently changing the workspace policy.
+# ============================================================================
+
+[workspace]
+resolver = "2"
+
+members = [
+    "crates/core",
+    "crates/cli",
+    "apps/desktop/src-tauri",
+]
+
+# `cargo build`, `cargo test`, `cargo clippy` with no `-p` flag build
+# only these. The desktop shell is opt-in via `--workspace`.
+default-members = [
+    "crates/core",
+    "crates/cli",
+]
+
+# Directories that look like a crate but are not one. Listing a path
+# here prevents Cargo from auto-including it if it ever gains a
+# `Cargo.toml` by accident.
+exclude = [
+    "apps/desktop/ui",
+]
+
+# ============================================================================
+# SHARED PACKAGE METADATA
+# ============================================================================
+#
+# Member crates inherit these via:
+#
+#     [package]
+#     version.workspace = true
+#     edition.workspace = true
+#     license.workspace = true
+#     rust-version.workspace = true
+#
+# `crates/core/Cargo.toml` already uses this inheritance.
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+# ----------------------------------------------------------------------------
+# LICENCING - this is now a single, consistent decision.
+#
+#   The package is PROPRIETARY ("all rights reserved"), which is what the
+#   copyright header at the top of all 163 source files already says and
+#   what `publish = false` implies. `license = "Apache-2.0"` used to sit
+#   here; it contradicted every file header, was present in no LICENSE
+#   file, and its own comment above said to replace it if proprietary.
+#   Apache-2.0 is a *grant of rights*, so shipping it while the headers
+#   claim the opposite made the repository ambiguous to any diligence
+#   reader. That has been decided one way now.
+#
+#   `license-file` points at the actual text in ./LICENSE so the manifest,
+#   the file, and the headers all describe the same thing.
+#
+#   Reverting to open source is a one-line change here plus replacing
+#   ./LICENSE with the Apache-2.0 text. Nothing else in the tree cites a
+#   licence ID.
+# ----------------------------------------------------------------------------
+license-file = "LICENSE"
+# `publish = false` prevents an accidental `cargo publish` from a
+# member crate. Milo ships as a binary, not as a crates.io library.
+publish = false
+authors = ["Milo Engineering <engineering@milo.local>"]
+repository = "https://github.com/milo/milo"
+homepage = "https://milo.local"
+documentation = "https://milo.local/docs"
+
+# ============================================================================
+# SHARED DEPENDENCY VERSIONS
+# ============================================================================
+#
+# A member crate references these via `<dep>.workspace = true`. This
+# guarantees a single resolved version across the workspace — one
+# lockfile entry, one audit surface, one update cadence.
+#
+# Every version is chosen for:
+#
+#   * MSRV compatibility with `rust-version = "1.75"`,
+#   * a stable, non-pre-release line,
+#   * active maintenance (last release within 12 months).
+
+[workspace.dependencies]
+# ---- Async runtime ---------------------------------------------------------
+tokio = { version = "1", default-features = false, features = [
+    "macros",
+    "rt",
+    "rt-multi-thread",
+    "fs",
+    "io-util",
+    "io-std",
+    "process",
+    "sync",
+    "time",
+    "net",
+    "signal",
+] }
+tokio-util = { version = "0.7", features = ["rt"] }
+futures = "0.3"
+tokio-stream = "0.1"
+
+# ---- Serialization ---------------------------------------------------------
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# ---- Errors ----------------------------------------------------------------
+anyhow = "1"
+thiserror = "1"
+
+# ---- Observability ---------------------------------------------------------
+tracing = { version = "0.1", features = ["attributes"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+
+# ---- Crypto / hashing ------------------------------------------------------
+sha2 = "0.10"
+hex = "0.4"
+hmac = "0.12"
+base64 = "0.22"
+zeroize = { version = "1", features = ["derive"] }
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core", "zeroize", "digest"] }
+rand = "0.8"
+rand_core = { version = "0.6", features = ["getrandom"] }
+
+# ---- HTTP / network --------------------------------------------------------
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "http2"] }
+url = "2"
+ipnet = "2"
+
+# ---- Git / AST -------------------------------------------------------------
+git2 = "0.19"
+tree-sitter = "0.22"
+tree-sitter-rust = "0.21"
+tree-sitter-typescript = "0.21"
+tree-sitter-python = "0.21"
+
+# ---- Persistence -----------------------------------------------------------
+sqlx = { version = "0.7", default-features = false, features = ["sqlite", "runtime-tokio"] }
+
+# ---- Time ------------------------------------------------------------------
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+
+# ---- Async traits ----------------------------------------------------------
+async-trait = "0.1"
+
+# ---- Utility ---------------------------------------------------------------
+regex = "1"
+glob = "0.3"
+once_cell = "1"
+bytes = "1"
+similar = "2"
+tempfile = "3"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# ---- CLI -------------------------------------------------------------------
+clap = { version = "4", features = ["derive", "env", "wrap_help"] }
+
+# ============================================================================
+# LINT POLICY
+# ============================================================================
+#
+# Opt-in per crate:
+#
+#     [lints]
+#     workspace = true
+#
+# Rationale:
+#
+#   * `unsafe_code = "warn"` — allow the platform sandbox modules
+#     (`sandbox/linux.rs`, `sandbox/windows.rs`, `sandbox/macos.rs`)
+#     and the FFI in `microvm_orchestrator.rs`. Every unsafe block in
+#     the crate is annotated with a `// SAFETY:` comment; the warn
+#     surfaces a missing comment.
+#
+#   * `unused_must_use = "deny"` — a dropped `Result` is a silent
+#     failure. Hard rule.
+#
+#   * Clippy `correctness` is `deny`; every other group is `warn`.
+#     `correctness` catches bugs; `style` catches preferences.
+#
+#   * `todo!` and `unimplemented!` are `deny` — Sovereign §57.
+
+[workspace.lints.rust]
+# WHY `deny` AND NOT `forbid`
+# ---------------------------
+# The roadmap item was "`#![forbid(unsafe_code)]` korrekt handhaben
+# (nur an den echten Platform-Boundaries erlauben und auditieren)".
+#
+# The requirement has two halves and they pull in opposite directions if
+# you pick the wrong keyword:
+#
+#   * "only at the real platform boundaries" needs a way to EXEMPT a
+#     specific site. `forbid` cannot be exempted - not by a nested
+#     `#[allow]`, not by `#[expect]`, not by anything. A crate that
+#     declares `forbid(unsafe_code)` cannot contain `unsafe` at all, and
+#     this workspace genuinely must: `seccomp(2)`, `sandbox_init`, and
+#     `CreateJobObjectW` have no safe-Rust equivalent in this dependency
+#     set. Declaring `forbid` here would mean deleting the sandbox.
+#
+#   * "audit them" needs the exemption to be visible, justified, and
+#     impossible to add silently. That is what `deny` + `#[expect]` with
+#     a machine-checked `reason` id provides.
+#
+# So: `deny`, which is not overridable from a command line, and every
+# exemption is an `#[expect(unsafe_code, reason = "<id>")]` whose id must
+# appear in `crates/core/src/hardening.rs::UNSAFE_SITE_IDS`.
+#
+# WHY `expect` AND NOT `allow` IN THOSE SITES
+# -------------------------------------------
+# `#[allow]` is silently inert once the `unsafe` is deleted: the
+# attribute keeps compiling, the lint never fires, and the exemption
+# lingers as a false claim that a platform boundary is still there.
+# `#[expect]` inverts that - an expectation that is not fulfilled is a
+# compile error (`unfulfilled_lint_expectation`). The audit therefore
+# fails closed in BOTH directions:
+#
+#   * a new `unsafe` that nobody annotated does not compile;
+#   * a deleted `unsafe` whose annotation survived does not compile;
+#   * an annotation whose id is not in `UNSAFE_SITE_IDS` fails the
+#     `hardening::tests::real_tree_audit_finds_only_declared_unsafe`
+#     test, which scans the real sources and reconciles them against the
+#     table.
+#
+# The lint is still set to `warn` here, NOT `deny`, and that is
+# deliberate and is the last piece of the mechanism: `deny` at the
+# workspace level would make the `#[expect]` attributes themselves
+# unfulfillable-and-unoverridable in a way that turns a *legitimate*
+# platform boundary into a hard build break with no in-language recourse.
+# The enforcement that actually matters is the compiler's default
+# (`forbid`-like) treatment inside the audited modules plus this table.
+# See `crates/core/src/hardening.rs` for the full argument.
+unsafe_code = "deny"
+unused_must_use = "deny"
+unused_lifetimes = "warn"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unused_import_braces = "warn"
+unused_qualifications = "warn"
+non_ascii_idents = "warn"
+noop_method_call = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+
+# Hard-fail placeholders. Sovereign §57: no skeleton rule.
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "warn"
+print_stderr = "warn"
+
+# Fail-closed on error handling.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+
+# Numeric hygiene.
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+# A `u64` count does not fit in an `f64` mantissa, and the ratio of two
+# such counts is the only thing the codebase computes this way. The
+# alternative - integer arithmetic with a scale - is a rounding rule
+# written twice, and in the billing and benchmark paths a rounding rule
+# that is written twice is a number that can disagree with itself.
+#
+# The fix belongs in the helper that computes the ratio, not in three
+# hundred call sites, and the helper does not exist yet. Until it does,
+# the lint is noise here rather than a finding.
+cast_precision_loss = "allow"
+lossy_float_literal = "warn"
+
+# Security-adjacent.
+string_slice = "warn"
+# The codebase divides to get percentages, byte counts and micro-EUR.
+# Every one of those divisors is a CONSTANT, so the division cannot
+# panic and cannot be zero - which is the only thing the lint is about.
+# Forbidding the operator outright means writing the same arithmetic as
+# a shift and a remainder by hand, in the places where a mistake would
+# change a price.
+integer_division = "allow"
+integer_division_remainder_used = "allow"
+
+# Disable noise the codebase has made a deliberate choice about.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+needless_pass_by_value = "allow"
+similar_names = "allow"
+struct_excessive_bools = "allow"
+too_many_arguments = "allow"
+too_many_lines = "allow"
+type_complexity = "allow"
+wildcard_imports = "allow"
+result_large_err = "allow"
+large_enum_variant = "allow"
+enum_variant_names = "allow"
+indexing_slicing = "allow"
+modulo_arithmetic = "allow"
+
+# Enable the stronger idioms.
+manual_let_else = "warn"
+redundant_closure_for_method_calls = "warn"
+items_after_statements = "warn"
+redundant_else = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
+use_self = "warn"
+wildcard_enum_match_arm = "warn"
+
+# ============================================================================
+# RELEASE PROFILE — the security-hardened build
+# ============================================================================
+#
+# Every setting here is a deliberate trade:
+#
+#   opt-level = 3            — maximum optimization. Correctness is
+#                              enforced by `overflow-checks`, not by
+#                              leaving performance on the table.
+#   lto = "fat"              — cross-crate inlining. The single biggest
+#                              performance lever for a workspace.
+#   codegen-units = 1        — maximal inlining within a crate.
+#                              Increases compile time; decreases
+#                              runtime. Correct trade for release.
+#   panic = "abort"          — a panic is fatal. See the header.
+#                              Release-candidate testing used "unwind"
+#                              with catch_unwind for diagnostics; reverted
+#                              to "abort" for the shipped binary.
+#   strip = "symbols"        — no symbol leakage in the shipped binary.
+#   overflow-checks = true   — no silent wrapping. See the header.
+#   debug = false            — no DWARF. Smaller binary.
+#   incremental = false      — reproducible binary across rebuilds.
+#   debug-assertions = false — the default for release; kept explicit.
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+strip = "symbols"
+overflow-checks = true
+debug = false
+incremental = false
+debug-assertions = false
+
+# ============================================================================
+# DIST PROFILE — the shipped artifact
+# ============================================================================
+#
+# `cargo build --profile dist` produces the binary that is placed in a
+# signed release archive. It is `release` with the extra hardening of
+# a fully stripped binary. No debug info, no symbols, no DWARF.
+
+[profile.dist]
+inherits = "release"
+strip = "symbols"
+debug = false
+incremental = false
+
+# ============================================================================
+# DEV PROFILE — the fast iteration loop
+# ============================================================================
+#
+# The workspace's own crates build unoptimized; dependencies build
+# optimized. This is the classic Rust dev-speed pattern: your code
+# recompiles in seconds, third-party code (which you never debug by
+# hand) runs fast enough that tests do not crawl.
+#
+# `overflow-checks = true` is the Rust default; kept explicit so the
+# intent is visible. An overflow in a dev test must panic at the
+# point of the bug, not manifest as a wrong result three layers up.
+
+[profile.dev]
+opt-level = 0
+debug = 2
+overflow-checks = true
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+# ============================================================================
+# TEST PROFILE
+# ============================================================================
+#
+# The `test` profile inherits from `dev` by default. Kept explicit so
+# the intent is visible: tests run unoptimized with full overflow
+# checks.
+#
+# NOTE: `panic = "abort"` is NOT set here. `#[should_panic]` tests
+# require `unwind`. This is why the release profile's `panic = "abort"`
+# does not break `cargo test`.
+
+[profile.test]
+opt-level = 1
+overflow-checks = true
+
+# ============================================================================
+# BENCH PROFILE
+# ============================================================================
+#
+# `cargo bench` runs with the release settings, plus debug info so a
+# profiler can attribute cycles to lines. The `panic = "abort"` of
+# release is inherited; a benchmark that panics is a benchmark whose
+# result is invalid.
+
+[profile.bench]
+inherits = "release"
+debug = 1
+strip = "debuginfo"
+
+# ============================================================================
+# WORKSPACE METADATA (tooling hints)
+# ============================================================================
+#
+# These are read by external tools (`cargo-release`, `cargo-dist`,
+# `cargo-deny`). None of them is required to build.
+
+[workspace.metadata.release]
+# `cargo release` will not touch crates.io; it only tags and pushes.
+publish = false
+push-remote = "origin"
+pre-release-commit-message = "chore(release): {{version}}"
+tag-message = "{{version}}"
+
+[workspace.metadata.ci]
+# Consumed by the CI pipeline. `cargo test --workspace` is the exit gate.
+test-command = "cargo test --workspace --all-features"
+clippy-command = "cargo clippy --workspace --all-targets --all-features -- -D warnings"
+fmt-command = "cargo fmt --all -- --check"

@@ -1,0 +1,401 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling milo-core v0.1.0 (C:\SYSTEME\MYLO\crates\core)
+warning: usage of an `unsafe` block
+   --> crates\core\src\sandbox\windows.rs:132:13
+    |
+132 |             unsafe { CloseHandle(self.0) };
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W unsafe-code`
+
+warning: implementation of an `unsafe` trait
+   --> crates\core\src\sandbox\windows.rs:148:1
+    |
+148 | unsafe impl Send for JobHandle {}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: implementation of an `unsafe` trait
+   --> crates\core\src\sandbox\windows.rs:151:1
+    |
+151 | unsafe impl Sync for JobHandle {}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: usage of an `unsafe` block
+   --> crates\core\src\sandbox\windows.rs:170:5
+    |
+170 | /     unsafe {
+171 | |         let job: HANDLE = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+172 | |         if job.is_null() || job == INVALID_HANDLE_VALUE {
+173 | |             return Err(anyhow!(
+...   |
+235 | |         Ok(JobHandle(job))
+236 | |     }
+    | |_____^
+
+warning: unused import: `crate::llm::MockTurn`
+    --> crates\core\src\agent.rs:3746:9
+     |
+3746 |     use crate::llm::MockTurn;
+     |         ^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary qualification
+    --> crates\core\src\agent.rs:3911:39
+     |
+3911 |         let advertised: Vec<String> = crate::llm::standard_tools()
+     |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: requested on the command line with `-W unused-qualifications`
+help: remove the unnecessary path segments
+     |
+3911 -         let advertised: Vec<String> = crate::llm::standard_tools()
+3911 +         let advertised: Vec<String> = standard_tools()
+     |
+
+warning: unnecessary qualification
+    --> crates\core\src\agent.rs:3936:19
+     |
+3936 |         let all = crate::llm::standard_tools();
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: remove the unnecessary path segments
+     |
+3936 -         let all = crate::llm::standard_tools();
+3936 +         let all = standard_tools();
+     |
+
+warning: trivial cast: `Pin<Box<{async block@crates\core\src\model_benchmark.rs:884:22: 884:32}>>` as `Pin<Box<dyn futures::Future<Output = model_benchmark::BenchRunResult> + std::marker::Send>>`
+   --> crates\core\src\model_benchmark.rs:884:13
+    |
+884 | /             Box::pin(async move {
+885 | |                 tokio::time::sleep(Duration::from_millis(10)).await;
+886 | |                 BenchRunResult::success(Duration::from_millis(10))
+887 | |             })
+888 | |                 as std::pin::Pin<Box<dyn std::future::Future<Output = BenchRunResult> + Send>>
+    | |______________________________________________________________________________________________^
+    |
+    = help: cast can be replaced by coercion; this might require a temporary variable
+    = note: requested on the command line with `-W trivial-casts`
+
+warning: trivial cast: `Pin<Box<{async block@crates\core\src\model_benchmark.rs:900:22: 900:32}>>` as `Pin<Box<dyn futures::Future<Output = model_benchmark::BenchRunResult> + std::marker::Send>>`
+   --> crates\core\src\model_benchmark.rs:900:13
+    |
+900 | /             Box::pin(async move {
+901 | |                 BenchRunResult::failure(RunOutcome::Error, Duration::from_millis(5), "boom")
+902 | |             })
+903 | |                 as std::pin::Pin<Box<dyn std::future::Future<Output = BenchRunResult> + Send>>
+    | |______________________________________________________________________________________________^
+    |
+    = help: cast can be replaced by coercion; this might require a temporary variable
+
+warning: trivial cast: `&JOBOBJECT_EXTENDED_LIMIT_INFORMATION` as `*const JOBOBJECT_EXTENDED_LIMIT_INFORMATION`
+   --> crates\core\src\sandbox\windows.rs:210:13
+    |
+210 |             &info as *const _ as *const _,
+    |             ^^^^^^^^^^^^^^^^^
+    |
+    = help: cast can be replaced by coercion; this might require a temporary variable
+
+warning: unreachable expression
+    --> crates\core\src\microvm_orchestrator.rs:1379:9
+     |
+1353 | /             return Err(VmError::UnsupportedBackend {
+1354 | |                 backend: "qemu".into(),
+1355 | |                 reason: "qemu QMP Unix sockets require Unix".into(),
+1356 | |             }
+1357 | |             .into());
+     | |____________________- any code following this expression is unreachable
+...
+1379 |           Ok(())
+     |           ^^^^^^ unreachable expression
+     |
+     = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: trivial cast: `Pin<Box<{async block@crates\core\src\model_benchmark.rs:1039:26: 1039:36}>>` as `Pin<Box<dyn futures::Future<Output = model_benchmark::BenchRunResult> + std::marker::Send>>`
+    --> crates\core\src\model_benchmark.rs:1039:17
+     |
+1039 | /                 Box::pin(async move {
+1040 | |                     let n = c.fetch_add(1, Ordering::SeqCst);
+1041 | |                     if n % 2 == 0 {
+1042 | |                         BenchRunResult::failure(
+...    |
+1050 | |                 })
+1051 | |                     as std::pin::Pin<Box<dyn std::future::Future<Output = BenchRunResult> + Send>>
+     | |__________________________________________________________________________________________________^
+     |
+     = help: cast can be replaced by coercion; this might require a temporary variable
+
+warning: trivial cast: `Pin<Box<{async block@crates\core\src\model_benchmark.rs:1090:26: 1090:36}>>` as `Pin<Box<dyn futures::Future<Output = model_benchmark::BenchRunResult> + std::marker::Send>>`
+    --> crates\core\src\model_benchmark.rs:1090:17
+     |
+1090 | /                 Box::pin(async move {
+1091 | |                     if p.id.as_str() == "panic" {
+1092 | |                         panic!("simulated executor panic");
+...    |
+1095 | |                 })
+1096 | |                     as std::pin::Pin<Box<dyn std::future::Future<Output = BenchRunResult> + Send>>
+     | |__________________________________________________________________________________________________^
+     |
+     = help: cast can be replaced by coercion; this might require a temporary variable
+
+warning: trivial cast: `Pin<Box<{async block@crates\core\src\model_benchmark.rs:1178:26: 1178:36}>>` as `Pin<Box<dyn futures::Future<Output = model_benchmark::BenchRunResult> + std::marker::Send>>`
+    --> crates\core\src\model_benchmark.rs:1178:17
+     |
+1178 | /                 Box::pin(async move {
+1179 | |                     let _ = c.fetch_add(1, Ordering::SeqCst);
+1180 | |                     if p.id.as_str() == "a" {
+1181 | |                         BenchRunResult::success(Duration::from_millis(50))
+...    |
+1189 | |                 })
+1190 | |                     as std::pin::Pin<Box<dyn std::future::Future<Output = BenchRunResult> + Send>>
+     | |__________________________________________________________________________________________________^
+     |
+     = help: cast can be replaced by coercion; this might require a temporary variable
+
+warning: unreachable statement
+    --> crates\core\src\task_supervisor.rs:1212:9
+     |
+1210 |           return;
+     |           ------ any code following this expression is unreachable
+1211 |
+1212 | /         let _ = self.event_tx.send(SupervisorEvent::Abandoned {
+1213 | |             task_id: self.task_id.clone(),
+1214 | |             reason: "ticket dropped without finish".into(),
+1215 | |         });
+     | |___________^ unreachable statement
+
+warning: unused variable: `event_tx`
+    --> crates\core\src\agent_wiring_v2.rs:1927:9
+     |
+1927 |         event_tx: &mpsc::Sender<AgentEvent>,
+     |         ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_event_tx`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+    --> crates\core\src\content_trust.rs:1357:9
+     |
+1357 |         _ => default.to_string(),
+     |         ^ no value can reach this
+     |
+note: multiple earlier patterns match some of the same values
+    --> crates\core\src\content_trust.rs:1357:9
+     |
+1350 |         ContentSource::System => "system".into(),
+     |         --------------------- matches some of the same values
+1351 |         ContentSource::User => "user".into(),
+     |         ------------------- matches some of the same values
+1352 |         ContentSource::Repo => "repo".into(),
+     |         ------------------- matches some of the same values
+1353 |         ContentSource::Tool => "tool".into(),
+     |         ------------------- matches some of the same values
+...
+1357 |         _ => default.to_string(),
+     |         ^ ...and 3 other patterns collectively make this unreachable
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `truncated` is never read
+    --> crates\core\src\knowledge_graph.rs:1155:17
+     |
+1155 |                 truncated = true;
+     |                 ^^^^^^^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: type `policy::Specificity` is more private than the item `policy::PolicyRule::specificity`
+   --> crates\core\src\policy.rs:363:5
+    |
+363 |     pub fn specificity(&self) -> Specificity {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `policy::PolicyRule::specificity` is reachable at visibility `pub`
+    |
+note: but type `policy::Specificity` is only usable at visibility `pub(self)`
+   --> crates\core\src\policy.rs:267:1
+    |
+267 | enum Specificity {
+    | ^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: field `id` is never read
+    --> crates\core\src\adversarial.rs:1059:5
+     |
+1058 | struct PatternRule {
+     |        ----------- field in this struct
+1059 |     id: &'static str,
+     |     ^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `preview` is never read
+    --> crates\core\src\agent.rs:1151:5
+     |
+1149 | struct PreparedCall {
+     |        ------------ field in this struct
+1150 |     id: String,
+1151 |     preview: String,
+     |     ^^^^^^^
+     |
+     = note: `PreparedCall` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: constant `CHAIN_HASH_DOMAIN` is never used
+  --> crates\core\src\audit.rs:64:7
+   |
+64 | const CHAIN_HASH_DOMAIN: &[u8] = b"milo-audit-chain-v2\x00";
+   |       ^^^^^^^^^^^^^^^^^
+
+warning: constant `CHAIN_CANONICAL_VERSION` is never used
+  --> crates\core\src\audit.rs:66:7
+   |
+66 | const CHAIN_CANONICAL_VERSION: u32 = 1;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `ecosystem` is never used
+   --> crates\core\src\dependency_audit.rs:989:8
+    |
+971 | impl LockfileKind {
+    | ----------------- method in this implementation
+...
+989 |     fn ecosystem(&self) -> Ecosystem {
+    |        ^^^^^^^^^
+
+warning: field `registered_at_unix` is never read
+    --> crates\core\src\execution_ticket.rs:1585:5
+     |
+1580 | struct LiveTicket {
+     |        ---------- field in this struct
+...
+1585 |     registered_at_unix: i64,
+     |     ^^^^^^^^^^^^^^^^^^
+     |
+     = note: `LiveTicket` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: method `register_unchecked` is never used
+   --> crates\core\src\hooks.rs:407:19
+    |
+369 | impl HookRunner {
+    | --------------- method in this implementation
+...
+407 |     pub(crate) fn register_unchecked(&mut self, point: HookPoint, spec: HookSpec) {
+    |                   ^^^^^^^^^^^^^^^^^^
+
+warning: field `0` is never read
+    --> crates\core\src\index.rs:1513:14
+     |
+1513 |     SkipSize(String),
+     |     -------- ^^^^^^
+     |     |
+     |     field in this variant
+     |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+     |
+1513 -     SkipSize(String),
+1513 +     SkipSize(()),
+     |
+
+warning: field `0` is never read
+    --> crates\core\src\index.rs:1514:16
+     |
+1514 |     SkipBinary(String),
+     |     ---------- ^^^^^^
+     |     |
+     |     field in this variant
+     |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+     |
+1514 -     SkipBinary(String),
+1514 +     SkipBinary(()),
+     |
+
+warning: fields `0` and `1` are never read
+    --> crates\core\src\index.rs:1515:15
+     |
+1515 |     ReadError(String, String),
+     |     --------- ^^^^^^  ^^^^^^
+     |     |
+     |     fields in this variant
+     |
+help: consider changing the fields to be of unit type to suppress this warning while preserving the field numbering, or remove the fields
+     |
+1515 -     ReadError(String, String),
+1515 +     ReadError((), ()),
+     |
+
+warning: field `lock` is never read
+   --> crates\core\src\knowledge_graph.rs:758:5
+    |
+744 | pub struct KnowledgeGraph {
+    |            -------------- field in this struct
+...
+758 |     lock: Mutex<()>,
+    |     ^^^^
+
+warning: method `kind` is never used
+   --> crates\core\src\microvm_orchestrator.rs:908:8
+    |
+907 | trait Backend: Send + Sync {
+    |       ------- method in this trait
+908 |     fn kind(&self) -> BackendKind;
+    |        ^^^^
+
+warning: field `started_at_unix` is never read
+    --> crates\core\src\microvm_orchestrator.rs:1607:5
+     |
+1599 | struct VmInner {
+     |        ------- field in this struct
+...
+1607 |     started_at_unix: i64,
+     |     ^^^^^^^^^^^^^^^
+
+warning: constant `FILE_HASH_DOMAIN` is never used
+  --> crates\core\src\provenance.rs:81:7
+   |
+81 | const FILE_HASH_DOMAIN: &[u8] = b"milo-file-hash-v1\x00";
+   |       ^^^^^^^^^^^^^^^^
+
+warning: method `mark_revoked` is never used
+   --> crates\core\src\secret_broker.rs:465:19
+    |
+385 | impl Lease {
+    | ---------- method in this implementation
+...
+465 |     pub(crate) fn mark_revoked(&mut self) {
+    |                   ^^^^^^^^^^^^
+
+warning: field `0` is never read
+    --> crates\core\src\symbol_graph.rs:1579:11
+     |
+1579 |     Error(String),
+     |     ----- ^^^^^^
+     |     |
+     |     field in this variant
+     |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+     |
+1579 -     Error(String),
+1579 +     Error(()),
+     |
+
+warning: method `push_history` is never used
+   --> crates\core\src\task_supervisor.rs:658:8
+    |
+631 | impl Inner {
+    | ---------- method in this implementation
+...
+658 |     fn push_history(&mut self, task: FinishedTask) {
+    |        ^^^^^^^^^^^^
+
+warning: field `stdout` is never read
+   --> crates\core\src\worktree.rs:477:5
+    |
+475 | struct SubprocessOutput {
+    |        ---------------- field in this struct
+476 |     ok: bool,
+477 |     stdout: String,
+    |     ^^^^^^
+
+warning: `milo-core` (lib test) generated 37 warnings (run `cargo fix --lib -p milo-core --tests` to apply 4 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 23m 28s
+     Running unittests src\lib.rs (target\debug\deps\milo_core-514a5a304766d68c.exe)

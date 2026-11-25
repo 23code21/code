@@ -1,0 +1,529 @@
+=== tools::tests ===
+
+running 77 tests
+test tools::tests::agent_level_classification ... ok
+test tools::tests::agent_level_tool_rejected_by_context ... ok
+test tools::tests::approved_execute_runs_destructive_classification ... ok
+test tools::tests::bare_execute_refuses_destructive_commands ... ok
+test tools::tests::delete_symbol_works ... ok
+test tools::tests::describe_truncates_commit_message ... ok
+test tools::tests::detect_test_command_cargo ... ok
+test tools::tests::detect_test_command_none_for_empty ... ok
+test tools::tests::disabled_context_refuses_everything ... ok
+test tools::tests::edit_symbol_replaces_body ... ok
+test tools::tests::find_delete_is_destructive_but_plain_find_is_not ... ok
+test tools::tests::git_branch_create_and_checkout ... ok
+test tools::tests::git_commit_and_log_round_trip ... ok
+test tools::tests::git_status_no_repo_errors ... ok
+test tools::tests::git_status_runs ... ok
+test tools::tests::interpreter_script_invocation_is_not_inline_eval ... ok
+test tools::tests::is_destructive_normalizes_paths_and_suffixes ... ok
+test tools::tests::is_destructive_on_git_push ... ok
+test tools::tests::is_destructive_on_git_reset ... ok
+test tools::tests::is_destructive_on_interpreter_inline_eval ... ok
+test tools::tests::is_destructive_on_rm ... ok
+test tools::tests::is_destructive_on_shell ... ok
+test tools::tests::is_link_like_matches_rust_and_covers_a_junction ... ok
+test tools::tests::is_not_destructive_on_cargo ... ok
+test tools::tests::is_not_destructive_on_read ... ok
+test tools::tests::is_reserved_windows_name_detects ... ok
+test tools::tests::labels_are_stable ... ok
+test tools::tests::list_dir_returns_sorted_entries ... ok
+test tools::tests::list_symbols_returns_rust_fn ... ok
+test tools::tests::read_file_missing_returns_error ... ok
+test tools::tests::read_file_refuses_file_over_the_read_cap ... ok
+test tools::tests::read_file_refuses_junction_to_outside ... ok
+test tools::tests::read_file_rejects_binary ... ok
+test tools::tests::read_file_rejects_traversal ... ok
+test tools::tests::read_file_returns_content ... ok
+test tools::tests::read_is_deterministic ... ok
+test tools::tests::read_only_classification ... ok
+test tools::tests::refuse_symlink_escape_accepts_nonexistent_tail ... ok
+test tools::tests::refuse_symlink_escape_accepts_regular_file ... ok
+test tools::tests::refuse_symlink_escape_refuses_junction_ancestor ... ok
+test tools::tests::rename_identifier_works ... ok
+test tools::tests::run_command_echo_succeeds ... ok
+test tools::tests::run_command_failure_is_marked_not_ok ... ok
+test tools::tests::run_command_missing_binary_returns_error ... ok
+test tools::tests::safe_join_accepts_similar_names ... ok
+test tools::tests::safe_join_accepts_simple ... ok
+test tools::tests::safe_join_collapses_dots ... ok
+test tools::tests::safe_join_rejects_absolute ... ok
+test tools::tests::safe_join_rejects_control_characters ... ok
+test tools::tests::safe_join_rejects_empty ... ok
+test tools::tests::safe_join_rejects_extended_length ... ok
+test tools::tests::safe_join_rejects_leading_tilde ... ok
+test tools::tests::safe_join_rejects_nul ... ok
+test tools::tests::safe_join_rejects_reserved_device_names ... ok
+test tools::tests::safe_join_rejects_traversal ... ok
+test tools::tests::safe_join_rejects_unc ... ok
+test tools::tests::search_finds_matches ... ok
+test tools::tests::search_returns_none_message ... ok
+test tools::tests::tool_call_denies_unknown_fields ... ok
+test tools::tests::tool_call_serde_round_trip ... ok
+test tools::tests::tool_result_serde_round_trip ... ok
+test tools::tests::truncate_string_utf8_safe ... ok
+test tools::tests::unified_diff_contains_hunks ... ok
+test tools::tests::validate_git_commit_empty_message_rejected ... ok
+test tools::tests::validate_git_reset_zero_rejected ... ok
+test tools::tests::validate_read_file_empty_path_rejected ... ok
+test tools::tests::validate_read_file_nul_rejected ... ok
+test tools::tests::validate_read_file_ok ... ok
+test tools::tests::validate_run_command_empty_cmd_rejected ... ok
+test tools::tests::validate_run_command_ok ... ok
+test tools::tests::validate_run_command_too_many_args_rejected ... ok
+test tools::tests::validate_write_file_oversized_content_rejected ... ok
+test tools::tests::write_file_creates_content ... ok
+test tools::tests::write_file_creates_parent_dirs ... ok
+test tools::tests::write_file_includes_diff ... ok
+test tools::tests::write_file_refuses_junction_to_outside ... ok
+test tools::tests::write_file_rejects_traversal ... ok
+
+test result: ok. 77 passed; 0 failed; 0 ignored; 0 measured; 4463 filtered out; finished in 9.84s
+
+
+=== checkpoint::tests ===
+
+running 41 tests
+test checkpoint::tests::checkpoint_denies_unknown_fields ... ok
+test checkpoint::tests::checkpoint_serde_round_trip ... ok
+test checkpoint::tests::checkpoint_validate_ok ... ok
+test checkpoint::tests::concurrent_creates_do_not_break_chain ... ok
+test checkpoint::tests::content_hash_covers_truncated ... ok
+test checkpoint::tests::ensure_no_symlink_ancestor_accepts_nonexistent_parent ... ok
+test checkpoint::tests::ensure_no_symlink_ancestor_accepts_regular_parent ... ok
+test checkpoint::tests::ensure_no_symlink_ancestor_rejects_path_outside_root ... ok
+test checkpoint::tests::fingerprint_async_matches_sync ... ok
+test checkpoint::tests::fingerprint_changes_with_content ... ok
+test checkpoint::tests::fingerprint_empty_dir ... ok
+test checkpoint::tests::fingerprint_ignores_mtime ... ok
+test checkpoint::tests::fingerprint_is_deterministic ... ok
+test checkpoint::tests::fingerprint_skips_git_dir ... ok
+test checkpoint::tests::gc_orphaned_data_ignores_non_ckpt_directories ... ok
+test checkpoint::tests::gc_orphaned_data_keeps_referenced_directories ... ok
+test checkpoint::tests::gc_orphaned_data_removes_unreferenced_directories ... ok
+test checkpoint::tests::gc_relinks_chain_after_eviction ... ok
+test checkpoint::tests::id_from_parts ... ok
+test checkpoint::tests::id_parse_ok ... ok
+test checkpoint::tests::id_parse_rejects_control ... ok
+test checkpoint::tests::id_parse_rejects_empty ... ok
+test checkpoint::tests::open_reconciles_next_seq_with_actual_checkpoints ... ok
+test checkpoint::tests::open_warns_about_missing_data_directories ... ok
+test checkpoint::tests::remove_relinks_chain ... ok
+test checkpoint::tests::reopen_after_gc_succeeds ... ok
+test checkpoint::tests::restore_preserves_untracked_when_asked ... ok
+test checkpoint::tests::restore_refuses_unsafe_truncated_restore ... ok
+test checkpoint::tests::restore_returns_to_checkpoint ... ok
+test checkpoint::tests::restore_unknown_id_errors ... ok
+test checkpoint::tests::store_chain_is_valid ... ok
+test checkpoint::tests::store_create_checkpoint ... ok
+test checkpoint::tests::store_gc_evicts_oldest ... ok
+test checkpoint::tests::store_open_creates_dir ... ok
+test checkpoint::tests::store_persists_across_reopen ... ok
+test checkpoint::tests::store_persists_head_hash ... ok
+test checkpoint::tests::store_remove_checkpoint ... ok
+test checkpoint::tests::store_respects_capacity ... ok
+test checkpoint::tests::temp_path_is_randomized ... ok
+test checkpoint::tests::write_atomic_leaves_no_tmp_files ... ok
+test checkpoint::tests::write_atomic_uses_random_temp_path ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 4499 filtered out; finished in 12.09s
+
+
+=== edit::tests ===
+
+running 49 tests
+test edit::tests::add_after_preserves_trailing_newline ... ok
+test edit::tests::add_after_symbol_inserts ... ok
+test edit::tests::concurrent_same_stem_edits_do_not_share_temp_files ... ok
+test edit::tests::delete_symbol_handles_multiline ... ok
+test edit::tests::delete_symbol_removes_it ... ok
+test edit::tests::detect_eol_works ... ok
+test edit::tests::edit_preserves_attributes ... ok
+test edit::tests::edit_refuses_ambiguous_symbol_name ... ok
+test edit::tests::edit_rejects_missing_file ... ok
+test edit::tests::edit_rejects_traversal ... ok
+test edit::tests::edit_result_serde_round_trip ... ok
+test edit::tests::edit_rust_fn ... ok
+test edit::tests::edit_unknown_symbol_errors ... ok
+test edit::tests::extract_handles_brace_in_string ... ok
+test edit::tests::extract_handles_nested_braces ... ok
+test edit::tests::extract_python_def ... ok
+test edit::tests::extract_rust_fn ... ok
+test edit::tests::extract_rust_impl ... ok
+test edit::tests::extract_rust_multiple ... ok
+test edit::tests::extract_rust_preserves_attributes ... ok
+test edit::tests::extract_rust_preserves_doc_comments ... ok
+test edit::tests::extract_rust_struct ... ok
+test edit::tests::extract_skips_comments ... ok
+test edit::tests::extract_ts_function ... ok
+test edit::tests::find_symbol_returns_one ... ok
+test edit::tests::is_valid_identifier_checks ... ok
+test edit::tests::language_detects_extensions ... ok
+test edit::tests::list_symbols_returns_all ... ok
+test edit::tests::merge_additions_from_both_sides_are_kept_deterministically ... ok
+test edit::tests::merge_delete_vs_modify_is_a_conflict ... ok
+test edit::tests::merge_delete_vs_unchanged_wins_silently ... ok
+test edit::tests::merge_disjoint_symbol_edits_is_clean ... ok
+test edit::tests::merge_identical_changes_are_clean ... ok
+test edit::tests::merge_same_symbol_both_sides_conflicts_with_markers ... ok
+test edit::tests::merge_symbol_free_files_fall_back_to_whole_file ... ok
+test edit::tests::rename_does_not_rename_in_strings_by_default ... ok
+test edit::tests::rename_identifier_renames_all ... ok
+test edit::tests::rename_in_strings_when_configured ... ok
+test edit::tests::rename_no_occurrences_is_ok ... ok
+test edit::tests::rename_rejects_invalid_identifiers ... ok
+test edit::tests::rename_respects_token_boundaries ... ok
+test edit::tests::result_includes_diff ... ok
+test edit::tests::result_omits_diff_when_disabled ... ok
+test edit::tests::result_render_is_bounded ... ok
+test edit::tests::symbol_serde_round_trip ... ok
+test edit::tests::take_identifier_works ... ok
+test edit::tests::token_boundary_checks ... ok
+test edit::tests::truncate_string_utf8_safe ... ok
+test edit::tests::write_atomic_leaves_no_temp_files ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 4491 filtered out; finished in 1.85s
+
+
+=== vault::tests ===
+
+running 17 tests
+test vault::tests::create_and_unlock ... ok
+test vault::tests::create_refuses_to_overwrite ... ok
+test vault::tests::create_rejects_nul_in_password ... ok
+test vault::tests::create_rejects_short_password ... ok
+test vault::tests::ct_eq_bytes_basic ... ok
+test vault::tests::exists_reflects_file_presence ... ok
+test vault::tests::read_info_matches_unlock ... ok
+test vault::tests::rebuild_matches_unlock ... ok
+test vault::tests::rebuild_rejects_nul_password ... ok
+test vault::tests::unlock_rejects_corrupt_json ... ok
+test vault::tests::unlock_rejects_oversized_file ... ok
+test vault::tests::unlock_rejects_oversized_password ... ok
+test vault::tests::unlock_rejects_short_salt ... ok
+test vault::tests::unlock_rejects_wrong_password ... ok
+test vault::tests::unlock_rejects_wrong_schema_version ... ok
+test vault::tests::validate_create_password_rules ... ok
+test vault::tests::validate_unlock_password_rules ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 4523 filtered out; finished in 19.76s
+
+
+=== memory::tests ===
+
+running 67 tests
+test memory::tests::accepts_normal_keys ... ok
+test memory::tests::concurrent_reads_and_writes_do_not_deadlock ... ok
+test memory::tests::config_clamps ... ok
+test memory::tests::config_default_validates ... ok
+test memory::tests::config_persistence_requires_root ... ok
+test memory::tests::content_hash_changes_with_binding ... ok
+test memory::tests::content_hash_is_deterministic ... ok
+test memory::tests::delete_removes ... ok
+test memory::tests::entry_fingerprint_is_deterministic ... ok
+test memory::tests::entry_is_expired ... ok
+test memory::tests::entry_new_validates ... ok
+test memory::tests::entry_no_ttl_never_expires ... ok
+test memory::tests::entry_rejects_empty_key ... ok
+test memory::tests::entry_rejects_empty_mission ... ok
+test memory::tests::entry_with_tags_bounded ... ok
+test memory::tests::entry_with_tags_dedupes ... ok
+test memory::tests::escape_xml_attr_handles_quotes ... ok
+test memory::tests::escape_xml_content_handles_metachars ... ok
+test memory::tests::evicts_when_over_max_per_scope ... ok
+test memory::tests::expired_entry_returns_none ... ok
+test memory::tests::get_missing_returns_none ... ok
+test memory::tests::get_refused_without_capability ... ok
+test memory::tests::glob_basic ... ok
+test memory::tests::guard_new_validates ... ok
+test memory::tests::guard_rejects_control_chars ... ok
+test memory::tests::load_missing_returns_none ... ok
+test memory::tests::load_refuses_oversized_file ... ok
+test memory::tests::looks_like_aws_key_detects ... ok
+test memory::tests::looks_like_jwt_detects ... ok
+test memory::tests::looks_like_pem_detects ... ok
+test memory::tests::mission_bound_store_rejects_missing_guard ... ok
+test memory::tests::mission_bound_store_requires_matching_guard ... ok
+test memory::tests::put_allowed_with_capability ... ok
+test memory::tests::put_and_get ... ok
+test memory::tests::put_overwrites ... ok
+test memory::tests::put_refused_without_capability ... ok
+test memory::tests::put_rejects_empty_key ... ok
+test memory::tests::redacts_jwt_values ... ok
+test memory::tests::redacts_pem_values ... ok
+test memory::tests::redacts_secret_keys ... ok
+test memory::tests::render_contains_entries ... ok
+test memory::tests::require_mission_rejects_missing_guard ... ok
+test memory::tests::save_load_round_trip ... ok
+test memory::tests::save_to_explicit_path ... ok
+test memory::tests::save_uses_unique_temp_path ... ok
+test memory::tests::scope_cross_mission_classification ... ok
+test memory::tests::scope_default_ttl ... ok
+test memory::tests::scope_kind_labels ... ok
+test memory::tests::scope_labels ... ok
+test memory::tests::scope_validates ... ok
+test memory::tests::search_finds_by_key ... ok
+test memory::tests::search_finds_by_tag ... ok
+test memory::tests::search_finds_by_value ... ok
+test memory::tests::search_is_deterministic ... ok
+test memory::tests::search_rejects_empty ... ok
+test memory::tests::search_rejects_oversized ... ok
+test memory::tests::session_entries_are_mission_bound ... ok
+test memory::tests::session_entries_have_default_ttl ... ok
+test memory::tests::stats_does_not_deadlock_with_put ... ok
+test memory::tests::stats_render_contains_essentials ... ok
+test memory::tests::stats_track_writes_and_reads ... ok
+test memory::tests::temp_path_is_randomized ... ok
+test memory::tests::to_prompt_block_contains_entries ... ok
+test memory::tests::to_prompt_block_empty_for_empty_scope ... ok
+test memory::tests::to_prompt_block_is_bounded ... ok
+test memory::tests::truncate_string_respects_utf8 ... ok
+test memory::tests::without_mission_requirement_allows_no_guard ... ok
+
+test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 4473 filtered out; finished in 0.28s
+
+
+=== mutation::tests ===
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4540 filtered out; finished in 0.00s
+
+
+=== deployment::tests ===
+
+running 55 tests
+test deployment::tests::command_probe_fails_on_false ... ok
+test deployment::tests::command_probe_passes_on_true ... ok
+test deployment::tests::config_builders_clamp ... ok
+test deployment::tests::config_defaults_valid ... ok
+test deployment::tests::deploy_environments_match_the_type_exactly ... ok
+test deployment::tests::deployment_sets_terminal_status ... ok
+test deployment::tests::evidence_hash_changes_on_tamper ... ok
+test deployment::tests::evidence_hash_is_deterministic ... ok
+test deployment::tests::evidence_verify_passes_after_finalize ... ok
+test deployment::tests::excerpt_truncates ... ok
+test deployment::tests::happy_path_transitions_are_valid ... ok
+test deployment::tests::health_check_all_probes_pass ... ok
+test deployment::tests::health_probe_command_rejects_nul ... ok
+test deployment::tests::health_probe_describe ... ok
+test deployment::tests::health_probe_http_range_validated ... ok
+test deployment::tests::health_probe_http_requires_scheme ... ok
+test deployment::tests::health_probe_tcp_validates_port ... ok
+test deployment::tests::iac_compose_requires_services_and_image ... ok
+test deployment::tests::iac_detect_maps_filenames ... ok
+test deployment::tests::iac_dockerfile_catches_missing_from_secret_and_latest ... ok
+test deployment::tests::iac_dockerfile_happy_path_has_only_root_warning ... ok
+test deployment::tests::iac_file_round_trip_and_size_cap ... ok
+test deployment::tests::iac_k8s_requires_identity_and_flags_latest ... ok
+test deployment::tests::iac_terraform_flags_literal_secrets ... ok
+test deployment::tests::kill_switch_blocks_deploy ... ok
+test deployment::tests::load_missing_returns_none ... ok
+test deployment::tests::local_deployment_completes ... ok
+test deployment::tests::local_deployment_produces_evidence ... ok
+test deployment::tests::only_production_is_production ... ok
+test deployment::tests::parse_iac_kind_accepts_labels_and_aliases ... ok
+test deployment::tests::production_engine_refuses_local_provider ... ok
+test deployment::tests::production_spec_refuses_local_provider ... ok
+test deployment::tests::production_spec_requires_health_probe ... ok
+test deployment::tests::render_contains_essentials ... ok
+test deployment::tests::rollback_from_deployed_succeeds ... ok
+test deployment::tests::rollback_requires_previous_revision ... ok
+test deployment::tests::save_leaves_no_temp_files ... ok
+test deployment::tests::save_load_round_trip ... ok
+test deployment::tests::scan_iac_workspace_explicit_files_bypass_auto_filter ... ok
+test deployment::tests::scan_iac_workspace_finds_candidates_sorted_and_bounded ... ok
+test deployment::tests::shutdown_is_visible ... ok
+test deployment::tests::snapshot_is_populated ... ok
+test deployment::tests::spec_builders_clamp ... ok
+test deployment::tests::spec_rejects_empty_revision ... ok
+test deployment::tests::spec_requires_artifacts ... ok
+test deployment::tests::spec_requires_service ... ok
+test deployment::tests::ssh_host_accepts_valid ... ok
+test deployment::tests::ssh_host_rejects_metacharacters ... ok
+test deployment::tests::subprocess_captures_output ... ok
+test deployment::tests::subprocess_drops_hijack_env ... ok
+test deployment::tests::tcp_probe_fails_on_closed_port ... ok
+test deployment::tests::tcp_probe_passes_against_real_listener ... ok
+test deployment::tests::terminal_states_are_final_except_rollback ... ok
+test deployment::tests::truncate_utf8_respects_boundary ... ok
+test deployment::tests::unrepresentable_environments_do_not_overlap_the_real_ones ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 4485 filtered out; finished in 1.49s
+
+
+=== execution_ticket::tests ===
+
+running 97 tests
+test execution_ticket::tests::action_serde_round_trip ... ok
+test execution_ticket::tests::action_signature_changes_with_path ... ok
+test execution_ticket::tests::action_signature_does_not_collide_across_args ... ok
+test execution_ticket::tests::action_signature_is_deterministic ... ok
+test execution_ticket::tests::action_validate_accepts_safe_read_path ... ok
+test execution_ticket::tests::action_validate_refuses_read_path ... ok
+test execution_ticket::tests::action_validate_refuses_write_and_delete_paths ... ok
+test execution_ticket::tests::action_validate_rejects_oversized_path ... ok
+test execution_ticket::tests::active_count_reflects_state ... ok
+test execution_ticket::tests::authorize_appends_to_ledger ... ok
+test execution_ticket::tests::authorize_blocked_by_kill_switch ... ok
+test execution_ticket::tests::authorize_consumes_uses ... ok
+test execution_ticket::tests::authorize_fails_after_expiry ... ok
+test execution_ticket::tests::authorize_fails_after_revoke ... ok
+test execution_ticket::tests::authorize_fails_when_action_invalid ... ok
+test execution_ticket::tests::authorize_fails_with_no_tickets ... ok
+test execution_ticket::tests::authorize_fails_without_matching_scope ... ok
+test execution_ticket::tests::authorize_kill_switch_does_not_consume_uses ... ok
+test execution_ticket::tests::authorize_prefers_higher_serial ... ok
+test execution_ticket::tests::authorize_succeeds_with_matching_ticket ... ok
+test execution_ticket::tests::build_command_string_simple ... ok
+test execution_ticket::tests::capability_does_not_cross_types ... ok
+test execution_ticket::tests::capability_git_commit_matches_branch ... ok
+test execution_ticket::tests::capability_git_push_matches_both ... ok
+test execution_ticket::tests::capability_read_matches_read ... ok
+test execution_ticket::tests::capability_run_command_matches_full_line ... ok
+test execution_ticket::tests::capability_run_test_with_empty_scope_matches_all ... ok
+test execution_ticket::tests::capability_serde_round_trip ... ok
+test execution_ticket::tests::capability_validate_rejects_control_chars ... ok
+test execution_ticket::tests::capability_validate_rejects_oversized ... ok
+test execution_ticket::tests::consumer_accepts_short_identifier ... ok
+test execution_ticket::tests::consumer_config_accepts_short_identifier ... ok
+test execution_ticket::tests::consumer_config_validates ... ok
+test execution_ticket::tests::consumer_rejects_empty_identifier ... ok
+test execution_ticket::tests::glob_is_linear_time ... ok
+test execution_ticket::tests::glob_literal_matches_exact ... ok
+test execution_ticket::tests::glob_prefix_and_suffix ... ok
+test execution_ticket::tests::glob_question_matches_one ... ok
+test execution_ticket::tests::glob_star_matches_anything ... ok
+test execution_ticket::tests::is_hex_checks ... ok
+test execution_ticket::tests::is_live_for_known_ticket ... ok
+test execution_ticket::tests::issue_minimal_ticket ... ok
+test execution_ticket::tests::issue_rejects_bad_hash_shape ... ok
+test execution_ticket::tests::issue_rejects_empty_scope ... ok
+test execution_ticket::tests::issue_rejects_oversized_lifetime ... ok
+test execution_ticket::tests::issue_rejects_oversized_scope ... ok
+test execution_ticket::tests::issue_rejects_zero_uses ... ok
+test execution_ticket::tests::issue_serial_is_monotone ... ok
+test execution_ticket::tests::issuer_config_validates ... ok
+test execution_ticket::tests::ledger_append_grows ... ok
+test execution_ticket::tests::ledger_bounded ... ok
+test execution_ticket::tests::ledger_chain_verifies ... ok
+test execution_ticket::tests::ledger_detects_chain_break ... ok
+test execution_ticket::tests::ledger_detects_tampering ... ok
+test execution_ticket::tests::ledger_entries_iter_is_zero_copy ... ok
+test execution_ticket::tests::ledger_entries_returns_cloned_vec ... ok
+test execution_ticket::tests::ledger_entry_validate_rejects_bad_hash ... ok
+test execution_ticket::tests::ledger_entry_validate_rejects_zero_seq ... ok
+test execution_ticket::tests::ledger_eviction_is_amortized_constant ... ok
+test execution_ticket::tests::ledger_load_missing_returns_none ... ok
+test execution_ticket::tests::ledger_load_rejects_wrong_schema ... ok
+test execution_ticket::tests::ledger_save_load_round_trip ... ok
+test execution_ticket::tests::ledger_tail ... ok
+test execution_ticket::tests::load_refuses_non_regular_file ... ok
+test execution_ticket::tests::normalize_accepts_similar_names ... ok
+test execution_ticket::tests::normalize_accepts_simple ... ok
+test execution_ticket::tests::normalize_rejects_absolute ... ok
+test execution_ticket::tests::normalize_rejects_empty ... ok
+test execution_ticket::tests::normalize_rejects_nul_and_newline ... ok
+test execution_ticket::tests::normalize_rejects_reserved_names ... ok
+test execution_ticket::tests::normalize_rejects_tilde ... ok
+test execution_ticket::tests::normalize_rejects_traversal ... ok
+test execution_ticket::tests::normalize_rejects_unc_and_extended ... ok
+test execution_ticket::tests::purge_dead_removes_expired ... ok
+test execution_ticket::tests::register_accepts_matching_mission ... ok
+test execution_ticket::tests::register_blocked_by_kill_switch ... ok
+test execution_ticket::tests::register_is_idempotent ... ok
+test execution_ticket::tests::register_rejects_mismatched_mission ... ok
+test execution_ticket::tests::revoke_all_blocked_by_kill_switch ... ok
+test execution_ticket::tests::revoke_all_works ... ok
+test execution_ticket::tests::revoke_blocked_by_kill_switch ... ok
+test execution_ticket::tests::safe_prefix_respects_utf8 ... ok
+test execution_ticket::tests::save_uses_unique_temp_path ... ok
+test execution_ticket::tests::scope_hash_changes_with_content ... ok
+test execution_ticket::tests::scope_hash_dedupes_identical ... ok
+test execution_ticket::tests::scope_hash_is_order_independent ... ok
+test execution_ticket::tests::ticket_hash_changes_with_every_field ... ok
+test execution_ticket::tests::ticket_hash_is_deterministic ... ok
+test execution_ticket::tests::ticket_serde_round_trip ... ok
+test execution_ticket::tests::ticket_validate_rejects_empty_scope ... ok
+test execution_ticket::tests::ticket_validate_rejects_wrong_scope_hash ... ok
+test execution_ticket::tests::translate_git_status_is_none ... ok
+test execution_ticket::tests::translate_memory_write ... ok
+test execution_ticket::tests::translate_read_file ... ok
+test execution_ticket::tests::translate_run_command ... ok
+test execution_ticket::tests::truncate_string_is_utf8_safe ... ok
+test execution_ticket::tests::uses_remaining_tracked ... ok
+
+test result: ok. 97 passed; 0 failed; 0 ignored; 0 measured; 4443 filtered out; finished in 0.75s
+
+
+=== reproducibility_v2::tests ===
+
+running 63 tests
+test reproducibility_v2::tests::artifact_from_bytes_hashes ... ok
+test reproducibility_v2::tests::artifact_hash_is_stable ... ok
+test reproducibility_v2::tests::artifact_order_does_not_change_hash ... ok
+test reproducibility_v2::tests::attestation_render_contains_essentials ... ok
+test reproducibility_v2::tests::build_produces_content_hash ... ok
+test reproducibility_v2::tests::builder_bounds_artifacts ... ok
+test reproducibility_v2::tests::builder_bounds_evidence ... ok
+test reproducibility_v2::tests::builder_bounds_isolation ... ok
+test reproducibility_v2::tests::builder_truncates_long_inputs ... ok
+test reproducibility_v2::tests::cannot_sign_twice_with_same_key ... ok
+test reproducibility_v2::tests::canonical_bytes_are_deterministic ... ok
+test reproducibility_v2::tests::canonical_bytes_are_domain_separated ... ok
+test reproducibility_v2::tests::canonical_bytes_use_version_3 ... ok
+test reproducibility_v2::tests::canonical_excludes_signatures ... ok
+test reproducibility_v2::tests::chain_append_detects_broken_link ... ok
+test reproducibility_v2::tests::chain_append_genesis ... ok
+test reproducibility_v2::tests::chain_append_wrong_prev_fails ... ok
+test reproducibility_v2::tests::chain_load_missing_returns_none ... ok
+test reproducibility_v2::tests::chain_load_rejects_broken_links ... ok
+test reproducibility_v2::tests::chain_load_wrong_schema_errors ... ok
+test reproducibility_v2::tests::chain_save_leaves_no_temp_files ... ok
+test reproducibility_v2::tests::chain_save_load_round_trip ... ok
+test reproducibility_v2::tests::chain_verify_passes_for_valid ... ok
+test reproducibility_v2::tests::chain_verify_preserves_entry_reports_on_break ... ok
+test reproducibility_v2::tests::content_hash_changes_with_content ... ok
+test reproducibility_v2::tests::content_hash_differs_for_different_long_strings ... ok
+test reproducibility_v2::tests::content_hash_is_deterministic ... ok
+test reproducibility_v2::tests::hermetic_and_isolated_gives_l3 ... ok
+test reproducibility_v2::tests::key_debug_redacts_bytes ... ok
+test reproducibility_v2::tests::key_fingerprint_changes_with_key ... ok
+test reproducibility_v2::tests::key_fingerprint_is_stable ... ok
+test reproducibility_v2::tests::key_from_hex_rejects_whitespace ... ok
+test reproducibility_v2::tests::key_generation_produces_valid_key ... ok
+test reproducibility_v2::tests::key_rejects_wrong_length ... ok
+test reproducibility_v2::tests::key_round_trip_hex ... ok
+test reproducibility_v2::tests::key_save_leaves_no_temp_files ... ok
+test reproducibility_v2::tests::key_save_load_round_trip ... ok
+test reproducibility_v2::tests::key_save_overwriting_works ... ok
+test reproducibility_v2::tests::key_save_refuses_overwrite ... ok
+test reproducibility_v2::tests::run_status_labels ... ok
+test reproducibility_v2::tests::safe_prefix_respects_utf8 ... ok
+test reproducibility_v2::tests::signature_bytes_from_hex_is_strict ... ok
+test reproducibility_v2::tests::signed_attestation_is_l2_or_higher ... ok
+test reproducibility_v2::tests::signer_role_kind_tags ... ok
+test reproducibility_v2::tests::signer_role_labels ... ok
+test reproducibility_v2::tests::slsa_labels ... ok
+test reproducibility_v2::tests::slsa_ordering ... ok
+test reproducibility_v2::tests::temp_path_is_randomized ... ok
+test reproducibility_v2::tests::two_signatures_from_distinct_roles_gives_l4 ... ok
+test reproducibility_v2::tests::two_signatures_from_same_role_stay_at_l3 ... ok
+test reproducibility_v2::tests::unsigned_attestation_is_l1 ... ok
+test reproducibility_v2::tests::validate_links_detects_invalid ... ok
+test reproducibility_v2::tests::verify_accepts_untampered_attestation ... ok
+test reproducibility_v2::tests::verify_detects_tampered_content_hash ... ok
+test reproducibility_v2::tests::verify_detects_tampered_field ... ok
+test reproducibility_v2::tests::verify_detects_wrong_signature ... ok
+test reproducibility_v2::tests::verify_fails_without_trusted_key ... ok
+test reproducibility_v2::tests::verify_rejects_tampered_slsa_level ... ok
+test reproducibility_v2::tests::verify_rejects_unsigned_attestation_claiming_l4 ... ok
+test reproducibility_v2::tests::verify_report_renders_slsa_mismatch ... ok
+test reproducibility_v2::tests::verify_succeeds_with_trusted_key ... ok
+test reproducibility_v2::tests::write_len_str_is_collision_resistant_on_long_strings ... ok
+test reproducibility_v2::tests::write_len_str_prefix_is_u64_length ... ok
+
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 4477 filtered out; finished in 0.60s
+
+

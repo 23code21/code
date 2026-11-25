@@ -1,0 +1,16 @@
+    Finished `test` profile [unoptimized] target(s) in 1.60s
+     Running unittests src\lib.rs (C:\Users\Toru\AppData\Local\Temp\opencode\milo-verify\debug\deps\milo_core-664b663b5c2e4e28.exe)
+
+running 9 tests
+test billing::tests::a_small_amount_keeps_its_exact_figure ... ok
+test billing::tests::an_extreme_webhook_timestamp_is_rejected_not_a_panic ... ok
+test billing::tests::bad_signature_rejected ... ok
+test billing::tests::pack_credits_map_one_to_one_with_base ... ok
+test billing::tests::labels_stable ... ok
+test billing::tests::a_wiped_history_with_a_surviving_head_is_broken ... ok
+test billing::tests::pack_fee_is_exact_five_percent ... ok
+test metering::tests::locality_decides_billing_not_the_model_name ... ok
+test billing::tests::plans_parse ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 4999 filtered out; finished in 0.00s
+

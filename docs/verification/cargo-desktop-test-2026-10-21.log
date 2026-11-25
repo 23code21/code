@@ -1,0 +1,54 @@
+   Compiling milo-core v0.1.0 (C:\SYSTEME\MYLO\crates\core)
+   Compiling milo-desktop v0.1.0 (C:\SYSTEME\MYLO\apps\desktop\src-tauri)
+    Finished `test` profile [optimized] target(s) in 7m 07s
+     Running unittests src\main.rs (target\debug\deps\milo_desktop-20ac9b40007902d8.exe)
+
+running 45 tests
+test attachment_path_tests::a_relative_attachment_path_is_refused ... ok
+test attachment_path_tests::an_absolute_attachment_path_is_accepted_and_canonicalized ... ok
+test attachment_path_tests::an_attachment_path_that_does_not_exist_is_refused ... ok
+test attachment_path_tests::the_old_reader_would_have_accepted_a_relative_path ... ok
+test desktop_credit_tests::a_desktop_charge_lands_in_the_same_bundle_shape ... ok
+test desktop_credit_tests::a_desktop_refusal_lands_in_a_bundle_the_verifier_reads ... ok
+test desktop_credit_tests::the_billing_card_can_show_what_the_runs_cost ... ok
+test desktop_credit_tests::the_billing_card_shows_a_refusal_without_a_charge_figure ... ok
+test release_gate_tests::a_consent_cannot_be_released_for_another_project ... ok
+test release_gate_tests::a_review_execution_cannot_be_confirmed_for_another_project ... ok
+test release_gate_tests::a_send_cannot_be_addressed_to_the_focused_chat ... ok
+test release_gate_tests::an_approval_cannot_be_answered_on_another_tab ... ok
+test release_gate_tests::audit_is_promoted_and_says_what_it_reads ... ok
+test release_gate_tests::audit_rows_redact_the_event_name_and_stay_bounded ... ok
+test release_gate_tests::command_registry_stays_honest ... ok
+test release_gate_tests::commit_stages_the_agents_files_and_writes_a_commit ... ok
+test release_gate_tests::compare_reports_the_changed_declaration_of_two_real_files ... ok
+test release_gate_tests::every_live_command_belongs_to_a_routed_section ... ok
+test release_gate_tests::every_stub_carries_its_own_reason ... ok
+test release_gate_tests::export_bundle_is_valid_json_bounded_and_counted ... ok
+test release_gate_tests::export_writes_a_parseable_bundle_to_the_data_directory ... ok
+test release_gate_tests::help_text_is_generated_from_the_registry ... ok
+test release_gate_tests::model_peel_off_still_precedes_the_typed_match ... ok
+test release_gate_tests::no_slash_command_reads_the_focused_chat ... ok
+test release_gate_tests::pty_requests_cannot_be_built_without_a_chat ... ok
+test release_gate_tests::replay_reads_back_a_run_that_was_actually_recorded ... ok
+test release_gate_tests::replay_render_is_bounded_marked_and_redacted ... ok
+test release_gate_tests::rollback_count_is_parsed_honestly ... ok
+test release_gate_tests::rollback_restores_the_previous_file_content ... ok
+test release_gate_tests::search_output_honours_its_ceiling_and_masks_everything_printed ... ok
+test release_gate_tests::simulate_errors_do_not_echo_secrets ... ok
+test release_gate_tests::simulate_render_is_bounded_marked_and_redacted ... ok
+test release_gate_tests::terminal_events_carry_their_owner ... ok
+test release_gate_tests::terminal_listing_reports_the_owner ... ok
+test release_gate_tests::terminal_ownership_is_exact_chat_equality ... ok
+test release_gate_tests::the_arms_resolve_a_chats_workspace_and_bundle_for_real ... ok
+test release_gate_tests::the_focused_chat_is_not_a_substitute_for_a_named_one ... ok
+test release_gate_tests::the_focused_chat_survives_only_where_it_is_true ... ok
+test release_gate_tests::the_read_only_snapshot_path_stays_optional ... ok
+test release_gate_tests::the_registry_wire_shape_is_pinned ... ok
+test release_gate_tests::updater_and_csp_stay_fail_closed ... ok
+test rights_default_deny_tests::rights_default_denies_are_deny_not_allow ... ok
+test rights_default_deny_tests::rights_default_denies_covers_every_unset_kind ... ok
+test rights_default_deny_tests::rights_default_denies_excludes_what_was_chosen ... ok
+test rights_default_deny_tests::rights_default_denies_is_a_partition ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.05s
+

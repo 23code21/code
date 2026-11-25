@@ -1,0 +1,66 @@
+﻿cargo :    Compiling milo-core v0.1.0 (C:\Users\Toru\AppData\Local\Temp\opencode\milo-wp4c\crates\core)
+In Zeile:1 Zeichen:603
++ ... \opencode"; cargo test -p milo-core --lib metering -j 4 --message-for ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling mi...4c\crates\core):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    Finished `test` profile [optimized + debuginfo] target(s) in 21m 12s
+     Running unittests src\lib.rs 
+(C:\Users\Toru\AppData\Local\Temp\opencode\milo-verify\debug\deps\milo_core-356214921e8909de.exe)
+
+running 51 tests
+test metering::tests::a_nonzero_call_is_never_free ... ok
+test metering::tests::an_in_flight_lease_does_not_claim_to_be_charged ... ok
+test metering::tests::a_billed_settlement_render_states_the_release ... ok
+test metering::tests::a_timestamp_is_rendered_as_a_readable_utc_time ... ok
+test metering::tests::an_unknown_mode_is_refused ... ok
+test metering::tests::a_malformed_env_value_is_an_error_not_a_silent_fallback ... ok
+test metering::tests::a_blank_env_value_falls_back_to_the_default ... ok
+test metering::tests::an_unknown_model_is_unpriced_not_free ... ok
+test metering::tests::an_unbilled_run_still_produces_an_evidenced_record ... ok
+test metering::tests::an_unrepresentable_timestamp_is_not_rendered_as_a_date ... ok
+test metering::tests::an_uncharged_run_is_evidenced_as_uncharged ... ok
+test metering::tests::a_tampered_charge_changes_the_artifact_bytes ... ok
+test metering::tests::locality_decides_billing_not_the_model_name ... ok
+test metering::tests::micro_usd_is_rendered_at_full_precision ... ok
+test metering::tests::cap_never_splits_a_code_point ... ok
+test metering::tests::labels_are_capped_at_a_character_boundary ... ok
+test metering::tests::priced_and_priced_free_are_distinct_facts ... ok
+test metering::tests::quote_applies_fx_then_markup_exactly ... ok
+test metering::tests::quote_cannot_overflow_on_the_largest_cost ... ok
+test metering::tests::quote_is_monotonic_in_cost ... ok
+test metering::tests::quote_render_states_both_currencies ... ok
+test metering::tests::out_of_range_policy_fields_are_refused_not_clamped ... ok
+test metering::tests::short_labels_survive_untouched ... ok
+test metering::tests::the_artifact_carries_every_field_a_dispute_needs ... ok
+test metering::tests::the_default_run_cap_prices_as_its_face_value ... ok
+test metering::tests::the_default_policy_enforces_and_validates ... ok
+test metering::tests::an_enforced_run_holds_its_worst_case_before_it_spends ... ok
+test metering::tests::the_fingerprint_covers_every_charging_field ... ok
+test metering::tests::the_margin_is_applied_to_the_converted_cost_exactly_once ... ok
+test metering::tests::the_settlement_artifact_is_byte_for_byte_deterministic ... ok
+test metering::tests::a_tampered_ledger_is_reported_as_broken_not_as_balanced ... ok
+test metering::tests::an_unaffordable_run_is_refused_and_writes_nothing ... ok
+test metering::tests::a_blank_run_id_is_refused ... ok
+test metering::tests::a_metered_run_leaves_the_chain_verifiable ... ok
+test metering::tests::zero_cost_is_free_and_carries_no_margin ... ok
+test metering::tests::zero_markup_charges_exactly_the_converted_cost ... ok
+test metering::tests::a_cost_above_the_cap_is_clamped_to_the_hold_and_flagged ... ok
+test metering::tests::an_oversized_run_id_is_capped_not_rejected ... ok
+test metering::tests::an_unpriced_remote_model_is_refused_under_enforce ... ok
+test metering::tests::local_inference_is_never_billed_even_in_enforce_mode ... ok
+test metering::tests::off_mode_skips_metering_entirely ... ok
+test metering::tests::release_returns_the_whole_hold_without_charging ... ok
+test metering::tests::settling_twice_charges_once ... ok
+test metering::tests::releasing_a_closed_lease_is_a_safe_no_op ... ok
+test metering::tests::settling_debits_the_measured_cost_and_releases_the_rest ... ok
+test metering::tests::the_kill_switch_refuses_before_anything_is_written ... ok
+test metering::tests::the_status_view_reconciles_balance_holds_and_policy ... ok
+test metering::tests::the_whole_worst_case_is_reserved_not_merely_the_current_cost ... ok
+test metering::tests::two_runs_cannot_double_spend_the_same_balance ... ok
+test metering::tests::warn_mode_does_not_block_an_unaffordable_run ... ok
+test metering::tests::warn_mode_measures_an_unpriced_model_instead_of_refusing_it ... ok
+
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 4849 filtered out; finished in 3.98s
+

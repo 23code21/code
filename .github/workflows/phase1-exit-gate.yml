@@ -1,0 +1,333 @@
+# Milo Phase 1 — Exit Gate
+#
+# Runs the full Phase-1 validation the hardening directive enumerates.
+# Every command runs as written. A failure is a failure; an unavailable
+# command is reported as unavailable, never as a pass.
+#
+# The workflow is a strict subset of `milo doctor`: it runs the
+# compiler-level checks, then the crate tests, then the Phase-1
+# proof. `milo doctor` runs the proof on the current host; this
+# workflow runs it on a clean runner.
+#
+# Contract:
+#
+#   * `continue-on-error: true` on every check step, so a failure in
+#     one command does not hide a failure in another. The workflow's
+#     overall result is the conjunction of every check's result,
+#     computed by the final aggregation step.
+#   * Every check that can produce a compiler or test failure is a
+#     hard failure. Warnings are only tolerated where the directive
+#     allows them (`cargo clippy -D warnings` is the strict form).
+#   * The Phase-1 proof step's exit code is the gate. If the proof
+#     report's `exit_code()` is non-zero, the step fails.
+#
+# ============================================================================
+# PRODUCTION HARDENING (this revision — Pass 4):
+# ============================================================================
+#
+#   * **FIXED (CI blocker, critical): the Phase-1 gate step now
+#     resolves the gate binary robustly.** The previous revision
+#     hard-coded `target/{debug,release}/milo`. This crate is named
+#     `milo-core`, so Cargo produces `target/{debug,release}/milo-core`
+#     — never `milo`. Unless the workspace contains a separate crate
+#     that produces a `milo` binary, the step failed with
+#     `::error::milo binary is UNAVAILABLE` before any proof ran.
+#     The step now prefers `milo` (user-facing CLI, when present)
+#     and falls back to `phase1_gate` (the canonical Phase-1 binary
+#     from `crates/core/src/bin/phase1_gate.rs`, always present when
+#     `milo-core` is a workspace member). A clear error is emitted
+#     only if neither exists.
+#
+#   * **FIXED (narrow retry, moderate): the `phase1_gate` fallback
+#     retries only on internal errors.** The `milo` path retries on
+#     any non-zero exit (to obtain a human render for diagnosis).
+#     For `phase1_gate`, exit code 1 is a legitimate verdict
+#     ("proof failed") — retrying would be wasteful noise. Only exit
+#     code 2 ("internal error") triggers the human-render retry.
+#
+#   * **ADDED (diagnostic): the `pick_bin` helper names the exact
+#     candidate list in the error message.** A reader of a failing
+#     run sees which paths were probed.
+#
+# All previous hardening preserved:
+#
+#   * Every check step uses `continue-on-error: true`, and a new
+#     aggregation step fails the workflow if any check failed.
+#   * The toolchain is pinned via the action's `toolchain` input
+#     only; `RUSTUP_TOOLCHAIN` is deliberately NOT set.
+#   * `concurrency` cancels the older in-flight run on the same ref.
+#   * `cargo test --workspace --doc --all-features --locked` closes the doctest gap.
+#   * `cargo build --workspace --release --locked` exercises the
+#     release profile.
+#   * The clippy step tries `--all-features` first and falls back to
+#     the default feature set.
+#   * An explicit toolchain-version echo step records the exact
+#     toolchain the run used.
+
+name: Phase-1 Exit Gate
+
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+    branches: [main, "release/**"]
+  workflow_dispatch:
+
+# Cancel an in-flight run when a newer commit lands on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  exit-gate:
+    name: Phase-1 exit gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The action's `toolchain` input is the single source of truth
+      # for the Rust version. The `RUSTUP_TOOLCHAIN` env var is
+      # deliberately NOT set: two sources of truth would allow the
+      # action to install one toolchain and rustup to select another.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.75"
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          # The cache key includes the toolchain version so a
+          # toolchain bump invalidates the cache automatically.
+          key: ${{ runner.os }}-cargo-1.75-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-1.75-
+
+      - name: Toolchain versions
+        run: |
+          rustc --version
+          cargo --version
+          cargo fmt --version || echo "cargo fmt: UNAVAILABLE"
+          cargo clippy --version || echo "cargo clippy: UNAVAILABLE"
+
+      # -----------------------------------------------------------------
+      # Each check runs with `continue-on-error: true`. The
+      # aggregation step at the end fails the workflow if any check
+      # failed. This is the pattern the file's header contract
+      # describes: a failure in one command does not hide a failure
+      # in another, and the workflow's overall result is the
+      # conjunction of every check's result.
+      # -----------------------------------------------------------------
+
+      - name: cargo fmt --check
+        id: fmt
+        continue-on-error: true
+        shell: bash
+        run: |
+          if ! cargo fmt --version >/dev/null 2>&1; then
+            echo "::error::cargo fmt is UNAVAILABLE on this runner"
+            echo "status=unavailable" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          cargo fmt --all -- --check
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+
+      - name: cargo check --workspace --all-targets
+        id: check
+        continue-on-error: true
+        run: cargo check --workspace --all-targets --all-features --locked
+
+      - name: cargo test --workspace --all-targets
+        id: test
+        continue-on-error: true
+        run: cargo test --workspace --all-targets --all-features --locked
+
+      # `--all-targets` excludes doctests. This step closes the gap.
+      - name: cargo test --workspace --doc
+        id: doctest
+        continue-on-error: true
+        run: cargo test --workspace --doc --all-features --locked
+
+      - name: cargo build --workspace --release
+        id: release
+        continue-on-error: true
+        run: cargo build --workspace --release --locked
+
+      - name: cargo clippy --workspace --all-targets -- -D warnings
+        id: clippy
+        continue-on-error: true
+        shell: bash
+        run: |
+          if ! cargo clippy --version >/dev/null 2>&1; then
+            echo "::error::cargo clippy is UNAVAILABLE on this runner"
+            echo "status=unavailable" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          # `--all-features` is REQUIRED, with no fallback.
+          #
+          # This step used to run `--all-features` first and, on failure,
+          # silently re-run with the default feature set and treat THAT as
+          # success. That is a fail-open in the gate, and it is provable:
+          # 46 modules are only compiled under `--all-features` (the
+          # `mod-<name>` staged-module set), so every clippy diagnostic that
+          # lives exclusively in a staged module was downgraded from a hard
+          # `-D warnings` failure to a `::warning::` annotation. The step
+          # then exited 0, `steps.clippy.outcome` was `success`, and the
+          # aggregation step below reported the Phase-1 exit gate as PASS.
+          #
+          # The justification in the previous revision ("features may be
+          # mutually exclusive") is already settled by this same workflow:
+          # the `cargo check` step runs
+          # `cargo check --workspace --all-targets --all-features --locked`
+          # with NO fallback, so an unbuildable `--all-features` set fails
+          # the workflow before clippy is ever reached. The fallback could
+          # therefore never rescue a workflow that would otherwise fail -
+          # it could only ever hide findings in code the check step had
+          # just proved compiles.
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+          echo "clippy ran with --all-features"
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+
+      # -----------------------------------------------------------------
+      # Phase-1 exit gate.
+      #
+      # Two gate binaries are supported:
+      #
+      #   1. `milo` — the user-facing CLI. If the workspace contains
+      #      a crate that produces this binary, its `doctor --json`
+      #      subcommand is preferred: it exercises the full CLI
+      #      surface, not just the proof.
+      #
+      #   2. `phase1_gate` — the canonical Phase-1 binary from
+      #      `crates/core/src/bin/phase1_gate.rs`. It is always
+      #      present when `milo-core` is a workspace member. It
+      #      runs the exact same proof; its `--json` flag produces
+      #      a machine-readable report.
+      #
+      # The step prefers `milo` and falls back to `phase1_gate`.
+      # The `milo` path retries in human mode on any non-zero exit,
+      # to obtain a diagnostic render. The `phase1_gate` path
+      # retries only on exit code 2 ("internal error"): exit code 1
+      # is a legitimate verdict ("proof failed") and retrying it
+      # would be wasteful noise.
+      # -----------------------------------------------------------------
+      - name: Phase-1 exit gate
+        id: doctor
+        continue-on-error: true
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set +e
+
+          # Resolve the first executable in the candidate list.
+          # Prints its path and returns 0 on success; returns 1 if
+          # none of the candidates is executable.
+          pick_bin() {
+            for cand in "$@"; do
+              if [ -x "$cand" ]; then
+                printf '%s\n' "$cand"
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          BIN_MILO=$(pick_bin target/release/milo target/debug/milo || true)
+          BIN_PHASE1=$(pick_bin target/release/phase1_gate target/debug/phase1_gate || true)
+
+          if [ -n "$BIN_MILO" ]; then
+            echo "invoking: $BIN_MILO doctor --json"
+            "$BIN_MILO" doctor --json 2>&1 | tee phase1_report.json
+            CODE=${PIPESTATUS[0]}
+            if [ "$CODE" -ne 0 ]; then
+              echo "::warning::$BIN_MILO doctor --json exited $CODE; retrying in human mode"
+              "$BIN_MILO" doctor 2>&1 | tee phase1_report.json
+              CODE=${PIPESTATUS[0]}
+            fi
+          elif [ -n "$BIN_PHASE1" ]; then
+            echo "invoking: $BIN_PHASE1 --json (milo binary not found)"
+            "$BIN_PHASE1" --json 2>&1 | tee phase1_report.json
+            CODE=${PIPESTATUS[0]}
+            if [ "$CODE" -eq 2 ]; then
+              echo "::warning::$BIN_PHASE1 --json exited 2 (internal error); retrying in human mode"
+              "$BIN_PHASE1" 2>&1 | tee phase1_report.json
+              CODE=${PIPESTATUS[0]}
+            fi
+          else
+            echo "::error::no Phase-1 gate binary is available (looked for target/{release,debug}/milo and target/{release,debug}/phase1_gate)"
+            echo "exit_code=2" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+          echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "phase-1 gate exited with code $CODE"
+          exit "$CODE"
+
+      # -----------------------------------------------------------------
+      # Aggregation. Every check has run. This step fails the
+      # workflow if any check's outcome is not `success`. It also
+      # renders a summary table so a log reader can see the whole
+      # picture at a glance.
+      # -----------------------------------------------------------------
+      - name: Phase-1 exit gate aggregation
+        if: always()
+        shell: bash
+        run: |
+          # Render the summary table.
+          {
+            echo "## Phase-1 exit gate"
+            echo ""
+            echo "| Check | Outcome |"
+            echo "|-------|---------|"
+            echo "| cargo fmt | \`${{ steps.fmt.outcome }}\` |"
+            echo "| cargo check | \`${{ steps.check.outcome }}\` |"
+            echo "| cargo test (targets) | \`${{ steps.test.outcome }}\` |"
+            echo "| cargo test (doc) | \`${{ steps.doctest.outcome }}\` |"
+            echo "| cargo build (release) | \`${{ steps.release.outcome }}\` |"
+            echo "| cargo clippy | \`${{ steps.clippy.outcome }}\` |"
+            echo "| Phase-1 gate | \`${{ steps.doctor.outcome }}\` |"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Compute the conjunction of every check's outcome.
+          FAIL=0
+          check() {
+            local name="$1"
+            local outcome="$2"
+            if [ "$outcome" != "success" ]; then
+              echo "::error::Phase-1 check '$name' has outcome '$outcome' (expected 'success')"
+              FAIL=1
+            fi
+          }
+          check "cargo fmt" "${{ steps.fmt.outcome }}"
+          check "cargo check" "${{ steps.check.outcome }}"
+          check "cargo test (targets)" "${{ steps.test.outcome }}"
+          check "cargo test (doc)" "${{ steps.doctest.outcome }}"
+          check "cargo build (release)" "${{ steps.release.outcome }}"
+          check "cargo clippy" "${{ steps.clippy.outcome }}"
+          check "Phase-1 gate" "${{ steps.doctor.outcome }}"
+
+          if [ "$FAIL" -ne 0 ]; then
+            echo "## Result: FAIL" >> "$GITHUB_STEP_SUMMARY"
+            echo "One or more Phase-1 checks failed. See the table above and the individual step logs."
+            exit 1
+          fi
+          echo "## Result: PASS" >> "$GITHUB_STEP_SUMMARY"
+          echo "Every Phase-1 check succeeded."

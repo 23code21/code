@@ -1,0 +1,14 @@
+[08:15:30] === light run started (shared target) ===
+[08:17:15] STEP cli-credits rc=-1 (attempt 1 of 3)
+[08:23:07] STEP cli-credits rc=0
+[08:28:24] STEP milo-build rc=-1 (attempt 1 of 3)
+[08:30:08] STEP milo-build rc=0
+[08:30:13] STEP e2e wp4d-e2e-refusal.ps1 rc=0
+[08:30:31] STEP e2e wp4d-e2e-settlement.ps1 rc=0
+[08:31:04] STEP e2e wp4d-e2e-twice.ps1 rc=0
+[08:31:22] STEP e2e wp4d-e2e-signed.ps1 rc=0
+[08:31:34] STEP e2e wp4d-e2e-charge.ps1 rc=0
+[08:31:48] STEP e2e wp4d-e2e-concurrent.ps1 rc=0
+[08:37:23] STEP desktop-tests rc=-1 (attempt 1 of 3)
+[08:38:56] STEP desktop-tests rc=0
+[08:38:56] === all light steps done ===

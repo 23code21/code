@@ -1,0 +1,35 @@
+﻿# ============================================================================
+# Milo — rustup toolchain pin
+# ============================================================================
+#
+# Every `cargo` invocation inside this repository uses the toolchain
+# pinned here, unless the caller overrides it explicitly.
+#
+# Why pin:
+#
+#   1. A single `rustc` version across every developer and every CI
+#      runner removes a whole class of "works on my machine" bug.
+#   2. A Rust release can change type inference in a way that
+#      breaks a crate that compiled on the previous release. Pinning
+#      means the break is an explicit, reviewable change, not a
+#      surprise in CI.
+#   3. `RUSTUP_TOOLCHAIN` overrides this file when a job (e.g. the
+#      MSRV job) needs a different toolchain.
+#
+# Components:
+#
+#   * `rustfmt` — the CI `fmt` job requires it.
+#   * `clippy`  — the CI `clippy` job requires it.
+#
+# The `rust-version = "1.75"` in the workspace `Cargo.toml` is the
+# MINIMUM supported toolchain. This file pins the DEFAULT to 1.99.0,
+# the toolchain this tree is proven green on (STATUS.md). The MSRV job
+# in CI overrides this file with `RUSTUP_TOOLCHAIN=1.75` to prove the
+# minimum works. CI's `dtolnay/rust-toolchain@stable` action reads this
+# file, so local and CI use the same toolchain; that stops rustfmt
+# drift (docs/COMPETITIVE_EVAL.md R3).
+
+[toolchain]
+channel = "1.99.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

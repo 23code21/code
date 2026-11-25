@@ -1,0 +1,47 @@
+﻿# ============================================================================
+# Milo — rustfmt configuration
+# ============================================================================
+#
+# This file is the format standard. CI runs:
+#
+#     cargo fmt --all -- --check
+#
+# A commit that fails this check is rejected. There is no `# fmt: off`
+# escape hatch in the codebase; if a construct does not fit the
+# standard, the construct is wrong.
+#
+# Every option below is stable on Rust 1.75. No nightly-only options
+# are used, so the file is portable across stable toolchains.
+# ============================================================================
+
+edition = "2021"
+
+# 100 columns. The codebase was written to this width; changing it
+# would produce a diff that touches every file.
+max_width = 100
+
+# Spaces, not tabs. Universal for Rust.
+hard_tabs = false
+tab_spaces = 4
+
+# LF on every platform. Committing a CRLF file breaks the CI diff.
+newline_style = "Unix"
+
+# Default small-item heuristics: function calls and structs inline
+# when short, break when long. This matches the codebase's style.
+use_small_heuristics = "Default"
+
+# A deterministic import order. Two runs on the same file produce the
+# same output.
+reorder_imports = true
+reorder_modules = true
+
+# Minor cleanups. Each is safe and produces a readable diff.
+remove_nested_parens = true
+merge_derives = true
+use_try_shorthand = true
+use_field_init_shorthand = true
+
+# Force `extern "C"` (not `extern`). This is the correct ABI
+# discipline for the FFI in `sandbox/macos.rs`.
+force_explicit_abi = true

@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="description" content="MYLO - autonomous engineering workbench." />
+  <title>MYLO</title>
+  <link rel="icon" type="image/png" href="milo.png" />
+  <link rel="stylesheet" href="ide.css" />
+  <!-- Engineering views (ide-engineering.js). Loaded unconditionally so the
+       stylesheet is available the moment MOUNT_ENGINEERING_VIEWS in ide.js is
+       flipped; every selector is namespaced and no-ops until then. `style-src
+       'self'` has no 'unsafe-inline', so this has to be a real file rather than
+       a <style> element the module injects. -->
+  <link rel="stylesheet" href="ide-engineering.css" />
+  <!-- The studios rail button. The button itself is part of the markup
+       below (MYLO Studios is a view, not a window), but the launcher
+       module still owns a fallback button for a host without one, and
+       this is that button's stylesheet. -->
+  <link rel="stylesheet" href="milo-studios-rail.css" />
+  <!-- MYLO Studios now lives INSIDE this surface: the same module, the same
+       stylesheet, mounted into the `view-studios` panel below. Its rules are
+       namespaced `.ms-*`, and the one host rule it needs (the panel fills the
+       view instead of the window) lives in ide.css under `#view-studios`. -->
+  <link rel="stylesheet" href="milo-studios.css" />
+  <!-- Video Studio (video-studio.js). Same rule as the add-on above: a
+       real stylesheet, because `style-src 'self'` carries no
+       'unsafe-inline', and loaded last so its namespaced rules win. -->
+  <link rel="stylesheet" href="video-studio.css" />
+</head>
+<body>
+<a class="skip" href="#input">Skip to the composer</a>
+
+<!-- Splash. Dismissal is driven by boot completion, never by a timer:
+     the mark stays until the app is really up, and the reveal below is
+     a minimum, not a maximum. -->
+<div id="splash" aria-hidden="true">
+  <div class="splash-mark"><img src="milo.png" alt="" draggable="false" /></div>
+  <div class="splash-word">MYLO</div>
+  <div class="splash-line"><i></i></div>
+</div>
+
+<!-- ===================== the app ===================== -->
+<!-- The rail and the shell live in ONE surface: the app is a sheet that
+     floats on the desktop, and a rounded corner only works if both
+     halves share it. -->
+<div id="app">
+<!-- ===================== navigation rail ===================== -->
+<aside id="rail" aria-label="Navigation">
+  <div class="rail-top" data-tauri-drag-region>
+    <span class="mark" title="MYLO"><img src="milo.png" alt="MYLO" draggable="false" /></span>
+    <span class="wordmark" aria-hidden="true">MYLO</span>
+  </div>
+
+  <nav class="rail-nav" role="tablist" aria-orientation="vertical" aria-label="Views">
+    <button type="button" id="rail-new" class="rail-new" title="New chat (Ctrl+T)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+      <span>New chat</span>
+    </button>
+    <button type="button" class="nav-btn" role="tab" data-view="chat" id="tab-chat" aria-selected="true" aria-controls="view-chat" title="Chat (Ctrl+1)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12v8H8.5L4 16z"/></svg>
+      <span>Chat</span>
+    </button>
+    <!-- MYLO Studios is a VIEW, not a second window. It sits directly under
+         Chat because the two things a person opens MYLO to do - "have it
+         build something" and "have it make something" - belong next to each
+         other at the top of the rail. The panel is `#view-studios` further
+         down, and the module that fills it is `milo-studios.js`. -->
+    <button type="button" class="nav-btn" role="tab" data-view="studios" id="tab-studios" aria-selected="false" aria-controls="view-studios" title="MYLO Studios (Ctrl+2)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v9h-13zM3.5 5.5l2.5-2.5h13v2.5M16.5 14.5l2.5-2.5h-13v2.5M7 8.5l6 3.5-6 3.5z"/></svg>
+      <span>MYLO Studios</span>
+    </button>
+
+    <!-- MYLOO Nexus / AI Studio: die zentrale Plattform für Modellbibliothek,
+         Provider-Verwaltung, intelligentes Model-Routing, Modellvergleiche und
+         autonome Agenten. Sitzt direkt unter MYLO Studios im Rail. -->
+    <button type="button" class="nav-btn" role="tab" data-view="ai-studio" id="tab-ai-studio" aria-selected="false" aria-controls="view-ai-studio" title="AI Studio / MYLOO Nexus (Ctrl+0)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h16l-8 7zM2 17h16l-8-7z"/></svg>
+      <span>AI Studio</span>
+    </button>
+
+    <!-- The projects. A project is a NAME and a FOLDER: one project can
+         hold many chats, and they all work in the same place. -->
+    <div class="rail-divider" role="separator"></div>
+    <div class="rail-section">
+      <div class="rail-section-head">
+        <button type="button" id="projects-toggle" class="rail-section-title" aria-expanded="true" aria-controls="project-list">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l5 5-5 5"/></svg>
+          <span>Projects</span>
+        </button>
+        <button type="button" id="projects-add" class="rail-add" title="New project" aria-label="New project">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+        </button>
+      </div>
+      <div id="project-list" class="project-list" role="list" aria-label="Projects"></div>
+    </div>
+    <div class="rail-divider" role="separator"></div>
+    <button type="button" class="nav-btn" role="tab" data-view="files" id="tab-files" aria-selected="false" aria-controls="view-files" title="Files (Ctrl+3)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h5l2 2h7v8H3z"/></svg>
+      <span>Files</span>
+    </button>
+    <button type="button" class="nav-btn" role="tab" data-view="models" id="tab-models" aria-selected="false" aria-controls="view-models" title="Models (Ctrl+4)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l7 3.75v7.5L10 17.5 3 13.75v-7.5z"/><path d="M3 6.25l7 3.75 7-3.75M10 10v7.5"/></svg>
+      <span>Models</span>
+    </button>
+    <button type="button" class="nav-btn" role="tab" data-view="bench" id="tab-bench" aria-selected="false" aria-controls="view-bench" title="Benchmarks (Ctrl+5)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.5V9M10 16.5V4M16 16.5v-5"/></svg>
+      <span>Benchmarks</span>
+    </button>
+    <button type="button" class="nav-btn" role="tab" data-view="tools" id="tab-tools" aria-selected="false" aria-controls="view-tools" title="Tools and Apps (Ctrl+6)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 10a3 3 0 0 1 6 0"/><rect x="2.5" y="10" width="4" height="6" rx="1.2"/><rect x="13.5" y="10" width="4" height="6" rx="1.2"/></svg>
+      <span>Tools</span>
+    </button>
+    <button type="button" class="nav-btn" role="tab" data-view="plugins" id="tab-plugins" aria-selected="false" aria-controls="view-plugins" title="Plugins (Ctrl+7)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3.5h5v5h-5zM11.5 3.5h5v5h-5zM3.5 11.5h5v5h-5zM11.5 11.5h5v5h-5z"/></svg>
+      <span>Plugins</span>
+    </button>
+    <button type="button" class="nav-btn" role="tab" data-view="plan" id="tab-plan" aria-selected="false" aria-controls="view-plan" title="Plan and Credits (Ctrl+8)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M2.5 9h15"/></svg>
+      <span>Plan</span>
+    </button>
+    <button type="button" class="nav-btn" role="tab" data-view="setup" id="tab-setup" aria-selected="false" aria-controls="view-setup" title="Workspace and Rights (Ctrl+9)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14"/><circle cx="7" cy="6" r="1.6"/><circle cx="13" cy="10" r="1.6"/><circle cx="9" cy="14" r="1.6"/></svg>
+      <span>Setup</span>
+    </button>
+
+  </nav>
+
+  <!-- The history. Every chat this installation knows, scrolling
+       with the rail, so the window shows ONE conversation and ONE
+       list of conversations. -->
+  <div class="rail-section rail-history">
+    <div class="rail-section-head">
+      <button type="button" id="history-toggle" class="rail-section-title" aria-expanded="true" aria-controls="history-list">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l5 5-5 5"/></svg>
+        <span>Chats</span>
+      </button>
+      <span id="history-count" class="rail-count"></span>
+    </div>
+    <div id="history-list" class="history-list" role="list" aria-label="Chats"></div>
+  </div>
+
+
+  <div class="rail-foot">
+    <!-- The agent head. It is still while nothing runs and scans while
+         something does, and it opens the list of what is working. -->
+    <button type="button" id="agent-btn" class="nav-btn quiet agent-btn" aria-haspopup="dialog" aria-expanded="false" title="Agents - what is working right now">
+      <svg class="agent-mark" viewBox="0 0 20 20" aria-hidden="true">
+        <g class="agent-head">
+          <path class="agent-antenna" d="M10 6.2V3.4" />
+          <circle class="agent-lamp" cx="10" cy="2.4" r="1.15" />
+          <rect class="agent-shell" x="3.4" y="6.2" width="13.2" height="9.4" rx="3" />
+          <circle class="agent-eye" cx="7.5" cy="10.6" r="1.1" />
+          <circle class="agent-eye" cx="12.5" cy="10.6" r="1.1" />
+        </g>
+      </svg>
+      <span class="vh">Agents - what is working right now</span>
+    </button>
+    <button type="button" id="btn-theme" class="nav-btn quiet" aria-pressed="false" title="Switch appearance">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.4 4.4l1.4 1.4M14.2 14.2l1.4 1.4M15.6 4.4l-1.4 1.4M5.8 14.2l-1.4 1.4"/></svg>
+      <span class="vh">Switch appearance</span>
+    </button>
+  </div>
+</aside>
+
+<!-- ===================== shell ===================== -->
+<div id="shell">
+  <header id="bar">
+    <!-- The open chats. The backend keeps one run slot per chat, so
+         several conversations can work at the same time; this strip is
+         how you move between them. -->
+    <div id="tabs" role="toolbar" aria-orientation="horizontal" aria-label="Open chats"></div>
+    <!-- The empty stretch between the chats and the tools is the
+         window's drag handle. It is a real element with no content
+         rather than a rule on the bar, because a drag region that
+         covers the chat tabs would move the window when a tab is
+         clicked. -->
+    <div id="bar-drag" data-tauri-drag-region></div>
+
+    <div id="tools">
+      <button type="button" id="chip-model" class="chip" title="Active model - click to change" aria-haspopup="dialog" aria-expanded="false">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l7 3.75v7.5L10 17.5 3 13.75v-7.5z"/></svg>
+        <span id="chip-model-label">-</span>
+      </button>
+      <button type="button" id="chip-mic" class="chip icon" aria-pressed="false" title="Dictate (Ctrl+Shift+M)" disabled>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="8" y="2.5" width="4" height="8.5" rx="2"/><path d="M5.5 9a4.5 4.5 0 0 0 9 0M10 13.5V17"/></svg>
+        <span class="vh">Dictate</span>
+      </button>
+      <button type="button" id="chip-voice" class="chip icon" aria-pressed="true" title="Read answers aloud (Ctrl+Shift+V)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8h3l4-3.5v11L7 12H4z"/><path d="M13.5 7a3.5 3.5 0 0 1 0 6"/></svg>
+        <span class="vh">Read answers aloud</span>
+      </button>
+      <button type="button" id="chip-credits" class="chip credits" title="Credits - click for the plan">
+        <span class="ring" id="credits-ring" aria-hidden="true"></span>
+        <span id="chip-credits-label">-</span>
+      </button>
+    </div>
+
+    <!-- The window's own caption. The native one is off, so these three
+         buttons are the chrome: minimize, maximize, close. -->
+    <div id="winctl" role="group" aria-label="Window">
+      <button type="button" class="winbtn" id="win-min" title="Minimize" aria-label="Minimize">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6"/></svg>
+      </button>
+      <button type="button" class="winbtn" id="win-max" title="Maximize" aria-label="Maximize">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.9" y="2.9" width="6.2" height="6.2" rx="1.1"/></svg>
+      </button>
+      <button type="button" class="winbtn winbtn-close" id="win-close" title="Close" aria-label="Close">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.4 3.4l5.2 5.2M8.6 3.4l-5.2 5.2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ---------- chat ---------- -->
+  <section id="view-chat" class="view" role="tabpanel" aria-labelledby="tab-chat">
+    <div id="chat-panel" class="chat-panel">
+    <div id="stream" role="log" aria-label="Transcript" aria-live="polite"></div>
+
+    <div id="welcome">
+      <div class="welcome-mark"><img src="milo.png" alt="" draggable="false" /></div>
+      <h1>What should MYLO build?</h1>
+      <p class="welcome-sub">Pick a folder, choose a model, and describe the task. Everything stays on this machine.</p>
+    </div>
+
+    <div id="dock">
+      <!-- Attachments. Every dropped or picked file gets a chip here, and
+           the same chips are sent with the message. -->
+      <div id="attachments" class="attach-strip" role="list" aria-label="Attachments" hidden></div>
+
+      <!-- The slash menu. Typing "/" in the composer opens the command
+           list here, with what each command does under its name. -->
+      <div id="slash-menu" class="slash" role="listbox" aria-label="Commands" hidden>
+        <div id="slash-list" class="slash-list"></div>
+        <div class="slash-foot"><span id="slash-hint" class="pop-note"></span></div>
+      </div>
+
+      <form id="composer" autocomplete="off">
+        <button type="button" id="attach-btn" class="dock-btn" aria-haspopup="menu" aria-expanded="false" title="Add files or connect an app">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+          <span class="vh">Add files or connect an app</span>
+        </button>
+        <label class="vh" for="input">Message to MYLO</label>
+        <textarea id="input" rows="1" placeholder="Describe the task" spellcheck="false"></textarea>
+        <button type="submit" id="send" class="send" title="Send (Enter)" aria-label="Send">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16.5V4M5 9l5-5 5 5"/></svg>
+        </button>
+      </form>
+
+      <div id="controls">
+        <button type="button" id="model-btn" class="ctl" aria-haspopup="dialog" aria-expanded="false" title="Choose the model">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l7 3.75v7.5L10 17.5 3 13.75v-7.5z"/><path d="M3 6.25l7 3.75 7-3.75M10 10v7.5"/></svg>
+          <span id="model-btn-label">-</span>
+        </button>
+        <button type="button" id="effort-btn" class="ctl" aria-haspopup="dialog" aria-expanded="false" title="Working strength">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v7M10 3l3 3M10 3 7 6"/><circle cx="10" cy="13.5" r="3.5"/></svg>
+          <span id="effort-btn-label">Balanced</span>
+        </button>
+        <button type="button" id="folder-btn" class="ctl" title="Choose the folder you work in">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h5l2 2h7v8H3z"/></svg>
+          <span id="folder-btn-label">No folder</span>
+        </button>
+        <span class="grow"></span>
+        <!-- The work ring: a slow circle whose rotation follows the model's
+             own latency and whose arc follows the credit balance. -->
+        <div id="work-ring" class="work-ring" title="MYLO is working" hidden>
+          <span class="work-ring-arc"></span>
+        </div>
+      </div>
+    </div>
+    </div>
+
+  </section>
+
+  <!-- ---------- files ---------- -->
+  <section id="view-files" class="view" role="tabpanel" aria-labelledby="tab-files" hidden>
+    <div class="split">
+      <div class="pane" id="pane-tree">
+        <div class="pane-head">
+          <label class="vh" for="file-filter">Filter files</label>
+          <input id="file-filter" type="search" placeholder="Filter" spellcheck="false" autocomplete="off" />
+          <button id="file-new" class="btn icon" type="button" title="New file in the current folder">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11"/><path d="M4.5 10h11"/></svg>
+            <span class="vh">New file</span>
+          </button>
+          <!-- New folder. Present because `create_dir_ipc` is implemented and
+               gated; without this control the capability had no caller at all,
+               which is the same defect as a dead button on the backend side. -->
+          <button id="file-new-dir" class="btn icon" type="button" title="New folder in the current folder">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5h5l1.5 2h8.5v8h-15z"/><path d="M10 9.5v4M8 11.5h4"/></svg>
+            <span class="vh">New folder</span>
+          </button>
+        </div>
+        <div id="files-tree" aria-label="Repository"></div>
+      </div>
+      <div class="pane" id="files-body" aria-label="File"></div>
+    </div>
+  </section>
+
+  <!-- ---------- models ---------- -->
+  <section id="view-models" class="view" role="tabpanel" aria-labelledby="tab-models" hidden>
+    <div class="sheet" id="models-body"></div>
+  </section>
+
+  <!-- ---------- benchmarks ---------- -->
+  <section id="view-bench" class="view" role="tabpanel" aria-labelledby="tab-bench" hidden>
+    <div class="sheet" id="bench-body"></div>
+  </section>
+
+  <!-- ---------- tools & apps ---------- -->
+  <section id="view-tools" class="view" role="tabpanel" aria-labelledby="tab-tools" hidden>
+    <div class="sheet" id="tools-body"></div>
+  </section>
+
+  <!-- ---------- plugins ---------- -->
+  <section id="view-plugins" class="view" role="tabpanel" aria-labelledby="tab-plugins" hidden>
+    <div class="sheet" id="plugins-body"></div>
+  </section>
+
+  <!-- ---------- plan & credits ---------- -->
+  <section id="view-plan" class="view" role="tabpanel" aria-labelledby="tab-plan" hidden>
+    <div class="sheet" id="plan-body"></div>
+  </section>
+
+  <!-- ---------- setup ---------- -->
+  <section id="view-setup" class="view" role="tabpanel" aria-labelledby="tab-setup" hidden>
+    <div class="sheet" id="setup-body"></div>
+  </section>
+
+  <!-- ---------- MYLO Studios ----------
+       The same module that used to own a second window, mounted here. The
+       panel is a grid: the studio on the left, and the ONE chat on the
+       right - the same chat the workbench shows, moved here while this
+       view is open. There is no second conversation, because a second
+       conversation would be a second window. -->
+  <section id="view-studios" class="view" role="tabpanel" aria-labelledby="tab-studios" hidden>
+    <div class="studios-wrap">
+      <div class="studios-stage" id="ms-root-host"></div>
+      <div id="studio-chat" class="studio-chat" aria-label="Chat"></div>
+    </div>
+  </section>
+
+  <!-- ---------- AI Studio / MYLOO Nexus ----------
+       Zentrale Plattform für Modellbibliothek, Provider-Verwaltung,
+       intelligentes Model-Routing, Modellvergleiche und autonome Agenten. -->
+  <section id="view-ai-studio" class="view" role="tabpanel" aria-labelledby="tab-ai-studio" hidden>
+    <div class="sheet" id="ai-studio-body"></div>
+  </section>
+
+  <footer id="foot">
+    <button type="button" id="foot-workspace" class="foot-btn" title="Workspace">No folder</button>
+    <button type="button" id="foot-rights" class="foot-btn" title="Rights in this workspace">Standard</button>
+    <span class="grow"></span>
+    <button type="button" id="foot-credits" class="foot-btn" title="Credits">-</button>
+  </footer>
+</div>
+</div>
+
+<!-- ===================== popovers ===================== -->
+<!-- Model picker. Opens where the model button is, never as a strip above
+     the conversation: the list appears only when it is asked for. -->
+<div id="model-pop" class="pop hidden" role="dialog" aria-label="Choose a model" aria-modal="false">
+  <div class="pop-search">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="4.6"/><path d="M12 12l4 4"/></svg>
+    <input id="model-search" type="text" placeholder="Search models" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="true" aria-controls="model-list" aria-autocomplete="list" />
+  </div>
+  <div id="model-list" class="pop-list" role="listbox" aria-label="Models"></div>
+  <div class="pop-foot">
+    <span id="model-pop-hint" class="pop-note"></span>
+  </div>
+</div>
+
+<!-- Working strength. The five levels the agent actually runs at. -->
+<div id="effort-pop" class="pop narrow hidden" role="dialog" aria-label="Working strength" aria-modal="false">
+  <div class="pop-head">
+    <span class="pop-title">Working strength</span>
+    <span class="pop-sub">How hard MYLO works on this chat</span>
+  </div>
+  <div id="effort-list" class="pop-list" role="radiogroup" aria-label="Working strength"></div>
+  <div class="pop-foot">
+    <span id="effort-pop-hint" class="pop-note"></span>
+  </div>
+</div>
+
+<!-- The plus menu: files in, apps in. -->
+<div id="attach-pop" class="pop narrow hidden" role="menu" aria-label="Add files or connect an app">
+  <div class="pop-head">
+    <span class="pop-title">Add</span>
+  </div>
+  <div id="attach-menu" class="pop-menu"></div>
+  <div class="pop-foot">
+    <span class="pop-note">You can also drop files straight into the chat.</span>
+  </div>
+</div>
+
+<!-- The agents: what is working right now, and what is not. -->
+<div id="agent-pop" class="pop narrow hidden" role="dialog" aria-label="Agents" aria-modal="false">
+  <div class="pop-head">
+    <span class="pop-title">Agents</span>
+    <span class="pop-sub" id="agent-pop-sub"></span>
+  </div>
+  <div id="agent-list" class="pop-list" role="list"></div>
+  <div class="pop-foot">
+    <span id="agent-pop-hint" class="pop-note"></span>
+  </div>
+</div>
+
+<!-- ===================== dialogs ===================== -->
+<div id="palette" class="modal hidden">
+  <div class="dialog pad0" role="dialog" aria-modal="true" aria-label="Actions">
+    <input id="palette-input" type="text" placeholder="Search actions" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="false" aria-controls="palette-list" aria-autocomplete="list" />
+    <div id="palette-list" role="listbox" aria-label="Actions"></div>
+  </div>
+</div>
+
+<div id="consent" class="modal hidden">
+  <div class="dialog narrow" role="alertdialog" aria-modal="true" aria-labelledby="consent-title" aria-describedby="consent-preview">
+    <h2 id="consent-title">Approval</h2>
+    <pre id="consent-preview"></pre>
+    <div class="row">
+      <button type="button" id="consent-deny" class="btn">Deny</button>
+      <button type="button" id="consent-allow" class="btn solid">Allow</button>
+    </div>
+  </div>
+</div>
+
+<div id="vault" class="modal hidden">
+  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="vault-title">
+    <h2 id="vault-title">Unlock</h2>
+    <label class="vh" for="vault-pass">Master password</label>
+    <input id="vault-pass" type="password" autocomplete="current-password" placeholder="Master password" />
+    <label class="vh" for="vault-pass2">Repeat the password</label>
+    <input id="vault-pass2" type="password" autocomplete="new-password" placeholder="Repeat the password" hidden />
+    <div class="row">
+      <button type="button" id="vault-cancel" class="btn">Cancel</button>
+      <button type="button" id="vault-ok" class="btn solid">Unlock</button>
+    </div>
+  </div>
+</div>
+
+<div id="clone" class="modal hidden">
+  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="clone-title">
+    <h2 id="clone-title">Clone a repository</h2>
+    <label class="vh" for="clone-url">GitHub URL</label>
+    <input id="clone-url" type="text" placeholder="https://github.com/owner/repo" autocomplete="off" spellcheck="false" />
+    <div class="row">
+      <button type="button" id="clone-cancel" class="btn">Cancel</button>
+      <button type="button" id="clone-go" class="btn solid">Clone</button>
+    </div>
+  </div>
+</div>
+
+<!-- A new project: a name, and where it works. -->
+<div id="project" class="modal hidden">
+  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="project-title">
+    <h2 id="project-title">New project</h2>
+    <label class="vh" for="project-name">Project name</label>
+    <input id="project-name" type="text" placeholder="Project name" autocomplete="off" spellcheck="false" maxlength="120" />
+    <div class="project-where">
+      <button type="button" id="project-folder" class="btn">Choose a folder</button>
+      <button type="button" id="project-clone" class="btn">Clone from GitHub</button>
+    </div>
+    <p id="project-where" class="sheet-hint">A project is a name and a place. Without a folder it is just a name, and you can pick the folder in the chat.</p>
+    <div class="row">
+      <button type="button" id="project-cancel" class="btn">Cancel</button>
+      <button type="button" id="project-go" class="btn solid">Create</button>
+    </div>
+  </div>
+</div>
+
+<div id="server" class="modal hidden">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="server-title">
+    <h2 id="server-title">Connect a server</h2>
+    <div class="presets" id="presets" role="group" aria-label="Presets"></div>
+    <div class="fields">
+      <label class="vh" for="server-name">Name</label>
+      <input id="server-name" type="text" placeholder="Name" autocomplete="off" spellcheck="false" />
+      <label class="vh" for="server-command">Command</label>
+      <input id="server-command" type="text" placeholder="npx" autocomplete="off" spellcheck="false" />
+      <label class="vh" for="server-args">Arguments (one per line)</label>
+      <textarea id="server-args" rows="3" placeholder="-y&#10;@scope/package" spellcheck="false"></textarea>
+      <label class="vh" for="server-env">Environment (KEY=VALUE per line)</label>
+      <textarea id="server-env" rows="2" placeholder="TOKEN=..." spellcheck="false"></textarea>
+    </div>
+    <div class="row">
+      <button type="button" id="server-cancel" class="btn">Cancel</button>
+      <button type="button" id="server-go" class="btn solid">Connect</button>
+    </div>
+  </div>
+</div>
+
+<div id="notice" class="notice hidden" role="status"></div>
+
+<script type="module" src="milo-studios.js"></script>
+<script type="module" src="ide.js"></script>
+</body>
+</html>
