@@ -204,15 +204,7 @@ mod-test_orchestrator = []
 
 
 
-
-
-
-
-
-
-# ---------------------------------------------------------------------------
 # MILO STUDIOS — no feature, on purpose
-# ---------------------------------------------------------------------------
 #
 # Four sibling studio implementations (`autofilm/`, `film_studio/`,
 # `milo_studios/`, `studio/`) were built concurrently with `milo_studio/` and
@@ -233,8 +225,6 @@ mod-test_orchestrator = []
 # `module_registry` is satisfied by that wiring — so it belongs in the default
 # build. Gating it would put a shipped feature in the "not in the default
 # build" ledger, which is the one thing the ledger exists to prevent.
-
-
 
 
 

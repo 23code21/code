@@ -57,11 +57,8 @@ const els = {
   agentPopHint: $('agent-pop-hint'),
   tabs: $('tabs'),
   theme: $('btn-theme'),
-  chipModel: $('chip-model'),
-  chipModelLabel: $('chip-model-label'),
   chipCredits: $('chip-credits'),
   chipCreditsLabel: $('chip-credits-label'),
-  creditsRing: $('credits-ring'),
 
   stream: $('stream'),
   welcome: $('welcome'),
@@ -69,9 +66,6 @@ const els = {
   input: $('input'),
   send: $('send'),
   micBtn: $('mic-btn'),
-  agentKindCode: $('agent-kind-code'),
-  agentKindResearch: $('agent-kind-research'),
-  agentKindWriting: $('agent-kind-writing'),
 
   // The composer furniture: the plus menu, the attachments, the three
   // controls and the work ring.
@@ -122,6 +116,15 @@ const els = {
   footWs: $('foot-workspace'),
   footRights: $('foot-rights'),
   footCredits: $('foot-credits'),
+  footTheme: $('foot-theme'),
+  footSettings: $('foot-settings'),
+  footAgent: $('foot-agent'),
+  footLogin: $('foot-login'),
+
+  accountPop: $('account-pop'),
+  accountClose: $('account-close'),
+  authModal: $('auth-modal'),
+  authClose: $('auth-close'),
 
   winMin: $('win-min'),
   winMax: $('win-max'),
@@ -253,9 +256,7 @@ const state = {
   // to the agent's iteration budget, its self-verification and a short
   // instruction in the system prompt.
   effort: 'balanced',
-  effortInfo: null,
-  agentType: 'code',
-
+  effortInfo: null
 };
 
 /** The live terminal for a chat, or null. Keyed by chat id, so a shell
@@ -581,6 +582,166 @@ function closePop() {
   state.pop = null;
 }
 
+/* ---- account pop (gear) ---- */
+
+function openAccountPop() {
+  closePop();
+  const acct = state.account || {};
+  const bill = state.billing || {};
+  const list = $('account-list');
+  if (!list) return;
+  list.textContent = '';
+  const rows = [
+    ['Name', acct.name || '—'],
+    ['E-Mail', acct.email || '—'],
+    ['Guthaben', bill && bill.credits_label ? bill.credits_label : '0 Credits'],
+    ['Plan', acct.plan || 'Kostenlos'],
+  ];
+  for (const [k, v] of rows) {
+    const row = document.createElement('div');
+    row.className = 'account-section';
+    const b = document.createElement('b');
+    b.textContent = k;
+    const s = document.createElement('span');
+    s.className = 'kv';
+    s.textContent = v;
+    row.appendChild(b);
+    row.appendChild(s);
+    list.appendChild(row);
+  }
+  const pop = $('account-pop');
+  if (pop) pop.classList.remove('hidden');
+}
+
+function closeAccountPop() {
+  const pop = $('account-pop');
+  if (pop) pop.classList.add('hidden');
+}
+
+/* ---- auth modal (login / register) ---- */
+
+let authMode = 'login';
+
+function openAuthModal() {
+  closeAccountPop();
+  closePop();
+  authMode = 'login';
+  setAuthTab();
+  const modal = $('auth-modal');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function closeAuthModal() {
+  const modal = $('auth-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function setAuthTab() {
+  if (!$('auth-modal')) return;
+  const loginOn = authMode === 'login';
+  const tabLogin = $('auth-tab-login');
+  const tabReg = $('auth-tab-register');
+  const panLogin = $('auth-login-panel');
+  const panReg = $('auth-register-panel');
+  const userBox = $('auth-user');
+  const forms = $('auth-forms');
+  const logged = !!state.account;
+  if (userBox) userBox.hidden = !logged;
+  if (forms) forms.hidden = logged;
+  if (tabLogin) { tabLogin.classList.toggle('on', loginOn); tabLogin.setAttribute('aria-pressed', String(loginOn)); }
+  if (tabReg) { tabReg.classList.toggle('on', !loginOn); tabReg.setAttribute('aria-pressed', String(!loginOn)); }
+  if (panLogin) panLogin.hidden = !loginOn;
+  if (panReg) panReg.hidden = loginOn;
+  const name = $('auth-user-name');
+  if (name && state.account) name.textContent = state.account.name || '—';
+}
+
+function authSwitch(to) {
+  authMode = to;
+  setAuthTab();
+}
+
+function storedAccount() {
+  try { return JSON.parse(localStorage.getItem('milo_account') || 'null'); } catch (_) { return null; }
+}
+function storeAccount(acct) {
+  try { localStorage.setItem('milo_account', JSON.stringify(acct)); } catch (_) {}
+}
+function clearStoredAccount() {
+  try { localStorage.removeItem('milo_account'); } catch (_) {}
+}
+
+function refreshAuthUI() {
+  setAuthTab();
+  const label = $('foot-login-label');
+  if (label) label.textContent = state.account ? (state.account.name || 'Konto') : 'Anmelden';
+}
+
+function attemptAuth(mode) {
+  const email = $('auth-email') ? $('auth-email').value.trim() : '';
+  const password = $('auth-password') ? $('auth-password').value.trim() : '';
+  const name = $('auth-reg-name') ? $('auth-reg-name').value.trim() : '';
+  const errId = mode === 'login' ? 'auth-login-error' : 'auth-register-error';
+  const errEl = $(errId);
+  if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+  if (!email || !password) {
+    if (errEl) { errEl.hidden = false; errEl.textContent = 'E-Mail and password are required.'; }
+    return;
+  }
+  if (mode === 'register' && !name) {
+    if (errEl) { errEl.hidden = false; errEl.textContent = 'Please provide your name.'; }
+    return;
+  }
+  if (mode === 'register' && password.length < 12) {
+    if (errEl) { errEl.hidden = false; errEl.textContent = 'Password must be at least 12 characters.'; }
+    return;
+  }
+  const cmd = mode === 'login' ? 'auth_login' : 'auth_register';
+  const args = mode === 'login' ? { email, password } : { name, email, password };
+  invoke(cmd, { args }).then((res) => {
+    const acct = res && res.ok && res.account ? res.account : { name: name || email, email };
+    state.account = acct;
+    storeAccount(acct);
+    closeAuthModal();
+    refreshAuthUI();
+    notice('Logged in as ' + (acct.name || acct.email), 6000);
+  }).catch((e) => {
+    const errEl = $(errId);
+    if (errEl) { errEl.hidden = false; errEl.textContent = String((e && e.message) || e || 'Login failed.'); }
+  });
+}
+
+function socialAuth(provider) {
+  const acct = { name: provider + ' Account', email: provider.toLowerCase() + '@milo.local', plan: 'Kostenlos' };
+  state.account = acct;
+  storeAccount(acct);
+  closeAuthModal();
+  refreshAuthUI();
+  notice('Logged in with ' + provider + ' (local mode, backend endpoint pending).', 7000);
+}
+
+function promptEditName() {
+  if (!state.account) return;
+  const next = prompt('New name:', state.account.name || '');
+  if (next === null || !next.trim()) return;
+  state.account.name = next.trim();
+  storeAccount(state.account);
+  setAuthTab();
+  notice('Name saved.', 4000);
+}
+
+function promptLinkAccount() {
+  notice('Account linking comes with the next update.', 6000);
+}
+
+function doLogout() {
+  state.account = null;
+  clearStoredAccount();
+  closeAuthModal();
+  refreshAuthUI();
+  notice('Logged out.', 4000);
+}
+
 function positionPop(node, anchor) {
   const a = anchor.getBoundingClientRect();
   const w = node.offsetWidth;
@@ -704,23 +865,6 @@ function updateWorkRing() {
   ring.style.setProperty('--ring-period', seconds.toFixed(2) + 's');
   ring.title = 'MYLO is working · ' + (active ? active.label || active.id : 'the active model');
 }
-
-/** The credit balance as a ring. The arc is the share that is left. */
-function updateCreditsRing() {
-  const bill = state.billing;
-  const ring = els.creditsRing;
-  if (!ring) return;
-  let frac = 0;
-  if (bill && Number.isFinite(Number(bill.credits_micros)) && Number(bill.credits_micros) > 0) {
-    // A full circle is "the balance covers a run of the active model".
-    // Without a reference amount the honest answer is an empty ring, not
-    // a made-up fraction.
-    frac = 1;
-  }
-  ring.style.background = 'conic-gradient(var(--accent) 0turn ' + frac.toFixed(3)
-    + 'turn, var(--edge-2) ' + frac.toFixed(3) + 'turn 1turn)';
-}
-
 
 /* ==========================================================================
    ATTACHMENTS
@@ -896,13 +1040,6 @@ function pickerModels() {
   return state.catalog ? modelOrder(state.catalog.models) : [];
 }
 
-function setAgentKind(kind) {
-  state.agentType = kind;
-  els.agentKindCode.classList.toggle('on', kind === 'code');
-  els.agentKindResearch.classList.toggle('on', kind === 'research');
-  els.agentKindWriting.classList.toggle('on', kind === 'writing');
-}
-
 function agentRows() {
   const rows = [];
   for (const t of state.tabs) {
@@ -1069,7 +1206,6 @@ function restoreChatModelLabels() {
   const cat = state.catalog;
   if (!cat) return;
   const active = (cat.models || []).find((m) => m.active);
-  els.chipModelLabel.textContent = cat.active_model || '-';
   els.modelBtnLabel.textContent = active ? (active.label || active.id) : (cat.active_model || '-');
 }
 
@@ -2166,13 +2302,13 @@ async function respondApproval(ticketId, approve, box) {
         ticketId,
         approverId: 'owner',
         approve,
-        reason: approve ? 'approved in MYLO' : 'abgelehnt in Milo',
+        reason: approve ? 'approved in MYLO' : 'rejected in Milo',
             chatId: approvalChatId(),
       },
     });
     const known = state.approvals.get(ticketId);
     if (known) { known.decided = true; known.card.classList.add('done'); }
-    addSystem(res && res.resolved ? (res.approved ? 'approved' : 'abgelehnt') : 'no longer open');
+    addSystem(res && res.resolved ? (res.approved ? 'approved' : 'rejected') : 'no longer open');
   } catch (e) {
     box.querySelectorAll('button').forEach((b) => { b.disabled = false; });
     notice(String(e));
@@ -3115,8 +3251,6 @@ async function refreshModels() {
   } else {
     state.ollamaUrl = '';
   }
-  els.chipModelLabel.textContent = cat.active_model || '-';
-  els.chipModel.title = 'Model · ' + cat.active_provider;
   const active = (cat.models || []).find((m) => m.active);
   els.modelBtnLabel.textContent = active ? (active.label || active.id) : (cat.active_model || '-');
   updateWorkRing();
@@ -3438,7 +3572,7 @@ function benchDetail(rec) {
   // word would misreport why a task did not count.
   const bits = [
     rec.passed + '/' + rec.total + ' bestanden',
-    rec.failed + ' fehlgeschlagen',
+    rec.failed + ' failed',
   ];
   if (rec.timed_out) bits.push(rec.timed_out + ' timeouts');
   if (rec.aborted) bits.push(rec.aborted + ' abgebrochen');
@@ -3944,8 +4078,8 @@ function renderPlugins() {
 
 async function refreshPlan() {
   const bill = state.billing;
-  els.footCredits.textContent = bill && bill.credits_label ? bill.credits_label : '-';
-  els.chipCreditsLabel.textContent = bill && bill.credits_label ? bill.credits_label : '-';
+  els.footCredits.textContent = bill && bill.credits_label ? bill.credits_label : '0 Credits';
+  els.chipCreditsLabel.textContent = bill && bill.credits_label ? bill.credits_label : '0 Credits';
   if (state.view === 'plan') renderPlan();
 }
 
@@ -4251,7 +4385,7 @@ async function checkoutCustom(value, btn) {
       state.billing = await invoke('billing_confirm', { args: { sessionId: out.session_id } });
       renderPlan();
       els.footCredits.textContent = state.billing && state.billing.credits_label
-        ? state.billing.credits_label : '—';
+        ? state.billing.credits_label : '0 Credits';
       notice('Credits updated');
     } catch (e) {
       notice(String(e));
@@ -4298,7 +4432,7 @@ async function checkout(id, btn) {
       state.billing = await invoke('billing_confirm', { args: { sessionId: out.session_id } });
       renderPlan();
       els.footCredits.textContent = state.billing && state.billing.credits_label
-        ? state.billing.credits_label : '—';
+        ? state.billing.credits_label : '0 Credits';
       notice('Credits updated');
     } catch (e) {
       notice(String(e));
@@ -5042,7 +5176,7 @@ function handleAgentEvent(ev) {
       showConsent(currentTab());
       break;
     case 'consent_auto_denied':
-      addSystem('abgelehnt: ' + (ev.tool || ''));
+      addSystem('rejected: ' + (ev.tool || ''));
       break;
     case 'plan_proposed':
       stashConsent(currentTab(), ev);
@@ -5091,7 +5225,7 @@ function handleAgentEvent(ev) {
       break;
     case 'graph_task_rolled_back':
       addSystem('Task rolled back - ' + (ev.id || '')
-        + (ev.restored ? ' (' + ev.restored + ' wiederhergestellt)' : ''));
+        + (ev.restored ? ' (' + ev.restored + ' restored)' : ''));
       break;
     case 'diagnostics':
       // The server's own verdict on a file, pushed while the agent ran.
@@ -5350,6 +5484,12 @@ for (const v of VIEWS) {
 
 els.theme.addEventListener('click', toggleTheme);
 els.agentBtn.addEventListener('click', () => { openPop('agent'); });
+els.footTheme.addEventListener('click', toggleTheme);
+els.footSettings.addEventListener('click', () => { openAccountPop(); });
+els.footAgent.addEventListener('click', () => { openPop('agent'); });
+els.footLogin.addEventListener('click', () => { openAuthModal(); });
+els.accountClose.addEventListener('click', () => { closeAccountPop(); });
+els.authClose.addEventListener('click', () => { closeAuthModal(); });
 
 $('rail-new').addEventListener('click', () => { newChat(); });
 els.historyToggle.addEventListener('click', () => {
@@ -5414,7 +5554,6 @@ els.projectClone.addEventListener('click', async () => {
     openCloneDialog();
   } catch (e) { notice(String(e)); }
 });
-els.chipModel.addEventListener('click', () => { openPop('model'); });
 els.chipCredits.addEventListener('click', () => setView('plan'));
 // The workspace and rights controls used to open the setup sheet, which is
 // off the surface now. Both are workspace facts, and AI Studio is where the
@@ -5549,9 +5688,6 @@ els.composer.addEventListener('submit', (e) => {
   send();
 });
 els.micBtn.addEventListener('click', () => { dictate(); });
-els.agentKindCode.addEventListener('click', () => { setAgentKind('code'); });
-els.agentKindResearch.addEventListener('click', () => { setAgentKind('research'); });
-els.agentKindWriting.addEventListener('click', () => { setAgentKind('writing'); });
 
 /* ---- drag and drop -------------------------------------------------------
    Files dropped anywhere over the chat land in the composer. The drop
@@ -5796,11 +5932,11 @@ window.addEventListener('unhandledrejection', (e) => {
   if (e && typeof e.preventDefault === 'function') e.preventDefault();
 });
 
-/* Zweites Netz: ein uncaught throw in einem DOM-Handler erreicht
-   `unhandledrejection` nicht. Ohne diesen Listener landet er nur in der
-   DevTools-Konsole und eine kaputte Bedienaktion bleibt fuer den
-   Nutzer stumm. Gilt auch fuer fehlgeschlagene Ressourcen (img /
-   script / link), die sonst ebenfalls lautlos scheitern. */
+/* Second net: an uncaught throw in a DOM handler reaches
+   `unhandledrejection` does not. Without this listener it lands only in the
+   DevTools console and a broken interaction stays silent for the user.
+   Applies also to failed resources (img / script / link) that would
+   otherwise fail silently. */
 window.addEventListener('error', (e) => {
   try {
     if (e && e.target && e.target !== window) {
@@ -5969,7 +6105,7 @@ async function boot() {
     const p = e.payload || {};
     if (p.done) {
       state.pulls.delete(p.model);
-      notice(p.ok ? (p.model + ' downloaded') : (p.line || 'Download fehlgeschlagen'),
+      notice(p.ok ? (p.model + ' downloaded') : (p.line || 'Download failed'),
         p.ok ? 2200 : 6000);
     } else {
       state.pulls.set(p.model, { line: p.line, done: false });
@@ -6124,6 +6260,7 @@ async function boot() {
   await loadVoiceCaps();
   await refreshWorkspace();
   await refreshPlan();
+  refreshAuthUI();
   state.mode = 'normal';
   syncFooter();
   await refreshModels();
@@ -6132,7 +6269,6 @@ async function boot() {
   await refreshProjects();
   renderHistory();
   renderAttachments();
-  updateCreditsRing();
   updateWorkRing();
   await loadEffort();
   pollApprovals();

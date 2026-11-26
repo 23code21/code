@@ -11,3 +11,6 @@ target-verify/
 *.swp
 *.swo
 ~*
+.env
+.env.local
+.env.*.local

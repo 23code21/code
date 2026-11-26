@@ -149,10 +149,6 @@
     <div id="bar-drag" data-tauri-drag-region></div>
 
     <div id="tools">
-      <button type="button" id="chip-model" class="chip" title="Active model - click to change" aria-haspopup="dialog" aria-expanded="false">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l7 3.75v7.5L10 17.5 3 13.75v-7.5z"/></svg>
-        <span id="chip-model-label">-</span>
-      </button>
       <button type="button" id="chip-credits" class="chip credits" title="Credits">
         <span id="chip-credits-label">-</span>
       </button>
@@ -216,11 +212,6 @@
       </form>
 
       <div id="controls">
-        <div class="agent-kind">
-          <button type="button" id="agent-kind-code" class="act on" title="Code Agent">Code</button>
-          <button type="button" id="agent-kind-research" class="act" title="Research Agent">Research</button>
-          <button type="button" id="agent-kind-writing" class="act" title="Writing Agent">Writing</button>
-        </div>
         <button type="button" id="model-btn" class="ctl" aria-haspopup="dialog" aria-expanded="false" title="Choose the model">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l7 3.75v7.5L10 17.5 3 13.75v-7.5z"/><path d="M3 6.25l7 3.75 7-3.75M10 10v7.5"/></svg>
           <span id="model-btn-label">-</span>
@@ -296,8 +287,113 @@
     <button type="button" id="foot-workspace" class="foot-btn" title="Workspace">No folder</button>
     <button type="button" id="foot-rights" class="foot-btn" title="Rights in this workspace">Standard</button>
     <span class="grow"></span>
-    <button type="button" id="foot-credits" class="foot-btn" title="Credits">-</button>
+    <button type="button" id="foot-credits" class="foot-btn" title="Credits - hier kaufen"><span id="foot-credits-label">0 Credits</span></button>
   </footer>
+
+  <!-- Bottom-anchored corner tool rail: agent (robot), appearance (sun),
+       settings (gear) and the account/login state. Always visible. -->
+  <div id="foot-panel" class="foot-panel">
+    <div class="foot-tools">
+      <button type="button" id="foot-agent" class="foot-tool" aria-haspopup="dialog" aria-expanded="false" title="Agenten - nur die, die gerade arbeiten">
+        <svg class="agent-mark" viewBox="0 0 20 20" aria-hidden="true">
+          <g class="agent-head">
+            <path class="agent-antenna" d="M10 6.2V3.4" />
+            <circle class="agent-lamp" cx="10" cy="2.4" r="1.15" />
+            <rect class="agent-shell" x="3.4" y="6.2" width="13.2" height="9.4" rx="3" />
+            <circle class="agent-eye" cx="7.5" cy="10.6" r="1.1" />
+            <circle class="agent-eye" cx="12.5" cy="10.6" r="1.1" />
+          </g>
+        </svg>
+        <span class="vh">Agenten</span>
+      </button>
+      <button type="button" id="foot-theme" class="foot-tool" aria-pressed="false" title="Erscheinungsbild">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.4 4.4l1.4 1.4M14.2 14.2l1.4 1.4M15.6 4.4l-1.4 1.4M5.8 14.2l-1.4 1.4"/></svg>
+        <span class="vh">Erscheinungsbild</span>
+      </button>
+      <button type="button" id="foot-settings" class="foot-tool" aria-haspopup="dialog" aria-expanded="false" title="Einstellungen - Konto, Guthaben, Anmelden">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.4"/><path d="M10 6.4v1.6M10 12v1.6M6.4 10H4.8M15.2 10h1.6M7.6 7.6l-1.1-1.1M12.4 12.4l-1.1-1.1M12.4 7.6l1.1-1.1M7.6 12.4l1.1-1.1"/></svg>
+        <span class="vh">Einstellungen</span>
+      </button>
+    </div>
+    <div id="foot-account" class="foot-account" hidden>
+      <button type="button" id="foot-login" class="foot-login-btn" title="Anmelden">
+        <span class="foot-login-icon">&#128272;</span>
+        <span id="foot-login-label">Anmelden</span>
+      </button>
+    </div>
+    <div class="grow"></div>
+  </div>
+
+  <!-- Account / login popup. Opens from the gear or the login button. -->
+  <div id="account-pop" class="pop narrow hidden" role="dialog" aria-modal="true" aria-label="Konto &amp; Einstellungen">
+    <div class="pop-head">
+      <span class="pop-title">Konto</span>
+      <span class="pop-sub" id="account-pop-sub"></span>
+    </div>
+    <div id="account-list" class="pop-list"></div>
+    <div class="pop-foot">
+      <button type="button" id="account-close" class="btn">Schlie&szlig;en</button>
+    </div>
+  </div>
+
+  <!-- Login / register modal. -->
+  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Anmelden oder registrieren">
+    <div class="dialog narrow">
+      <h2 id="auth-title">Willkommen bei MYLO</h2>
+      <p class="auth-note">Melde dich an, um Guthaben zu kaufen, deinen Namen zu speichern und Ger&auml;te zu verkn&uuml;pfen.</p>
+      <div id="auth-user" class="auth-user" hidden>
+        <span id="auth-user-name">—</span>
+        <button type="button" id="auth-edit-name" class="auth-tiny">Namen &auml;ndern</button>
+        <button type="button" id="auth-link" class="auth-tiny">Konto verkn&uuml;pfen</button>
+        <button type="button" id="auth-logout" class="auth-tiny auth-danger">Abmelden</button>
+      </div>
+      <div id="auth-forms" class="auth-forms">
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab on" id="auth-tab-login">Anmelden</button>
+          <button type="button" class="auth-tab" id="auth-tab-register">Registrieren</button>
+        </div>
+        <div id="auth-login-panel" class="auth-panel">
+          <label class="vh" for="auth-email">E-Mail</label>
+          <input id="auth-email" type="email" placeholder="E-Mail" autocomplete="email" spellcheck="false" />
+          <label class="vh" for="auth-password">Passwort</label>
+          <input id="auth-password" type="password" placeholder="Passwort" autocomplete="current-password" spellcheck="false" />
+          <div class="auth-row">
+            <button type="button" id="auth-go-login" class="btn solid auth-go">Anmelden</button>
+            <button type="button" id="auth-cancel-login" class="btn">Abbrechen</button>
+          </div>
+          <p id="auth-login-error" class="auth-error" hidden></p>
+        </div>
+        <div id="auth-register-panel" class="auth-panel hidden">
+          <label class="vh" for="auth-reg-name">Dein Name</label>
+          <input id="auth-reg-name" type="text" placeholder="Dein Name" autocomplete="name" spellcheck="false" maxlength="60" />
+          <label class="vh" for="auth-reg-email">E-Mail</label>
+          <input id="auth-reg-email" type="email" placeholder="E-Mail" autocomplete="email" spellcheck="false" />
+          <label class="vh" for="auth-reg-password">Passwort</label>
+          <input id="auth-reg-password" type="password" placeholder="Passwort (mind. 12 Zeichen)" autocomplete="new-password" spellcheck="false" />
+          <div class="auth-row">
+            <button type="button" id="auth-go-register" class="btn solid auth-go">Konto erstellen</button>
+            <button type="button" id="auth-cancel-register" class="btn">Abbrechen</button>
+          </div>
+          <p id="auth-register-error" class="auth-error" hidden></p>
+        </div>
+        <hr class="auth-divider" />
+        <p class="auth-or">oder direkt mit</p>
+        <div class="auth-social">
+          <button type="button" class="auth-social-btn" title="Mit Google anmelden"><span class="soc">G</span><span class="vh">Google</span></button>
+          <button type="button" class="auth-social-btn" title="Mit X anmelden"><span class="soc">X</span><span class="vh">X</span></button>
+          <button type="button" class="auth-social-btn" title="Mit Telegram anmelden"><span class="soc">&#128173;</span><span class="vh">Telegram</span></button>
+          <button type="button" class="auth-social-btn" title="Mit Discord anmelden"><span class="soc">&#128325;</span><span class="vh">Discord</span></button>
+          <button type="button" class="auth-social-btn" title="Mit GitHub anmelden"><span class="soc">&#128303;</span><span class="vh">GitHub</span></button>
+          <button type="button" class="auth-social-btn" title="Mit Apple anmelden"><span class="soc">&#127969;</span><span class="vh">Apple</span></button>
+        </div>
+        <p class="auth-terms">Mit dem Fortfahren stimmst du den Nutzungsbedingungen und der Datenschutzerkl&auml;rung zu.</p>
+      </div>
+      <div class="auth-foot">
+        <button type="button" id="auth-close" class="btn">Schlie&szlig;en</button>
+      </div>
+    </div>
+  </div>
+
 </div>
 </div>
 
