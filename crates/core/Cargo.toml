@@ -469,7 +469,7 @@ base64 = "0.22"
 # `rand_core` is required for `SigningKey::generate`;
 # `zeroize` scrubs the secret key on drop;
 # `digest` provides the `Digest` impl used by `key_fingerprint`.
-ed25519-dalek = { version = "2", features = ["rand_core", "zeroize", "digest"] }
+ed25519-dalek = { version = "3", features = ["rand_core", "zeroize", "digest"] }
 
 # Diff
 similar = "2"
