@@ -1,6 +1,0 @@
-
-=== STAGE GATE-B-test-build START 22:49:13 ===
-   Compiling milo-core v0.1.0 (C:\SYSTEME\MYLO\crates\core)
-    Finished `test` profile [optimized] target(s) in 15m 42s
-  Executable unittests src\lib.rs (target-audit\debug\deps\milo_core-ac8a7f78765c9f8a.exe)
-=== STAGE GATE-B-test-build END 23:04:56 EXITCODE=0 ===

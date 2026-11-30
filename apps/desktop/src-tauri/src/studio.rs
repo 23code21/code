@@ -1,11 +1,11 @@
-// Milo — Local-first coding agent.
-// Copyright (c) Milo. All rights reserved.
+// code — Local-first coding agent.
+// Copyright (c) code. All rights reserved.
 //
 // ============================================================================
-// MILO STUDIOS — DESKTOP COMMAND SURFACE
+// code STUDIOS — DESKTOP COMMAND SURFACE
 // ============================================================================
 //
-// The IPC layer for `milo_core::milo_studio`. It lives in its own file
+// The IPC layer for `code_core::code_studio`. It lives in its own file
 // rather than inside `main.rs` for the reason `main.rs` has grown past
 // nine thousand lines: a transport is replaceable, and one that can be
 // deleted without touching a rule is a transport.
@@ -13,9 +13,9 @@
 // WHAT THIS FILE IS AND IS NOT
 // ----------------------------
 // It builds a `StudioSession`, forwards a call, and translates the result
-// into the camelCase document `milo-studios.js` renders. Every decision
+// into the camelCase document `code-studios.js` renders. Every decision
 // about what a stage means, what a shot costs, and whether a budget is
-// enough is made in `milo_core::milo_studio`. A refusal the user sees here
+// enough is made in `code_core::code_studio`. A refusal the user sees here
 // is the same refusal the engine would produce during a real submission,
 // carried across unchanged.
 //
@@ -115,11 +115,12 @@ async fn studio_session(state: &AppState) -> Result<StudioSession, String> {
 
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
+    let deepseek_model = state.active_deepseek_model.lock().await.clone();
     // The SAME chat provider the coding chat uses. The user has already
     // paid for it and already configured it; a second "film model" would be
     // a second bill and a second set of credentials for a job a text model
     // does well. `None` is a state the overview reports, not an error.
-    let planner = build_provider(active, &local_model).ok();
+    let planner = build_provider(active, &local_model, &deepseek_model).ok();
 
     let pool = state.db.video_pool();
 

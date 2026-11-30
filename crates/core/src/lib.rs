@@ -161,6 +161,7 @@
 pub mod milo_studio;
 
 pub mod model_fabric;
+pub mod model_catalog;
 pub mod sandbox;
 
 // ----- Single-file modules -----
@@ -176,6 +177,7 @@ pub mod assumption_ledger;
 pub mod audit;
 #[cfg(feature = "mod-auth")]
 pub mod auth;
+pub mod account_profile;
 pub mod authorized_executor;
 #[cfg(feature = "mod-autonomy_quality")]
 pub mod autonomy_quality;
@@ -314,6 +316,7 @@ pub mod mcp;
 #[cfg(feature = "mod-mcp_isolation")]
 pub mod mcp_isolation;
 pub mod memory;
+pub mod memory_global;
 pub mod metering;
 #[cfg(unix)]
 pub mod microvm_firecracker;

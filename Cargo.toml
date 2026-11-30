@@ -1,5 +1,5 @@
 # ============================================================================
-# Milo — Sovereign Autonomous Engineering OS
+# code — Sovereign Autonomous Engineering OS
 # ============================================================================
 #
 # Root workspace manifest.
@@ -26,12 +26,12 @@
 #     ├── rustfmt.toml             (format standard enforced by CI)
 #     ├── .editorconfig            (cross-editor consistency)
 #     ├── crates/
-#     │   ├── core/                (milo-core)     — the engine
-#     │   └── cli/                 (milo-cli)      — the terminal binary
+#     │   ├── core/                (code-core)     — the engine
+#     │   └── cli/                 (code-cli)      — the terminal binary
 #     └── apps/
 #         └── desktop/
 #             ├── ui/              (frontend; not a Cargo crate)
-#             └── src-tauri/       (milo-desktop)  — the Tauri shell
+#             └── src-tauri/       (code-desktop)  — the Tauri shell
 #
 # ============================================================================
 # WHY `default-members` EXISTS
@@ -158,10 +158,10 @@ license-file = "LICENSE"
 # `publish = false` prevents an accidental `cargo publish` from a
 # member crate. Milo ships as a binary, not as a crates.io library.
 publish = false
-authors = ["Milo Engineering <engineering@milo.local>"]
-repository = "https://github.com/milo/milo"
-homepage = "https://milo.local"
-documentation = "https://milo.local/docs"
+authors = ["code Engineering <engineering@code.local>"]
+repository = "https://github.com/code/code"
+homepage = "https://code.local"
+documentation = "https://code.local/docs"
 
 # ============================================================================
 # SHARED DEPENDENCY VERSIONS
@@ -179,7 +179,7 @@ documentation = "https://milo.local/docs"
 
 [workspace.dependencies]
 # ---- Async runtime ---------------------------------------------------------
-tokio = { version = "1", default-features = false, features = [
+tokio = { version = "1.53.3", default-features = false, features = [
     "macros",
     "rt",
     "rt-multi-thread",
@@ -223,21 +223,21 @@ rand_core = { version = "0.6", features = ["getrandom"] }
 
 # ---- HTTP / network --------------------------------------------------------
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "http2"] }
-url = "2"
+url = "2.5.9"
 ipnet = "2"
 
 # ---- Git / AST -------------------------------------------------------------
-git2 = "0.19"
+git2 = "0.20"
 tree-sitter = "0.22"
 tree-sitter-rust = "0.21"
 tree-sitter-typescript = "0.21"
 tree-sitter-python = "0.21"
 
 # ---- Persistence -----------------------------------------------------------
-sqlx = { version = "0.7", default-features = false, features = ["sqlite", "runtime-tokio"] }
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio"] }
 
 # ---- Time ------------------------------------------------------------------
-chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "serde"] }
 
 # ---- Async traits ----------------------------------------------------------
 async-trait = "0.1"
@@ -249,7 +249,7 @@ once_cell = "1"
 bytes = "1"
 similar = "2"
 tempfile = "3"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # ---- CLI -------------------------------------------------------------------
 clap = { version = "4", features = ["derive", "env", "wrap_help"] }
@@ -439,7 +439,7 @@ wildcard_enum_match_arm = "warn"
 
 [profile.release]
 opt-level = 3
-lto = "fat"
+lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"

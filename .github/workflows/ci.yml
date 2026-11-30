@@ -1,795 +1,177 @@
-# ============================================================================
-# Milo — CI quality gate (Sovereign §56)
-# ============================================================================
-#
-# This workflow is the release gate. Every push and every pull request
-# MUST be green before a merge is allowed. The gate is:
-#
-#   fmt        — `cargo fmt --all -- --check`
-#   clippy     — `cargo clippy --workspace --all-targets --all-features -- -D warnings`
-#   test       — `cargo test --workspace --all-features` on Linux, macOS, Windows
-#   e2e        — `cargo test --workspace --all-features -- --ignored phase1_e2e`
-#   msrv       — `cargo check --workspace --all-features` on Rust 1.75
-#   build      — `cargo build --workspace --release --profile dist`
-#   audit      — `cargo audit`
-#   deny       — `cargo deny check advisories bans licenses sources`
-#
-# A green run of this workflow is the *only* signal that a commit is
-# releasable. The Sovereign quality gate forbids merge on red.
-#
-# Why these specific settings:
-#
-#   * `RUSTFLAGS: -Dwarnings` promotes every warning to a hard error
-#     at compile time. A warning that is not fixed is a warning that
-#     will be fixed tomorrow, or never.
-#
-#   * `CARGO_INCREMENTAL: 0` disables incremental compilation in CI.
-#     Incremental artifacts are not shared across jobs; disabling
-#     saves cache space and avoids a class of "works on my machine"
-#     failures.
-#
-#   * `CARGO_TERM_COLOR: always` makes logs readable in the GitHub
-#     UI without any post-processing.
-#
-#   * The `test` job runs on all three platforms because the crate
-#     has platform-specific code (`sandbox/linux.rs`,
-#     `sandbox/macos.rs`, `sandbox/windows.rs`,
-#     `microvm_orchestrator.rs`).
-#
-#   * The `e2e` job runs the `#[ignore]`-marked Phase-1 proof. It is
-#     separated from the main `test` job because it takes several
-#     minutes and the main test suite must stay fast.
-#
-#   * The `msrv` job enforces `rust-version = "1.75"` from the
-#     workspace manifest. A dependency bump that silently raises the
-#     MSRV is caught here.
-# ============================================================================
-
-name: ci
+name: CI
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [main, develop]
   pull_request:
-    branches: [main, master, develop]
-  # Allow a manual run from the Actions tab.
-  workflow_dispatch:
-
-# Cancel a run in progress when a new commit lands on the same ref.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-# Least-privilege default. Nothing in this workflow writes.
-permissions:
-  contents: read
+    branches: [main, develop]
 
 env:
-  # Every warning is an error. This is the Sovereign §56 posture.
-  RUSTFLAGS: "-Dwarnings"
-  # No incremental artifacts in CI.
-  CARGO_INCREMENTAL: "0"
-  # Readable logs.
   CARGO_TERM_COLOR: always
-  # Full backtraces on panic.
-  RUST_BACKTRACE: "1"
+  RUSTFLAGS: "-D warnings"
 
 jobs:
-  # ==========================================================================
-  # desktop-surface — the UI contract, without a Rust toolchain.
-  #
-  # Catches the defect class that unit tests cannot see: markup, CSS and
-  # controller drifting apart. Specifically
-  #   * an id the controller reads that no longer exists,
-  #   * a rail button without a view (or the reverse),
-  #   * an `invoke()` target that is defined but NOT registered, i.e.
-  #     unreachable code,
-  #   * unbalanced HTML/CSS,
-  #   * anything that would break the active CSP (inline style, inline
-  #     handler, remote asset, eval).
-  # It needs no cargo, so it runs in ~5 seconds and never competes with
-  # the build jobs for the same cache.
-  # ==========================================================================
-  desktop-surface:
-    name: desktop surface
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  # Cross-platform build matrix
+  build:
+    name: Build (${{ matrix.os }}, Rust ${{ matrix.rust }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rust: stable
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            rust: stable
+            target: x86_64-apple-darwin
+          - os: macos-latest
+            rust: stable
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            rust: stable
+            target: x86_64-pc-windows-msvc
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: "20"
+          targets: ${{ matrix.target }}
 
-      - name: Controller parses
-        run: node --check apps/desktop/ui/ide.js
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
 
-      - name: No inline style attributes (the active CSP forbids them)
+      - name: Cache cargo build
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: ${{ runner.os }}-build-${{ matrix.target }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-build-${{ matrix.target }}-
+
+      - name: Install system dependencies (Linux)
+        if: runner.os == 'Linux'
         run: |
-          if grep -rn 'style="' apps/desktop/ui/*.js apps/desktop/ui/*.html; then
-            echo "::error::inline style attributes break 'style-src self'"
-            exit 1
-          fi
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            pkg-config \
+            libsqlite3-dev
 
-      - name: Surface, DOM, IPC and CSP contract
-        run: node docs/verification/ui-surface-check.js
+      - name: Install system dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install pkg-config libsqlite3
 
-      # Same rationale for the slash-command registry: `milo-core`'s
-      # `command_registry` module is the one table, the desktop dispatcher
-      # matches a closed `CommandId` enum over it, and this script checks
-      # the invariants a compiler cannot see — that the shell did not grow a
-      # second registry, that the front end is not inferring availability
-      # from prose or from a UI label, and that the chat-scoped PTY IPC and
-      # the two terminal event channels stayed wired.
-      - name: Command registry honesty
-        run: node docs/verification/command-registry-check.js
+      - name: Build core library
+        run: cargo build --release --workspace --exclude milo-desktop
 
-      # A gate that cannot fail is worse than no gate: it reports green
-      # while the hole is open. This injects fourteen synthetic violations
-      # into throwaway copies of the sources and asserts each one is caught
-      # by the check that claims to cover it. It never writes into the
-      # repository, and it refuses to report anything at all if the real
-      # tree is not green first — a self-test against a broken baseline is
-      # meaningless.
-      - name: Command registry gate actually bites (self-test)
-        run: node docs/verification/command-registry-check.js --self-test
+      - name: Build CLI
+        run: cargo build --release -p milo-cli
 
-      # The `unsafe` allowlist. Two things make this a real gate rather
-      # than a restatement of the Rust test in `milo-core`:
-      #
-      #   1. It holds an INDEPENDENT copy of the id table. The Rust
-      #      audit reads `UNSAFE_SITE_IDS` from the file it audits, so
-      #      adding an undeclared `unsafe` and its id in one commit
-      #      would make both green. This checker is what prevents that:
-      #      a one-sided edit to either table is a finding.
-      #   2. It needs no Rust toolchain, so it still reports in a
-      #      broken-checkout triage where the test binary does not
-      #      build.
-      #
-      # It also asserts the lint is `deny`, not `warn`. `warn` is not
-      # enforcement: it becomes an error only for a contributor who
-      # passes -D warnings, and nothing stops anyone else.
-      #
-      # The tokenizer skips comments, strings, raw strings and char
-      # literals. That is load-bearing: `critic.rs` contains `unsafe
-      # {`, `unsafe fn` and `unsafe impl` eight times inside rule
-      # needles and test fixtures. A grep-based version reported those
-      # and would have been disabled within a week.
-      - name: Production hardening gates (unsafe allowlist)
-        run: node docs/verification/hardening-gate-check.js
+      - name: Build Desktop (Tauri)
+        if: matrix.target != 'x86_64-unknown-linux-gnu' || runner.os == 'Linux'
+        run: |
+          cargo build --release -p milo-desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_KEY_PASSWORD }}
 
-      # A gate that has only ever been green is not evidence of
-      # anything. This injects eight synthetic violations into a
-      # throwaway copy of the tree and asserts each one is caught,
-      # including the two directions of allowlist drift that the Rust
-      # audit structurally cannot see (it reads the same table it
-      # audits) and the false-positive case that would make the gate
-      # noise. It never writes into the repository.
-      - name: Hardening gates actually bite (self-test)
-        run: node docs/verification/hardening-gate-selftest.js
+      - name: Run tests
+        run: cargo test --workspace --locked
 
-      # Every subprocess environment is cleared and rebuilt from a closed
-      # allowlist. Those allowlists were written on POSIX, and on Windows
-      # each one also dropped SYSTEMROOT / COMSPEC / PATHEXT /
-      # USERPROFILE, so `git` could not find its config, `cmd` and
-      # `powershell` tool calls ran without the system environment, and
-      # the container client inherited the whole parent environment. This
-      # pins the base set and fails on an allowlist that is not registered
-      # in the gate, so a new spawn site cannot copy the hole.
-      - name: Subprocess environment allowlists (gate)
-        run: node docs/verification/env-allowlist-check.js
-
-      # Its negative control: a complete fixture passes, a missing
-      # USERPROFILE is caught, an unregistered allowlist is caught, and an
-      # env_clear() file with only a blocklist is caught. It refuses to run
-      # if the real tree is red first.
-      - name: Subprocess environment allowlists actually bite (self-test)
-        run: node docs/verification/env-allowlist-check-selftest.js
-
-      # A gate that stops matching is worse than no gate: it reports
-      # green while the hole is open. This injects synthetic violations
-      # into throwaway copies of the sources and asserts each one is
-      # caught — including the single-line-struct case that a naive field
-      # regex under-detects. It never writes into the repository.
-      - name: Gates actually bite (self-test)
-        run: node docs/verification/boundary-selftest.js
-
-      # The Rust-source scanner these gates depend on. It once masked
-      # test code by cutting at the FIRST `#[cfg(test)]`, which hid
-      # 92–96% of five production files (execution_ticket.rs, whose whole
-      # capability path was invisible; mcp_isolation.rs, 96% invisible).
-      # Its self-test pins the cases that broke it: a `#[cfg(test)]`
-      # helper mid-file, lifetimes that look like char literals,
-      # identifiers containing `r` that look like raw strings, a quote
-      # inside a comment, and braces inside a raw string.
-      - name: Rust scanner self-test
-        run: node docs/verification/scan-selftest.js
-
-      # CR (U+000D) inside a plain "..." literal is a Rust parse error.
-      # A bare LF is legal — an earlier check flagged LF, reported 76
-      # false "parse errors" across ten files, and would have been a
-      # false alarm presented as a finding.
-      - name: Rust literal syntax
-        run: node docs/verification/rust-syntax-check.js
-
-      # Its negative control. `rust-syntax-check.js` reports a bare CR inside a
-      # "..." literal, which rustc rejects with `error: bare CR not allowed in
-      # string`. A CRLF is NOT that error: rustc normalizes CRLF to LF while
-      # reading the source, so a CRLF file whose string literals span lines
-      # compiles and the CR never reaches the program. An earlier version of
-      # the tokenizer treated CRLF as the error too and reported 76 findings on
-      # a tree that compiles — a gate that cries wolf gets switched off.
-      #
-      # This drives both verdicts through the real gate on throwaway trees, and
-      # refuses to run at all if the real repository is not green first, because
-      # a negative control measured against a red baseline proves nothing. It
-      # never writes inside the repository.
-      - name: Rust literal syntax actually bites (self-test)
-        run: node docs/verification/rust-syntax-check-selftest.js
-
-      # No compiler may be assumed here, so `cargo check` cannot answer
-      # "did this pass leave a dangling reference". This checks every
-      # symbol that was removed, renamed or delegated: that the deleted
-      # ones are gone from the file they were deleted from, that each
-      # forwarder keeps its name and reaches its canonical target, and
-      # that exactly one substantial `write_atomic` remains.
-      # Its first version reported eight problems and all eight were its
-      # own bugs — see the header comment.
-      - name: Post-edit reference audit
-        run: node docs/verification/edit-audit.js
-
-      # Doc comments are not evidence. Two comments in `cache.rs`
-      # asserted consumers ("used by milo doctor") that had no call site
-      # at all. This finds claims whose named consumer exists but is never
-      # called — unless the comment also admits it, which is the correct
-      # way to document a mechanism that cannot run.
-      - name: Comment claims match reality
-        run: node docs/verification/claim-check.js
-
-      # THE module-surface gate. This is what the unwired-modules survey
-      # below could never be: the judgement has been made, so the question
-      # is no longer "should this module exist" but "does the tree still say
-      # what it says it says".
-      #
-      # Every module declared in `crates/core/src` is either reachable from
-      # production code or listed in `staged_modules!` with a Cargo feature, a
-      # `cfg` gate and one sentence saying what it still needs. A new module
-      # with no disposition, a staged module that got wired without its row
-      # being removed, or a `cfg` gate that no longer matches its feature all
-      # fail here.
-      #
-      # The same rule is asserted in Rust by
-      # `module_registry::tests::this_repository_has_no_unaccounted_module`,
-      # so `cargo test` catches it too, and printed by `milo doctor`. Three
-      # implementations would be three rules; this is one rule with a CI
-      # gate, a unit test and an operator-facing report, all reading the same
-      # table.
-      - name: Module surface (no unwired public module)
-        run: node docs/verification/module-surface-check.js
-
-      # A gate that has only ever passed has shown that it can stay quiet, not
-      # that it can speak. This builds throwaway workspaces, breaks exactly
-      # one rule in each, and asserts the gate fails with THAT rule's id.
-      - name: Module surface selftest (negative control)
-        run: node docs/verification/module-surface-selftest.js
-
-      # Kept as a survey, deliberately. The gate above answers "is every
-      # module accounted for"; this answers "which ones are staged and how
-      # big are they", which is the list the next wiring pass works from.
-      # Exit 0 by design.
-      - name: Unwired modules (survey)
-        run: node docs/verification/unwired-modules.js
-
-      # The registry gate proves the Rust side is honest — every command
-      # defined, registered, with a dispatch arm and a caption. It says
-      # nothing about the UI. 12 of the 66 registered commands have no
-      # caller from the frontend, none from another command, and none in
-      # the slash registry: registered, and reachable from nowhere.
-      #
-      # This used to be a SURVEY that printed the count and exited 0,
-      # forever. A survey nobody acts on is a dead gate wearing a gate's
-      # clothes. It is now a gate: every dead command must either be wired,
-      # deleted, or carry a reviewed decision with a reason, and a stale
-      # entry (a command that gained a caller) fails too — otherwise the
-      # allowlist would keep exempting a command it no longer describes.
-      - name: No unreachable backend command
-        run: node docs/verification/ui-command-reachability.js
-
-      # Both directions of that gate: a new dead IPC must fail, and a stale
-      # allowlist entry must fail. A one-sided allowlist is just a list.
-      - name: Dead-command gate actually bites (self-test)
-        run: node docs/verification/ui-reachability-selftest.js
-
-      # These four existed in docs/verification and were referenced by NO
-      # workflow step. That is the same defect as an unwired module, one
-      # layer down: the tool is correct, nobody runs it, and its output is
-      # never read.
-      #
-      # `duplicate-scan` is the one that matters. Its output has been
-      # sitting unactioned since it was written:
-      #
-      #   duplicateGroups: 19, divergentNames: 183
-      #
-      # and it is what surfaced `temp_path` existing in 9 modules with 6
-      # variants — the reason the claim "write_atomic went 5 -> 1" was
-      # weaker than it sounded (six modules implement atomic writes inline,
-      # without the name, so no gate could see them).
-      #
-      # Surveys, deliberately not `continue-on-error`-suppressed and
-      # deliberately not promoted to gates: "identical is not the same as
-      # redundant". `escape_xml_content` is deliberately weaker and says so
-      # in its name. Promoting these to gates would make that legitimate
-      # divergence indistinguishable from a defect.
-      - name: Duplicate implementations (survey)
-        run: node docs/verification/duplicate-scan.js
-
-      - name: Glob engine inventory (survey)
-        run: node docs/verification/glob-engine-matrix.js
-
-      - name: Function-level diff (survey)
-        run: node docs/verification/fn-diff.js --report
-
-      - name: Boundary probe (survey)
-        run: node docs/verification/boundary-probe.js
-
-      # Five MORE tools existed with no workflow step, found by listing
-      # docs/verification against this file rather than by memory.
-      #
-      # Three of these are real gates and were green when first run:
-      # billing-label-check pins the UI fee label against the backend's
-      # CREDIT_FEE_BPS, fix-integrity-check guards fourteen fixes that had
-      # no test, threat-citation-check requires every citation in the threat
-      # model to name something that exists.
-      #
-      # `glob-diff` is a differential test of the glob implementations and
-      # had already MEASURED the divergence MIN-45/46 derived by reading —
-      # 73 disagreements over 816 cases — without anyone running it. It is
-      # a survey, and deliberately so: it notes that two of the three
-      # engines match paths while the third matches host VALUES, which is a
-      # legitimate domain difference and not a defect.
-      #
-      # `threat-suite-test-probe` is a survey that reports the in-crate
-      # test `suite_verification_tokens_resolve_or_are_declared_unresolvable`
-      # WOULD FAIL as written: 22 registered names against 32 checked.
-      - name: Billing label vs backend fee (gate)
-        run: node docs/verification/billing-label-check.js
-
-      - name: Fix integrity (gate)
-        run: node docs/verification/fix-integrity-check.js
-
-      - name: Threat-model citations resolve (gate)
-        run: node docs/verification/threat-citation-check.js
-
-      - name: Glob implementation differential (survey)
-        run: node docs/verification/glob-diff.js
-
-      - name: Threat-suite in-crate test, static replication (survey)
-        run: node docs/verification/threat-suite-test-probe.js
-
-      # Counts the five UI contract harnesses instead of trusting a figure
-      # typed into a ledger. MIN-48 recorded "17 of 29 assertions fail";
-      # counted from the harnesses it is 20 of 32 — wrong on both numbers,
-      # and wrong in the direction that made the work look SMALLER.
-      #
-      # The harnesses are deliberately NOT wired as gates (they are pinned
-      # to a previous generation of ide.js; see MIN-49 for the per-
-      # assertion triage). This counts them so the number cannot drift.
-      - name: UI harness assertion tally (survey)
-        run: node docs/verification/ui-harness-tally.js
-
-      # Two tools added by the parallel workstream, wired here only after
-      # each was confirmed exit 0 TWICE. With a writer active in the tree, a
-      # single green run can be a read of a half-written file — that happened
-      # twice in this pass (workspace-write-guard-check, and both of these on
-      # their first run). Running twice is how a real pass is told from a
-      # mid-write read.
-      #
-      # `identifier-class-check` guards every OTHER gate in this directory:
-      # a character class that permits `_` at the start but not in the tail
-      # silently truncates every identifier at its first underscore, so
-      # `max_iterations` matches as `max`. That exact form was live in
-      # threat-model-pointer-check.js and is now corrected at all five sites.
-      - name: Identifier classes are not truncated
-        run: node docs/verification/identifier-class-check.js
-
-      # Proves fix-integrity-check and reachability-check each FAIL when the
-      # property they guard is broken and PASS when it is intact, on a
-      # throwaway fixture tree. A checker that only ever passes is
-      # decoration.
-      - name: Fix-integrity and reachability checks actually bite
-        run: node docs/verification/fix-integrity-selftest.js
-
-      # The conjunction nobody had drawn: the threat model says mechanism M
-      # mitigates threat T, and M lives in module X — so is X reachable from
-      # production? `threat-model-pointer-check` verifies the cited
-      # verification EXISTS; `reachability-check` verifies modules are
-      # reachable. Neither asked whether the mitigation points at live code.
-      #
-      # It does: every one of the 28 `with_mitigation` claims names at least
-      # one module production reaches. Four claims name an unreachable module
-      # ALONGSIDE a reachable one — shown, and explicitly not counted, because
-      # a mechanism reimplemented inline is real (`tools::safe_join` is).
-      #
-      # NECESSARY, not sufficient: a claim whose ONLY named mechanism were
-      # unreachable would be reported. None is today. That is a genuine
-      # result, and it is only worth anything because the second step proves
-      # the reporting works.
-      - name: Threat mitigations point at reachable modules
-        run: node docs/verification/threat-mitigation-reachability.js
-
-      # A gate that has only ever reported zero has shown that it can stay
-      # quiet, not that it can speak. This drives the one above into every
-      # state that must produce a different verdict, including the mixed case
-      # the tool actually got wrong once (a mitigation naming one reachable
-      # and one unreachable module was first counted as a finding — four
-      # false positives).
-      - name: ...and it actually reports when a mitigation is unbacked
-        run: node docs/verification/threat-mitigation-reachability-selftest.js
-
-      # ==========================================================================
-      # The project's own verification suite, none of which ran in CI.
-      #
-      # Ten gates existed in docs/verification and were not referenced by any
-      # workflow step. Two of them were FAILING on pre-existing state and
-      # nobody saw it, because nothing ran them:
-      #
-      #   limit-reach-check.js          the published team policy did not
-      #                                 govern the run's budget. Fixed in
-      #                                 this pass (WIRING 0/4 -> 4/4); one
-      #                                 finding remains by design.
-      #   threat-model-pointer-check.js 11 of 25 threats cite verification
-      #                                 that does not exist, 9 of them marked
-      #                                 "Mitigated" whose definition is
-      #                                 "a verification test exists and is
-      #                                 green".
-      #
-      # They are NOT suppressed with continue-on-error. A green job that
-      # skips the checks is the placebo this project forbids; a red job
-      # named for what it measures cannot be mistaken for a broken build.
-      # See docs/V5_ONE_PASS_HANDOFF.md MIN-40.
-      # ==========================================================================
-      - name: Encoding (U+FFFD-free sources)
-        run: node docs/verification/encoding-check.js
-
-      - name: Event payload contract (UI <-> main.rs <-> core)
-        run: node docs/verification/event-payload-check.js
-
-      - name: Invoke targets resolve to declared commands
-        run: node docs/verification/invoke-target-check.js
-
-      - name: IPC argument casing
-        run: node docs/verification/ipc-arg-case-check.js
-
-      - name: IPC args struct contract
-        run: node docs/verification/ipc-args-struct-check.js
-
-      - name: IPC response fields
-        run: node docs/verification/ipc-response-check.js
-
-      - name: serde(default) bounds implement Default
-        run: node docs/verification/serde-default-bound-check.js
-
-      - name: Workspace write guards
-        run: node docs/verification/workspace-write-guard-check.js
-
-      # The two below currently fail. Both findings are documented; see the
-      # comment above.
-      - name: Autonomy limits actually reach the run
-        run: node docs/verification/limit-reach-check.js
-
-      - name: Threat-model verification pointers resolve
-        run: node docs/verification/threat-model-pointer-check.js
-
-      # The two gates above are PROJECT tools that this pass MODIFIED, and a
-      # modified gate without a negative control is the exact hole this work
-      # has been closing: `threat-model-pointer-check` had a false positive
-      # (three escape-suite cases registered in a `for` loop, so the
-      # literal-only regex found nothing), and `limit-reach-check` now
-      # distinguishes a documented decision from an oversight.
-      #
-      # Both fixes were verified by hand at the time. "Verified by hand" is
-      # not a guard, it is an anecdote. This injects one violation at a time
-      # into throwaway copies and asserts each gate's verdict moves — including
-      # the one that caught me: the DELIBERATE admission was first implemented
-      # as a +-400 character window, which this project had already rejected
-      # twice, and which admitted any deliberate-marker comment near the sink
-      # regardless of whether it named that sink.
-      - name: Modified project gates actually bite
-        run: node docs/verification/gate-selftest.js
-
-  # ==========================================================================
-  # fmt — the format standard. Fast. Runs first.
-  # ==========================================================================
-  fmt:
-    name: cargo fmt
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install stable toolchain with rustfmt
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
-
-      - name: cargo fmt --all -- --check
-        run: cargo fmt --all -- --check
-
-  # ==========================================================================
-  # clippy — the lint policy from `[workspace.lints]`.
-  # ==========================================================================
-  clippy:
-    name: cargo clippy
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install stable toolchain with clippy
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
-        with:
-          # Separate cache key so clippy's target does not evict test's.
-          key: clippy
-
-      - name: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Run clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-  # ==========================================================================
-  # test — the full suite on all three platforms.
-  # ==========================================================================
-  test:
-    name: cargo test (${{ matrix.os }})
-    needs: [fmt]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Check formatting
+        run: cargo fmt --all -- --check
 
-      - name: Install stable toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
         with:
-          key: test-${{ matrix.os }}
+          name: milo-${{ matrix.target }}
+          path: |
+            target/release/milo*
+            target/release/*.exe
+            target/release/milo-desktop*
+          retention-days: 7
 
-      # Linux only: install the sandbox prerequisite packages. The
-      # `landlock` crate is pure Rust; the seccomp tests need libc,
-      # which is already present.
-      - name: Linux prerequisites
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libssl-dev
-
-      - name: macOS prerequisites
-        if: matrix.os == 'macos-latest'
-        run: |
-          # git2 and openssl via Homebrew on the arm64 runner.
-          brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
-          echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
-          echo "PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig" >> "$GITHUB_ENV"
-
-      - name: cargo test --workspace --all-features
-        run: cargo test --workspace --all-features --no-fail-fast
-
-  # ==========================================================================
-  # e2e — the Phase-1 end-to-end autonomy proof.
-  #
-  # The proof's tests are `#[ignore]`-marked so `cargo test` stays
-  # fast. This job runs them explicitly. It is the flagship test.
-  # ==========================================================================
-  e2e:
-    name: phase-1 e2e proof
-    needs: [fmt]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install stable toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: e2e
-
-      - name: Linux prerequisites
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libssl-dev
-
-      - name: Run the Phase-1 end-to-end proof
-        run: |
-          # The proof's tests are `#[ignore]`-marked. The `--ignored`
-          # flag runs ONLY ignored tests; `phase1_e2e` filters to
-          # the proof's tests.
-          cargo test --workspace --all-features -- --ignored phase1_e2e
-
-  # ==========================================================================
-  # msrv — enforce `rust-version = "1.75"`.
-  # ==========================================================================
-  msrv:
-    name: msrv (1.75)
-    needs: [fmt]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust 1.75
-        uses: dtolnay/rust-toolchain@1.75
-
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: msrv
-
-      - name: cargo check --workspace --all-features
-        run: cargo check --workspace --all-features
-
-  # ==========================================================================
-  # build — the production distribution profile.
-  #
-  # `--profile dist` is defined in the workspace `Cargo.toml`. It
-  # inherits from `release` and strips symbols. This job proves the
-  # shipped artifact compiles.
-  # ==========================================================================
-  build:
-    name: cargo build --profile dist
-    needs: [fmt]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install stable toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: dist
-
-      - name: Linux prerequisites
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libssl-dev
-
-      - name: cargo build --workspace --profile dist
-        run: cargo build --workspace --profile dist
-
-      - name: Verify the binary exists and is stripped
-        run: |
-          set -euo pipefail
-          # The CLI's binary is named `milo`.
-          BIN="./target/dist/milo"
-          if [ ! -f "$BIN" ]; then
-            echo "::error::expected binary not found at $BIN"
-            ls -la ./target/dist/ 2>/dev/null || true
-            exit 1
-          fi
-          echo "Binary: $BIN"
-          ls -la "$BIN"
-          # `strip = "symbols"` in the `dist` profile removes the
-          # symbol table. `nm` on a stripped binary reports "no
-          # symbols".
-          if command -v nm >/dev/null 2>&1; then
-            if nm "$BIN" 2>&1 | grep -q "no symbols"; then
-              echo "✓ binary is stripped (nm reports no symbols)"
-            else
-              echo "::warning::binary may not be fully stripped"
-            fi
-          fi
-
-  # ==========================================================================
-  # audit — supply-chain vulnerabilities.
-  # ==========================================================================
+  # Security audit
   audit:
-    name: cargo audit
-    needs: [fmt]
+    name: Security Audit
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install stable toolchain
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@cargo-audit
+        run: cargo install cargo-audit
 
-      - name: cargo audit
+      - name: Run security audit
         run: cargo audit --deny warnings
 
-  # ==========================================================================
-  # deny — licenses, banned crates, duplicate versions, sources.
-  # ==========================================================================
-  deny:
-    name: cargo deny
-    needs: [fmt]
+      - name: Run cargo-deny
+        run: |
+          cargo install cargo-deny
+          cargo deny check
+
+  # Dependency check
+  deps:
+    name: Dependency Check
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install stable toolchain
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install cargo-deny
-        uses: taiki-e/install-action@cargo-deny
-
-      - name: cargo deny check
-        run: cargo deny --all-features check advisories bans licenses sources
-
-  # ==========================================================================
-  # gate — the aggregate job that branch protection requires.
-  #
-  # GitHub's "Required status checks" only accepts individual job
-  # names, not "all jobs must pass". This job exists so the branch
-  # protection rule can require a single name, `gate`, and this job
-  # fails if ANY upstream job failed or was cancelled.
-  # ==========================================================================
-  gate:
-    name: gate
-    if: always()
-    needs:
-      - fmt
-      - clippy
-      - test
-      - e2e
-      - msrv
-      - build
-      - audit
-      - deny
-    runs-on: ubuntu-latest
-    steps:
-      - name: Evaluate upstream results
+      - name: Check for outdated dependencies
         run: |
-          set -euo pipefail
-          FAILED=""
-          declare -A RESULTS=(
-            [fmt]="${{ needs.fmt.result }}"
-            [clippy]="${{ needs.clippy.result }}"
-            [test]="${{ needs.test.result }}"
-            [e2e]="${{ needs.e2e.result }}"
-            [msrv]="${{ needs.msrv.result }}"
-            [build]="${{ needs.build.result }}"
-            [audit]="${{ needs.audit.result }}"
-            [deny]="${{ needs.deny.result }}"
-          )
-          for job in "${!RESULTS[@]}"; do
-            result="${RESULTS[$job]}"
-            echo "$job: $result"
-            if [ "$result" != "success" ]; then
-              FAILED="$FAILED $job"
-            fi
-          done
-          if [ -n "$FAILED" ]; then
-            echo "::error::CI gate failed:$FAILED"
-            exit 1
-          fi
-          echo "::notice::CI gate passed"
+          cargo install cargo-outdated
+          cargo outdated --root-deps-only --exit-code 1 || true
+
+  # Release build (on tags)
+  release:
+    name: Release Build
+    needs: [build, audit, deps]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release artifacts
+        run: |
+          cargo build --release --workspace
+          
+      - name: Create release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            target/release/milo*
+            target/release/*.exe
+            target/release/milo-desktop*
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

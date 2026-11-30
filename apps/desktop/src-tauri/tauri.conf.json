@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Milo",
+  "productName": "code",
   "version": "0.1.0",
-  "identifier": "com.milo.desktop",
+  "identifier": "com.code.desktop",
   "build": {
     "beforeDevCommand": "",
     "beforeBuildCommand": "",
@@ -16,17 +16,17 @@
       "assetProtocol": {
         "enable": true,
         "scope": [
-          "$APPDATA/Milo/video-studio/**",
-          "$APPDATA/Milo/renders/**",
-          "$APPLOCALDATA/Milo/video-studio/**",
-          "$APPLOCALDATA/Milo/renders/**"
+          "$APPDATA/code/video-studio/**",
+          "$APPDATA/code/renders/**",
+          "$APPLOCALDATA/code/video-studio/**",
+          "$APPLOCALDATA/code/renders/**"
         ]
       }
     },
     "windows": [
       {
         "label": "main",
-        "title": "MYLO",
+        "title": "code",
         "width": 1180,
         "height": 760,
         "minWidth": 900,
@@ -34,7 +34,7 @@
         "resizable": true,
         "fullscreen": false,
         "decorations": false,
-        "transparent": true,
+        "transparent": false,
         "shadow": true,
         "dragDropEnabled": false
       }

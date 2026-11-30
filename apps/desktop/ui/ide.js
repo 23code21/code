@@ -13,6 +13,8 @@
 
 const TAURI = (typeof window !== 'undefined' && window.__TAURI__) || null;
 
+import { t, applyTranslations, setLanguage, getLanguage } from './i18n.js';
+
 const $ = (id) => document.getElementById(id);
 
 /* ---------- boot guard: this surface only exists inside the shell ---------- */
@@ -111,7 +113,6 @@ const els = {
   pluginsBody: $('plugins-body'),
   planBody: $('plan-body'),
   setupBody: $('setup-body'),
-  aiStudioBody: $('ai-studio-body'),
 
   footWs: $('foot-workspace'),
   footRights: $('foot-rights'),
@@ -120,9 +121,16 @@ const els = {
   footSettings: $('foot-settings'),
   footAgent: $('foot-agent'),
   footLogin: $('foot-login'),
+  footAvatar: $('foot-avatar'),
 
   accountPop: $('account-pop'),
   accountClose: $('account-close'),
+  accountLang: $('account-lang'),
+  accountLangSelect: $('account-lang-select'),
+  accountName: $('account-name-input'),
+  accountAvatarRow: $('account-avatar-row'),
+  accountSave: $('account-save'),
+  accountMemory: $('account-memory-toggle'),
   authModal: $('auth-modal'),
   authClose: $('auth-close'),
 
@@ -148,7 +156,7 @@ const els = {
 // then the surfaces around it. The add-ons (engineering views, video
 // studio) append after these, so the two people-facing destinations stay
 // at the top.
-const VIEWS = ['chat', 'studios', 'ai-studio', 'models', 'bench', 'tools', 'plugins', 'plan'];
+const VIEWS = ['chat', 'studios', 'models', 'bench', 'tools', 'plugins', 'plan'];
 
 /* ---------- state ---------- */
 
@@ -212,6 +220,11 @@ const state = {
   plugins: null,
   account: null,
   billing: null,
+  profile: null,
+  memory: null,
+  updateInfo: null,
+  lang: (() => { try { return localStorage.getItem('milo_lang') || 'en'; } catch (_) { return 'en'; } })(),
+  updateAvailable: false,
   // The mounted Video Studio add-on. Null only when its module threw
   // during install, which the boot sequence says out loud.
   studio: null,
@@ -591,6 +604,7 @@ function openAccountPop() {
   const list = $('account-list');
   if (!list) return;
   list.textContent = '';
+  const icons = { Name: '&#128100;', 'E-Mail': '&#9993;', Guthaben: '&#128176;', Plan: '&#128200;' };
   const rows = [
     ['Name', acct.name || '—'],
     ['E-Mail', acct.email || '—'],
@@ -600,15 +614,31 @@ function openAccountPop() {
   for (const [k, v] of rows) {
     const row = document.createElement('div');
     row.className = 'account-section';
+    row.setAttribute('role', 'listitem');
+    const ic = document.createElement('span');
+    ic.className = 'icon';
+    ic.innerHTML = icons[k] || '&#9679;';
+    ic.setAttribute('aria-hidden', 'true');
     const b = document.createElement('b');
     b.textContent = k;
     const s = document.createElement('span');
     s.className = 'kv';
-    s.textContent = v;
+    if (k === 'Guthaben') { s.className = 'kv'; s.innerHTML = '<b>' + v + '</b>'; }
+    else s.textContent = v;
+    row.appendChild(ic);
     row.appendChild(b);
     row.appendChild(s);
     list.appendChild(row);
   }
+  // Language selector.
+  const sel = els.accountLangSelect;
+  if (sel) { sel.value = state.lang; sel.setAttribute('aria-label', 'Sprache (' + sel.options[sel.selectedIndex].text + ')'); }
+  els.accountLang.hidden = false;
+  // Update notification badge.
+  const ub = $('account-update-badge');
+  const fub = $('foot-update-badge');
+  if (ub) ub.hidden = !state.updateAvailable;
+  if (fub) fub.hidden = !state.updateAvailable;
   const pop = $('account-pop');
   if (pop) pop.classList.remove('hidden');
 }
@@ -674,7 +704,25 @@ function clearStoredAccount() {
 function refreshAuthUI() {
   setAuthTab();
   const label = $('foot-login-label');
-  if (label) label.textContent = state.account ? (state.account.name || 'Konto') : 'Anmelden';
+  if (label) {
+    // Requirement: bottom-left shows the account name/avatar, but when an
+    // update is available the name is REPLACED by "Update available".
+    if (state.updateAvailable) {
+      label.textContent = t('account.update_available') || 'Update available';
+    } else {
+      label.textContent = state.account ? (state.account.name || t('account.title') || 'Account') : (t('account.login') || 'Sign in');
+    }
+  }
+  const ub = $('account-update-badge');
+  const fub = $('foot-update-badge');
+  if (ub) ub.hidden = !state.updateAvailable;
+  if (fub) fub.hidden = !state.updateAvailable;
+  // Avatar chip: initial of the account name, else the MYLO mark.
+  const av = $('foot-avatar');
+  if (av) {
+    const nm = state.account && state.account.name ? String(state.account.name).trim() : '';
+    av.textContent = nm ? nm.charAt(0).toUpperCase() : 'M';
+  }
 }
 
 function attemptAuth(mode) {
@@ -1430,7 +1478,7 @@ function renderProjects() {
   }
   for (const p of state.projects) {
     const chats = projectChats(p.id);
-    const row = el('div', 'project' + (p.id === state.activeProject ? ' on' : ''));
+    const row = el('div', 'project scroll-reveal' + (p.id === state.activeProject ? ' on' : ''));
     row.setAttribute('role', 'listitem');
 
     const open = el('button', 'project-open');
@@ -1455,16 +1503,18 @@ function renderProjects() {
       if (!chats.length) {
         chatsBox.appendChild(el('div', 'project-empty', 'No chat in this project yet.'));
       }
-      for (const c of chats) {
-        const item = el('button', 'project-chat' + (c.id === state.activeTab ? ' on' : ''));
+      chats.forEach((c, i) => {
+        const item = el('button', 'project-chat scroll-reveal' + (c.id === state.activeTab ? ' on' : ''));
+        item.style.animationDelay = `${i * 30}ms`;
         item.type = 'button';
         item.title = c.title || 'Chat';
         item.appendChild(el('span', 'project-chat-dot'));
         item.appendChild(el('span', 'project-chat-name', c.title || 'New chat'));
         item.addEventListener('click', () => { openChat(c); });
         chatsBox.appendChild(item);
-      }
-      const add = el('button', 'project-chat-add');
+      });
+      const add = el('button', 'project-chat-add scroll-reveal');
+      add.style.animationDelay = `${chats.length * 30}ms`;
       add.type = 'button';
       add.title = 'New chat in this project';
       add.appendChild(svgIcon(ICON.plus));
@@ -1605,16 +1655,17 @@ function renderHistory() {
     return;
   }
 
-  for (const c of chats) box.appendChild(historyItem(c));
+  chats.forEach((c, i) => box.appendChild(historyItem(c, i)));
 }
 
 /** One row of the history. */
-function historyItem(c) {
+function historyItem(c, index) {
   const tab = tabById(c.id);
   const running = !!(tab && tab.running);
   const active = c.id === state.activeTab;
 
-  const row = el('div', 'history-item' + (active ? ' on' : '') + (running ? ' running' : ''));
+  const row = el('div', 'history-item scroll-reveal' + (active ? ' on' : '') + (running ? ' running' : ''));
+  row.style.animationDelay = `${Math.min(index * 30, 300)}ms`;
   row.setAttribute('role', 'listitem');
 
   const open = el('button', 'history-open');
@@ -1794,7 +1845,6 @@ function setView(name) {
   if (name === 'plugins') refreshPlugins();
   if (name === 'plan') refreshPlan();
   if (name === 'studios') onStudiosView();
-  if (name === 'ai-studio') renderAiStudio();
   if (name === 'chat') els.input.focus();
   if (state.eng) state.eng.onView(name);
   // The Video Studio is an add-on with the same contract: it is told when
@@ -3278,6 +3328,15 @@ function providerLabel(p) {
   }
 }
 
+/** Speed / strength readout for a model card. */
+function speedLabel(m) {
+  if (m.local) return m.installed ? 'Local' : 'Not installed';
+  const lv = m.reasoning_levels && m.reasoning_levels.length;
+  if (lv >= 3) return 'Deep';
+  if (lv === 2) return 'Balanced';
+  return 'Fast';
+}
+
 /** The model picker. One row per model in the registry, grouped by
  *  provider, with the facts that decide it: context, price, whether it is
  *  free, and the reasoning levels the model itself declares. */
@@ -3286,6 +3345,17 @@ function modelBlurb(m) {
   // A studio tier is described by its own note: what it is and what it
   // costs, said once, by the backend.
   if (m.studio) return m.note || 'The tier this installation renders with.';
+  
+  // Free tier DeepSeek Flash v4.1 - show limits
+  if (m.id === 'deepseek-v4-flash') {
+    const bits = ['50 requests/day · 200k tokens/day · 8k tokens/request'];
+    const cost = costLabel(m);
+    if (cost && cost !== 'free') bits.push(cost);
+    else bits.push('free tier');
+    if (m.notes) bits.push(m.notes);
+    return bits.join(' · ');
+  }
+  
   const bits = [];
   if (m.local) {
     bits.push(m.installed ? 'Runs on this machine' : 'Runs on this machine - not installed yet');
@@ -3302,6 +3372,7 @@ function modelBlurb(m) {
 function renderModelList() {
   const cat = state.catalog;
   els.modelList.textContent = '';
+  els.modelList.classList.add('bento');
   const all = pickerModels();
   if (!all.length) {
     els.modelList.appendChild(blank('The catalog is not available yet.'));
@@ -3318,12 +3389,13 @@ function renderModelList() {
   }
 
   // The model in use first, under its own heading, then the rest grouped
-  // by provider. Both groupings are facts, not preferences.
+  // by provider. Both groupings are facts, not preferences. Group headings
+  // span the full width of the bento grid.
   const active = models.filter((m) => m.active);
   const rest = models.filter((m) => !m.active);
   if (active.length) {
-    els.modelList.appendChild(el('div', 'pop-group', 'In use'));
-    for (const m of active) els.modelList.appendChild(modelRow(m));
+    els.modelList.appendChild(el('div', 'bento-group', 'In use'));
+    active.forEach((m, i) => els.modelList.appendChild(modelRow(m, i)));
   }
 
   const groups = new Map();
@@ -3332,9 +3404,11 @@ function renderModelList() {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(m);
   }
+  let groupIndex = active.length;
   for (const [name, list] of groups) {
-    els.modelList.appendChild(el('div', 'pop-group', name));
-    for (const m of list) els.modelList.appendChild(modelRow(m));
+    els.modelList.appendChild(el('div', 'bento-group', name));
+    list.forEach((m, i) => els.modelList.appendChild(modelRow(m, groupIndex + i)));
+    groupIndex += list.length;
   }
 
   const total = all.length;
@@ -3346,24 +3420,26 @@ function renderModelList() {
       : '↑↓ to navigate · ↵ to select · no local runtime is reachable, so local models cannot be downloaded');
 }
 
-/** One row of the model picker.
+/** One card of the model picker.
  *
- * The shape people know from Claude: the name in bold, a line of
- * description under it, and the action on the right.
+ * Bento card: the name with a Cloud/Local badge, a line of facts, the
+ * provider and a speed readout, plus the action (Use / Download / Stop).
+ * The whole card is the control.
  */
-function modelRow(m) {
-  const row = el('button', 'mrow' + (m.active ? ' on' : ''));
+function modelRow(m, index) {
+  const row = el('button', 'bento-card scroll-reveal' + (m.active ? ' on' : ''));
+  row.style.animationDelay = `${Math.min(index * 40, 320)}ms`;
   row.type = 'button';
   row.title = modelTitle(m);
+  row.role = 'option';
+  row.setAttribute('aria-selected', String(m.active === true));
 
-  const main = el('span', 'mrow-main');
-  const name = el('span', 'mrow-name');
+  const head = el('div', 'bento-head');
+  const name = el('span', 'bento-name');
   const b = el('b', null, m.label || m.id);
   name.appendChild(b);
   if (m.free) name.appendChild(el('span', 'tag', 'free'));
   if (m.deep_reasoning && Array.isArray(m.reasoning_levels) && m.reasoning_levels.length > 1) {
-    // The model's OWN reasoning levels, straight from the registry. Dots,
-    // because the number is a fact about the model and not a setting.
     const dots = el('span', 'mrow-dots');
     for (let i = 0; i < m.reasoning_levels.length; i++) {
       const d = el('i');
@@ -3372,10 +3448,27 @@ function modelRow(m) {
     }
     name.appendChild(dots);
   }
-  main.appendChild(name);
+  const badge = el('span', 'badge ' + (m.local ? 'badge-local' : 'badge-cloud'));
+  badge.textContent = m.local ? 'Local' : 'Cloud';
+  badge.title = m.local ? 'Runs on this machine' : 'Runs in the cloud';
+  head.appendChild(name);
+  head.appendChild(badge);
+  row.appendChild(head);
 
-  main.appendChild(el('span', 'mrow-sub', modelBlurb(m)));
-  row.appendChild(main);
+  row.appendChild(el('span', 'bento-sub', modelBlurb(m)));
+
+  const facts = el('div', 'bento-facts');
+  const prov = el('span', 'bento-fact');
+  prov.appendChild(el('span', 'dot'));
+  prov.appendChild(el('span', null, providerLabel(m.provider)));
+  facts.appendChild(prov);
+  const sp = el('span', 'bento-fact');
+  sp.appendChild(el('span', 'dot'));
+  sp.appendChild(el('span', null, speedLabel(m)));
+  facts.appendChild(sp);
+  row.appendChild(facts);
+
+  const foot = el('div', 'bento-foot');
 
   const pull = state.pulls.get(m.id);
   const pulling = !!(pull && !pull.done);
@@ -3384,7 +3477,7 @@ function modelRow(m) {
     const stop = el('span', 'mrow-go busy', 'Stop');
     row.disabled = true;
     row.addEventListener('click', (e) => { e.stopPropagation(); cancelPull(m.id); });
-    row.appendChild(stop);
+    foot.appendChild(stop);
   } else if (m.local && !m.installed) {
     const dl = el('span', 'mrow-go', 'Download');
     if (!state.catalog || !state.catalog.daemon) {
@@ -3394,9 +3487,9 @@ function modelRow(m) {
     } else {
       row.addEventListener('click', (e) => { e.stopPropagation(); startPull(m.id); });
     }
-    row.appendChild(dl);
+    foot.appendChild(dl);
   } else if (m.active) {
-    row.appendChild(el('span', 'tag on', 'in use'));
+    foot.appendChild(el('span', 'tag on', 'in use'));
     row.disabled = true;
   } else if (m.studio) {
     const use = el('span', 'mrow-go', 'Use');
@@ -3404,15 +3497,16 @@ function modelRow(m) {
       e.stopPropagation();
       notice('The render tier is chosen with MILO_VIDEO_MODEL and applies to the next render.', 6000);
     });
-    row.appendChild(use);
+    foot.appendChild(use);
   } else {
     if (!m.selectable) {
       row.disabled = true;
       row.title = blockedTitle(m);
     }
-    row.appendChild(el('span', 'mrow-go', 'Use'));
+    foot.appendChild(el('span', 'mrow-go', 'Use'));
     row.addEventListener('click', (e) => { e.stopPropagation(); selectModel(m); });
   }
+  row.appendChild(foot);
   return row;
 }
 
@@ -3431,6 +3525,39 @@ function blockedTitle(m) {
 
 async function selectModel(m) {
   if (m.active) return;
+  
+  // Check free tier limits for DeepSeek Flash v4.1
+  if (m.id === 'deepseek-v4-flash' && state.billing) {
+    const billing = state.billing;
+    const tier = billing.subscription_tier || 'free';
+    const hasCredits = (billing.credits_micros || 0) > 0;
+    const isFreeTier = tier === 'free' || (!hasCredits && tier !== 'free');
+    
+    if (isFreeTier) {
+      // Check if free tier limits would be exceeded
+      const limits = { requests_per_day: 50, tokens_per_request: 8000, tokens_per_day: 200000 };
+      const used = billing.free_tier_usage || { requests: 0, tokens: 0, date: '' };
+      const today = new Date().toISOString().split('T')[0];
+      const requestsUsed = used.date === today ? used.requests : 0;
+      const tokensUsed = used.date === today ? used.tokens : 0;
+      
+      if (requestsUsed >= limits.requests_per_day) {
+        notice('Free tier limit reached: 50 requests per day. Upgrade for unlimited access.');
+        setView('plan');
+        return;
+      }
+      if (tokensUsed >= limits.tokens_per_day) {
+        notice('Free tier limit reached: 200,000 tokens per day. Upgrade for unlimited access.');
+        setView('plan');
+        return;
+      }
+      // Warn if close to limits
+      if (requestsUsed >= limits.requests_per_day * 0.8 || tokensUsed >= limits.tokens_per_day * 0.8) {
+        notice(`Approaching free tier limits: ${requestsUsed}/50 requests, ${tokensUsed.toLocaleString()}/200,000 tokens today.`);
+      }
+    }
+  }
+  
   if (m.local) {
     // The row is disabled in this state, so this is a guard rather
     // than a path: a model that is not installed must never be
@@ -4327,6 +4454,240 @@ function renderPlan() {
       'Charge history not available: ' + String(e)));
   });
 }
+
+/* ==========================================================================
+   Free tier usage indicator & auto-switch popup (Claude-style)
+   ========================================================================== */
+
+let usageIndicatorEl = null;
+let usagePollTimer = null;
+let autoSwitchPopupShown = false;
+
+/** Create and mount the free tier usage indicator. */
+function mountUsageIndicator() {
+  if (usageIndicatorEl) return;
+  
+  // Create the indicator element
+  usageIndicatorEl = el('div', 'usage-indicator hidden');
+  usageIndicatorEl.innerHTML = `
+    <div class="usage-bar">
+      <div class="usage-fill" style="width: 0%"></div>
+    </div>
+    <div class="usage-text">
+      <span class="usage-label">Free tier</span>
+      <span class="usage-percent">0%</span>
+    </div>
+    <button class="usage-upgrade-btn" aria-label="Upgrade for unlimited">Upgrade</button>
+  `;
+  
+  // Add click handler for upgrade button
+  const upgradeBtn = usageIndicatorEl.querySelector('.usage-upgrade-btn');
+  upgradeBtn.addEventListener('click', () => {
+    setView('plan');
+    // Scroll to subscription section
+    setTimeout(() => {
+      const subCard = document.querySelector('.plan-card:has(.plan-card-title:contains("Subscription"))');
+      if (subCard) subCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 100);
+  });
+  
+  // Insert after the composer or in the header area
+  const composer = els.composer;
+  if (composer && composer.parentNode) {
+    composer.parentNode.insertBefore(usageIndicatorEl, composer.nextSibling);
+  }
+}
+
+/** Update the usage indicator with current free tier usage. */
+function updateUsageIndicator(billing) {
+  if (!billing) {
+    hideUsageIndicator();
+    return;
+  }
+  
+  const percent = billing.free_tier_usage_percent || 0;
+  const isAutoSwitched = billing.is_auto_switched || false;
+  const requestsUsed = billing.free_tier_requests_used || 0;
+  const requestsLimit = billing.free_tier_requests_limit || 50;
+  const tokensUsed = billing.free_tier_tokens_used || 0;
+  const tokensLimit = billing.free_tier_tokens_limit || 200000;
+  
+  // Only show for free tier users or auto-switched subscribers
+  const tier = billing.subscription_tier || 'free';
+  const hasCredits = (billing.credits_micros || 0) > 0;
+  const isFreeTier = tier === 'free' || (!hasCredits && tier !== 'free');
+  
+  if (!isFreeTier && !isAutoSwitched) {
+    hideUsageIndicator();
+    return;
+  }
+  
+  mountUsageIndicator();
+  
+  // Show at 80%+, update every 5%
+  const shouldShow = percent >= 80 || isAutoSwitched;
+  
+  if (shouldShow) {
+    usageIndicatorEl.classList.remove('hidden');
+    
+    // Update progress bar
+    const fill = usageIndicatorEl.querySelector('.usage-fill');
+    if (fill) fill.style.width = percent + '%';
+    
+    // Update text
+    const label = usageIndicatorEl.querySelector('.usage-label');
+    const percentEl = usageIndicatorEl.querySelector('.usage-percent');
+    
+    if (isAutoSwitched) {
+      label.textContent = 'Auto-switched to free tier';
+      percentEl.textContent = requestsUsed + '/' + requestsLimit + ' requests';
+      usageIndicatorEl.classList.add('auto-switched');
+    } else {
+      label.textContent = 'Free tier limit';
+      percentEl.textContent = percent + '% (' + requestsUsed + '/' + requestsLimit + ' requests)';
+      usageIndicatorEl.classList.remove('auto-switched');
+    }
+    
+    // Color coding based on usage
+    usageIndicatorEl.classList.remove('warning', 'danger');
+    if (percent >= 95) {
+      usageIndicatorEl.classList.add('danger');
+    } else if (percent >= 80) {
+      usageIndicatorEl.classList.add('warning');
+    }
+  } else {
+    hideUsageIndicator();
+  }
+  
+  // Show auto-switch popup if needed
+  if (isAutoSwitched && !autoSwitchPopupShown) {
+    showAutoSwitchPopup();
+    autoSwitchPopupShown = true;
+  } else if (!isAutoSwitched) {
+    autoSwitchPopupShown = false;
+  }
+}
+
+/** Hide the usage indicator. */
+function hideUsageIndicator() {
+  if (usageIndicatorEl) {
+    usageIndicatorEl.classList.add('hidden');
+  }
+}
+
+/** Show the auto-switch popup (Claude-style). */
+function showAutoSwitchPopup() {
+  // Remove existing popup if any
+  const existing = document.querySelector('.auto-switch-popup');
+  if (existing) existing.remove();
+  
+  const popup = el('div', 'auto-switch-popup overlay');
+  popup.innerHTML = `
+    <div class="auto-switch-content sheet">
+      <div class="auto-switch-icon">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+      </div>
+      <h2>Switched to free tier</h2>
+      <p>You've used all your subscription credits. We've automatically switched you to <strong>DeepSeek Flash v4.1 (free tier)</strong> with daily limits:</p>
+      <ul class="auto-switch-limits">
+        <li>50 requests per day</li>
+        <li>200,000 tokens per day</li>
+        <li>8,000 tokens per request</li>
+      </ul>
+      <p class="auto-switch-note">Your subscription will reactivate automatically when your billing cycle renews, or you can upgrade now for unlimited access.</p>
+      <div class="auto-switch-actions">
+        <button class="btn ghost" onclick="this.closest('.auto-switch-popup').remove()">Later</button>
+        <button class="btn solid" onclick="closeAutoSwitchPopupAndUpgrade()">Upgrade now</button>
+      </div>
+    </div>
+  `;
+  
+  document.body.appendChild(popup);
+  
+  // Close on backdrop click
+  popup.addEventListener('click', (e) => {
+    if (e.target === popup) closeAutoSwitchPopup();
+  });
+  
+  // Close on Escape
+  const handleEscape = (e) => {
+    if (e.key === 'Escape') {
+      closeAutoSwitchPopup();
+      document.removeEventListener('keydown', handleEscape);
+    }
+  };
+  document.addEventListener('keydown', handleEscape);
+  
+  // Focus trap
+  const focusable = popup.querySelectorAll('button');
+  if (focusable.length) focusable[0].focus();
+}
+
+/** Close the auto-switch popup. */
+function closeAutoSwitchPopup() {
+  const popup = document.querySelector('.auto-switch-popup');
+  if (popup) {
+    popup.classList.add('closing');
+    setTimeout(() => popup.remove(), 200);
+  }
+}
+
+/** Close popup and navigate to plan view. */
+window.closeAutoSwitchPopupAndUpgrade = function() {
+  closeAutoSwitchPopup();
+  setView('plan');
+};
+
+/** Start periodic polling for usage indicator updates. */
+function startUsagePolling() {
+  if (usagePollTimer) return;
+  
+  usagePollTimer = setInterval(async () => {
+    try {
+      const bill = await invoke('billing_status');
+      state.billing = bill;
+      updateUsageIndicator(bill);
+    } catch (e) {
+      // Silently fail - indicator will just not update
+    }
+  }, 30000); // Poll every 30 seconds
+}
+
+/** Stop periodic polling. */
+function stopUsagePolling() {
+  if (usagePollTimer) {
+    clearInterval(usagePollTimer);
+    usagePollTimer = null;
+  }
+}
+
+/** Update refreshPlan to also update usage indicator. */
+const originalRefreshPlan = refreshPlan;
+refreshPlan = async function() {
+  await originalRefreshPlan();
+  if (state.billing) {
+    updateUsageIndicator(state.billing);
+  }
+};
+
+/** Start usage polling when billing becomes available. */
+async function initUsageIndicator() {
+  try {
+    const bill = await invoke('billing_status');
+    state.billing = bill;
+    updateUsageIndicator(bill);
+    startUsagePolling();
+  } catch (e) {
+    // Billing not configured, that's fine
+  }
+}
+
+// Initialize when the app is ready
+setTimeout(initUsageIndicator, 1000);
 
 /** Euros as typed, in integer CENTS. `null` when it is not an amount.
  *
@@ -5489,6 +5850,27 @@ els.footSettings.addEventListener('click', () => { openAccountPop(); });
 els.footAgent.addEventListener('click', () => { openPop('agent'); });
 els.footLogin.addEventListener('click', () => { openAuthModal(); });
 els.accountClose.addEventListener('click', () => { closeAccountPop(); });
+els.accountLangSelect.addEventListener('change', (e) => {
+  state.lang = e.target.value;
+  try { localStorage.setItem('milo_lang', state.lang); } catch (_) {}
+  // Apply the new language across the whole surface (data-i18n nodes,
+  // placeholders, option labels). Persisting the value alone changed
+  // nothing visible; this is what actually re-renders the UI.
+  try { setLanguage(state.lang); } catch (_) {}
+  const sel = els.accountLangSelect;
+  sel.setAttribute('aria-label', 'Language (' + sel.options[sel.selectedIndex].text + ')');
+  closeAccountPop();
+  notice(t('settings.language_changed') || 'Language updated.', 3000);
+});
+$('account-update-badge').addEventListener('click', () => {
+  state.updateAvailable = false;
+  try { localStorage.setItem('milo_update_available', '0'); } catch (_) {}
+  const ub = $('account-update-badge');
+  const fub = $('foot-update-badge');
+  if (ub) ub.hidden = true;
+  if (fub) fub.hidden = true;
+  notice('Update-Hinweis ausgeblendet.', 3000);
+});
 els.authClose.addEventListener('click', () => { closeAuthModal(); });
 
 $('rail-new').addEventListener('click', () => { newChat(); });
@@ -5953,6 +6335,248 @@ window.addEventListener('error', (e) => {
 }, true);
 
 /* ==========================================================================
+   ACCESSIBILITY & ANIMATION ENHANCEMENTS
+   ========================================================================== */
+
+/** Initialize accessibility features */
+function initAccessibility() {
+  // Announce view changes to screen readers
+  const liveRegion = document.createElement('div');
+  liveRegion.className = 'live-region';
+  liveRegion.setAttribute('aria-live', 'polite');
+  liveRegion.setAttribute('aria-atomic', 'true');
+  document.body.appendChild(liveRegion);
+  window.announce = (message) => {
+    liveRegion.textContent = '';
+    setTimeout(() => { liveRegion.textContent = message; }, 50);
+  };
+
+  // Skip link enhancement
+  const skipLink = document.querySelector('.skip');
+  if (skipLink) {
+    skipLink.addEventListener('click', (e) => {
+      const target = document.querySelector(skipLink.getAttribute('href'));
+      if (target) {
+        e.preventDefault();
+        target.focus();
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }
+
+  // Ensure all interactive elements have accessible names
+  document.querySelectorAll('button:not([aria-label]):not([aria-labelledby]):not(:has(svg))').forEach(btn => {
+    if (!btn.textContent.trim() && !btn.querySelector('.vh')) {
+      console.warn('Button missing accessible name:', btn);
+    }
+  });
+
+  // Keyboard navigation for custom components
+  document.querySelectorAll('[role="tab"]').forEach(tab => {
+    tab.addEventListener('keydown', (e) => {
+      const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+      const index = tabs.indexOf(tab);
+      let newIndex = index;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') newIndex = (index + 1) % tabs.length;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') newIndex = (index - 1 + tabs.length) % tabs.length;
+      if (e.key === 'Home') newIndex = 0;
+      if (e.key === 'End') newIndex = tabs.length - 1;
+      if (newIndex !== index) {
+        e.preventDefault();
+        tabs[newIndex].focus();
+        tabs[newIndex].click();
+      }
+    });
+  });
+
+  // Trap focus in modals
+  const trapFocus = (modal) => {
+    const focusable = modal.querySelectorAll(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    );
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    
+    modal.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      if (e.shiftKey) {
+        if (document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
+    
+    first?.focus();
+  };
+
+  // Observe modal open/close for focus trapping
+  const observer = new MutationObserver((mutations) => {
+    mutations.forEach((mutation) => {
+      if (mutation.type === 'attributes' && mutation.attributeName === 'hidden') {
+        const modal = mutation.target;
+        if (modal.classList.contains('dialog') || modal.id === 'auth-modal') {
+          if (!modal.hidden) trapFocus(modal);
+        }
+      }
+    });
+  });
+  
+  document.querySelectorAll('.dialog, #auth-modal').forEach(modal => {
+    observer.observe(modal, { attributes: true, attributeFilter: ['hidden'] });
+  });
+
+  // Reduce motion detection
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  document.body.classList.toggle('reduce-motion', prefersReducedMotion.matches);
+  prefersReducedMotion.addEventListener('change', (e) => {
+    document.body.classList.toggle('reduce-motion', e.matches);
+  });
+
+  // High contrast detection
+  const prefersHighContrast = window.matchMedia('(prefers-contrast: high)');
+  document.body.classList.toggle('high-contrast', prefersHighContrast.matches);
+  prefersHighContrast.addEventListener('change', (e) => {
+    document.body.classList.toggle('high-contrast', e.matches);
+  });
+}
+
+/** Initialize scroll-triggered animations */
+function initScrollAnimations() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Skip animations, just show everything
+    document.querySelectorAll('.scroll-reveal, .scroll-reveal-left, .scroll-reveal-right, .scroll-reveal-scale')
+      .forEach(el => el.classList.add('visible'));
+    return;
+  }
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible');
+        // Unobserve after animation to save resources
+        observer.unobserve(entry.target);
+      }
+    });
+  }, {
+    rootMargin: '0px 0px -50px 0px',
+    threshold: 0.1
+  });
+
+  document.querySelectorAll('.scroll-reveal, .scroll-reveal-left, .scroll-reveal-right, .scroll-reveal-scale')
+    .forEach(el => observer.observe(el));
+}
+
+/** Initialize enhanced keyboard navigation */
+function initKeyboardNavigation() {
+  // Global keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    // Ctrl/Cmd + K for command palette
+    if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      e.preventDefault();
+      const palette = $('#palette');
+      if (palette && !palette.hidden) {
+        palette.hidden = true;
+      } else if (palette) {
+        showPalette();
+      }
+    }
+    
+    // Escape to close modals/popovers
+    if (e.key === 'Escape') {
+      closeAllPopovers();
+      closeModals();
+    }
+    
+    // Ctrl/Cmd + N for new chat
+    if ((e.metaKey || e.ctrlKey) && e.key === 'n') {
+      e.preventDefault();
+      newChat();
+    }
+    
+    // Ctrl/Cmd + T for new tab (in chat)
+    if ((e.metaKey || e.ctrlKey) && e.key === 't') {
+      e.preventDefault();
+      newChat();
+    }
+    
+    // Number keys for view switching (1-9)
+    if (e.altKey && e.key >= '1' && e.key <= '9') {
+      e.preventDefault();
+      const index = parseInt(e.key) - 1;
+      const views = ['chat', 'studios', 'ai-studio', 'models', 'bench', 'tools', 'plugins', 'plan'];
+      if (views[index]) setView(views[index]);
+    }
+  });
+
+  // Arrow key navigation in lists
+  document.querySelectorAll('.project-list, .history-list, .model-list, .effort-list').forEach(list => {
+    list.addEventListener('keydown', (e) => {
+      const items = Array.from(list.querySelectorAll('button, [role="option"], [role="menuitem"]'));
+      const index = items.indexOf(e.target);
+      if (index === -1) return;
+      
+      let newIndex = index;
+      if (e.key === 'ArrowDown') newIndex = Math.min(index + 1, items.length - 1);
+      if (e.key === 'ArrowUp') newIndex = Math.max(index - 1, 0);
+      if (e.key === 'Home') newIndex = 0;
+      if (e.key === 'End') newIndex = items.length - 1;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.target.click();
+        return;
+      }
+      
+      if (newIndex !== index) {
+        e.preventDefault();
+        items[newIndex].focus();
+      }
+    });
+  });
+}
+
+/** Initialize tooltip system */
+function initTooltips() {
+  // Tooltips are handled by CSS, but we can add dynamic positioning here if needed
+  document.querySelectorAll('[data-tooltip]').forEach(el => {
+    el.classList.add('tooltip');
+  });
+}
+
+/** Close all popovers */
+function closeAllPopovers() {
+  document.querySelectorAll('.popover, .pop, [aria-expanded="true"]').forEach(el => {
+    if (el.hidden !== undefined) el.hidden = true;
+    el.setAttribute('aria-expanded', 'false');
+  });
+}
+
+/** Close all modals */
+function closeModals() {
+  document.querySelectorAll('.dialog, #auth-modal').forEach(modal => {
+    if (!modal.hidden) {
+      modal.classList.add('exiting');
+      setTimeout(() => { modal.hidden = true; modal.classList.remove('exiting'); }, 200);
+    }
+  });
+}
+
+/** Show command palette with animation */
+function showPalette() {
+  const palette = $('#palette');
+  if (!palette) return;
+  palette.hidden = false;
+  palette.classList.add('entering');
+  setTimeout(() => palette.classList.remove('entering'), 300);
+  $('#palette-input')?.focus();
+}
+
+/* ==========================================================================
    boot
    ========================================================================== */
 
@@ -6051,6 +6675,23 @@ const MOUNT_ENGINEERING_VIEWS = true;
 
 async function boot() {
   try { applyTheme(localStorage.getItem('milo-theme') || 'light'); } catch (_) { applyTheme('light'); }
+  // Apply the persisted UI language across every [data-i18n] node before
+  // the first paint. Without this the import was dead: the selector wrote
+  // a value nobody read and the surface stayed in the source language.
+  try { setLanguage(state.lang || 'en'); } catch (_) { /* i18n is best-effort */ }
+  // Auto-update indicator: ask the backend once at boot. If a newer
+  // version exists, the bottom-left account chip shows "Update available"
+  // instead of the account name (see refreshAuthUI).
+  try {
+    invoke('update_check').then((res) => {
+      const avail = !!(res && res.available);
+      if (avail !== state.updateAvailable) {
+        state.updateAvailable = avail;
+        try { localStorage.setItem('milo_update_available', avail ? '1' : '0'); } catch (_) {}
+        refreshAuthUI();
+      }
+    }).catch(() => { /* offline / not configured: stay silent */ });
+  } catch (_) { /* invoke not ready */ }
   try { state.voiceOut = localStorage.getItem('milo-voice-out') !== '0'; } catch (_) { /* default on */ }
 
   listen('agent-event', (e) => handleAgentEvent(e.payload));
@@ -6272,6 +6913,13 @@ async function boot() {
   updateWorkRing();
   await loadEffort();
   pollApprovals();
+  
+  // Initialize accessibility and animation enhancements
+  initAccessibility();
+  initScrollAnimations();
+  initKeyboardNavigation();
+  initTooltips();
+  
   dismissSplash();
   els.input.focus();
 }

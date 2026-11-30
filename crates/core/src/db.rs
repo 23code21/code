@@ -554,7 +554,7 @@ impl Db {
             // Both `table` and `column` are compile-time constants in
             // the migration code; the interpolation is safe.
             let sql = format!("ALTER TABLE {table} ADD COLUMN {column} {ty}");
-            sqlx::query(&sql).execute(&self.pool).await?;
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).execute(&self.pool).await?;
         }
         Ok(())
     }

@@ -92,7 +92,7 @@ pub const MAX_PATH_BYTES: usize = 4 * 1024;
 // ENVIRONMENT KEYS
 // ============================================================================
 
-/// The environment variables bootstrap reads. Any `MILO_*` variable
+/// The environment variables bootstrap reads. Any `CODE_*` variable
 /// that bootstrap does not know about is ignored, not an error.
 ///
 /// The list is closed by design. Adding a new env var is a change
@@ -116,120 +116,120 @@ pub const MAX_PATH_BYTES: usize = 4 * 1024;
 pub mod env_keys {
     /// Path to the DeepSeek API key file. Optional; a caller
     /// supplies the key directly if this is unset.
-    pub const DEEPSEEK_KEY: &str = "MILO_DEEPSEEK_KEY";
+    pub const DEEPSEEK_KEY: &str = "CODE_DEEPSEEK_KEY";
 
     /// Path to the DeepSeek base URL override.
-    pub const DEEPSEEK_BASE_URL: &str = "MILO_DEEPSEEK_BASE_URL";
+    pub const DEEPSEEK_BASE_URL: &str = "CODE_DEEPSEEK_BASE_URL";
 
     /// Wall-clock timeout for a DeepSeek request.
-    pub const DEEPSEEK_TIMEOUT_SECS: &str = "MILO_DEEPSEEK_TIMEOUT_SECS";
+    pub const DEEPSEEK_TIMEOUT_SECS: &str = "CODE_DEEPSEEK_TIMEOUT_SECS";
 
     /// DeepSeek model label override. Must resolve to a registry
     /// descriptor or the fabric builds no DeepSeek adapter
     /// (fail-closed). Default is the canonical production model.
-    pub const DEEPSEEK_MODEL: &str = "MILO_DEEPSEEK_MODEL";
+    pub const DEEPSEEK_MODEL: &str = "CODE_DEEPSEEK_MODEL";
 
     /// Muse Spark 1.3 API key (OpenAI-compatible transport).
-    pub const SPARK_KEY: &str = "MILO_SPARK_KEY";
+    pub const SPARK_KEY: &str = "CODE_SPARK_KEY";
 
     /// Muse Spark 1.3 base URL override.
-    pub const SPARK_BASE_URL: &str = "MILO_SPARK_BASE_URL";
+    pub const SPARK_BASE_URL: &str = "CODE_SPARK_BASE_URL";
 
     /// Moonshot/Kimi API key (OpenAI-compatible transport).
-    pub const MOONSHOT_KEY: &str = "MILO_MOONSHOT_KEY";
+    pub const MOONSHOT_KEY: &str = "CODE_MOONSHOT_KEY";
 
     /// Moonshot/Kimi base URL override.
-    pub const MOONSHOT_BASE_URL: &str = "MILO_MOONSHOT_BASE_URL";
+    pub const MOONSHOT_BASE_URL: &str = "CODE_MOONSHOT_BASE_URL";
 
     /// Moonshot/Kimi model label override.
-    pub const MOONSHOT_MODEL: &str = "MILO_MOONSHOT_MODEL";
+    pub const MOONSHOT_MODEL: &str = "CODE_MOONSHOT_MODEL";
 
     /// Free-model gateway base URL (OpenAI-compatible).
-    pub const FREE_MODEL_BASE_URL: &str = "MILO_FREE_MODEL_BASE_URL";
+    pub const FREE_MODEL_BASE_URL: &str = "CODE_FREE_MODEL_BASE_URL";
 
     /// Free-model gateway model label.
-    pub const FREE_MODEL: &str = "MILO_FREE_MODEL";
+    pub const FREE_MODEL: &str = "CODE_FREE_MODEL";
 
     /// Free-model gateway API key. May be empty only for loopback.
-    pub const FREE_MODEL_KEY: &str = "MILO_FREE_MODEL_KEY";
+    pub const FREE_MODEL_KEY: &str = "CODE_FREE_MODEL_KEY";
 
     /// The runtime directory (MicroVM pool scratch space).
-    pub const RUNTIME_DIR: &str = "MILO_RUNTIME_DIR";
+    pub const RUNTIME_DIR: &str = "CODE_RUNTIME_DIR";
 
     /// The state directory (persisted API state, observations,
     /// attestation chain).
-    pub const STATE_DIR: &str = "MILO_STATE_DIR";
+    pub const STATE_DIR: &str = "CODE_STATE_DIR";
 
     /// The checkpoint directory.
-    pub const CHECKPOINT_DIR: &str = "MILO_CHECKPOINT_DIR";
+    pub const CHECKPOINT_DIR: &str = "CODE_CHECKPOINT_DIR";
 
     /// The `tracing_subscriber` filter level.
     pub const LOG: &str = "RUST_LOG";
 
     /// Whether the sandbox should be strict.
-    pub const SANDBOX_STRICT: &str = "MILO_SANDBOX_STRICT";
+    pub const SANDBOX_STRICT: &str = "CODE_SANDBOX_STRICT";
 
     /// Process-tree memory cap (MiB).
-    pub const SANDBOX_MEMORY_MIB: &str = "MILO_SANDBOX_MEMORY_MIB";
+    pub const SANDBOX_MEMORY_MIB: &str = "CODE_SANDBOX_MEMORY_MIB";
 
     /// Process-tree PID cap.
-    pub const SANDBOX_PROCESS_LIMIT: &str = "MILO_SANDBOX_PROCESS_LIMIT";
+    pub const SANDBOX_PROCESS_LIMIT: &str = "CODE_SANDBOX_PROCESS_LIMIT";
 
     /// The default MicroVM backend.
-    pub const DEFAULT_BACKEND: &str = "MILO_DEFAULT_BACKEND";
+    pub const DEFAULT_BACKEND: &str = "CODE_DEFAULT_BACKEND";
 
     /// The Firecracker binary path.
-    pub const FIRECRACKER_BIN: &str = "MILO_FIRECRACKER_BIN";
+    pub const FIRECRACKER_BIN: &str = "CODE_FIRECRACKER_BIN";
 
     /// The QEMU binary path.
-    pub const QEMU_BIN: &str = "MILO_QEMU_BIN";
+    pub const QEMU_BIN: &str = "CODE_QEMU_BIN";
 
     /// The container runtime (`docker` or `podman`).
-    pub const CONTAINER_RUNTIME: &str = "MILO_CONTAINER_RUNTIME";
+    pub const CONTAINER_RUNTIME: &str = "CODE_CONTAINER_RUNTIME";
 
     /// The default container image.
-    pub const CONTAINER_IMAGE: &str = "MILO_CONTAINER_IMAGE";
+    pub const CONTAINER_IMAGE: &str = "CODE_CONTAINER_IMAGE";
 
     /// The organisation id (for team policy resolution).
-    pub const ORG_ID: &str = "MILO_ORG_ID";
+    pub const ORG_ID: &str = "CODE_ORG_ID";
 
     /// The team id.
-    pub const TEAM_ID: &str = "MILO_TEAM_ID";
+    pub const TEAM_ID: &str = "CODE_TEAM_ID";
 
     /// The path to the team policy store.
-    pub const POLICY_STORE: &str = "MILO_POLICY_STORE";
+    pub const POLICY_STORE: &str = "CODE_POLICY_STORE";
 
     /// Path to the Ed25519 signing key.
-    pub const SIGNING_KEY: &str = "MILO_SIGNING_KEY";
+    pub const SIGNING_KEY: &str = "CODE_SIGNING_KEY";
 
     /// Path to the kill-switch file. If the file exists, the
     /// kill switch is engaged.
-    pub const KILL_SWITCH_FILE: &str = "MILO_KILL_SWITCH_FILE";
+    pub const KILL_SWITCH_FILE: &str = "CODE_KILL_SWITCH_FILE";
 
     /// Google OAuth client id (public). Unset = sign-in disabled.
-    pub const GOOGLE_CLIENT_ID: &str = "MILO_GOOGLE_CLIENT_ID";
+    pub const GOOGLE_CLIENT_ID: &str = "CODE_GOOGLE_CLIENT_ID";
 
     /// Google OAuth client secret (never logged, never fingerprinted).
-    pub const GOOGLE_CLIENT_SECRET: &str = "MILO_GOOGLE_CLIENT_SECRET";
+    pub const GOOGLE_CLIENT_SECRET: &str = "CODE_GOOGLE_CLIENT_SECRET";
 
     /// Loopback redirect port for the Google OAuth callback.
-    pub const GOOGLE_REDIRECT_PORT: &str = "MILO_GOOGLE_REDIRECT_PORT";
+    pub const GOOGLE_REDIRECT_PORT: &str = "CODE_GOOGLE_REDIRECT_PORT";
 
     /// Stripe secret key (server-side checkout creation). Unset =
     /// billing honestly unavailable.
-    pub const STRIPE_SECRET_KEY: &str = "MILO_STRIPE_SECRET_KEY";
+    pub const STRIPE_SECRET_KEY: &str = "CODE_STRIPE_SECRET_KEY";
 
     /// Stripe publishable key (client-side display only).
-    pub const STRIPE_PUBLISHABLE_KEY: &str = "MILO_STRIPE_PUBLISHABLE_KEY";
+    pub const STRIPE_PUBLISHABLE_KEY: &str = "CODE_STRIPE_PUBLISHABLE_KEY";
 
     /// Stripe price ids per plan.
-    pub const STRIPE_PRICE_STARTER: &str = "MILO_STRIPE_PRICE_STARTER";
-    pub const STRIPE_PRICE_PRO: &str = "MILO_STRIPE_PRICE_PRO";
-    pub const STRIPE_PRICE_TEAM: &str = "MILO_STRIPE_PRICE_TEAM";
+    pub const STRIPE_PRICE_STARTER: &str = "CODE_STRIPE_PRICE_STARTER";
+    pub const STRIPE_PRICE_PRO: &str = "CODE_STRIPE_PRICE_PRO";
+    pub const STRIPE_PRICE_TEAM: &str = "CODE_STRIPE_PRICE_TEAM";
 
     /// Checkout redirect targets.
-    pub const BILLING_SUCCESS_URL: &str = "MILO_BILLING_SUCCESS_URL";
-    pub const BILLING_CANCEL_URL: &str = "MILO_BILLING_CANCEL_URL";
+    pub const BILLING_SUCCESS_URL: &str = "CODE_BILLING_SUCCESS_URL";
+    pub const BILLING_CANCEL_URL: &str = "CODE_BILLING_CANCEL_URL";
 }
 
 /// The canonical list of env var names bootstrap reads, in a stable

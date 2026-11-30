@@ -101,7 +101,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use milo_core::phase1_proof::{self, Phase1ProofConfig};
+use code_core::phase1_proof::{self, Phase1ProofConfig};
 
 /// Exit code for an internal error: the proof could not run at all.
 const EXIT_INTERNAL: u8 = 2;

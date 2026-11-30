@@ -958,6 +958,36 @@ impl Provider {
         }
     }
 
+    /// Override the model label on a DeepSeek provider.
+    ///
+    /// Exists for the desktop's model picker: the user can switch between
+    /// current DeepSeek models without restarting the app or editing the
+    /// environment. Returns `self` unchanged for every other transport,
+    /// because a cloud model's label is bound to its price table and a
+    /// UI swap there would make the price not match the call.
+    pub fn with_deepseek_model(&self, model: &str) -> Self {
+        let m = truncate(model.to_string(), MAX_MODEL_LABEL_BYTES);
+        if m.trim().is_empty() {
+            return self.clone();
+        }
+        match self.clone() {
+            Self::DeepSeek {
+                base_url,
+                api_key,
+                client,
+                request_timeout,
+                ..
+            } => Self::DeepSeek {
+                base_url,
+                api_key,
+                model: m,
+                client,
+                request_timeout,
+            },
+            other => other,
+        }
+    }
+
     /// Bind a model through the canonical model fabric (R1).
     ///
     /// `handle` comes from [`crate::model_fabric::ModelFabric`], so the

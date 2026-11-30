@@ -1,37 +1,37 @@
 # ============================================================================
-# Milo CLI — the `milo` binary
+# code CLI — the `code` binary
 # ============================================================================
 #
-# A thin, honest driver over `MiloKernel`. Every subcommand either:
+# A thin, honest driver over `CodeKernel`. Every subcommand either:
 #
-#   * reads a `MiloKernel` status or a Phase-1 proof report, or
+#   * reads a `CodeKernel` status or a Phase-1 proof report, or
 #   * delegates one mutating operation to the kernel, or
 #   * prints help.
 #
 # There is no business logic in this crate. All of it lives in
-# `milo-core`.
+# `code-core`.
 #
 # Every dependency is inherited from the workspace. There are no
 # CLI-specific version pins.
 # ============================================================================
 
 [package]
-name = "milo-cli"
+name = "code-cli"
 version.workspace = true
 edition.workspace = true
 license-file.workspace = true
 rust-version.workspace = true
 publish.workspace = true
-description = "The Milo command-line interface."
+description = "The code command-line interface."
 
 [[bin]]
-name = "milo"
+name = "code"
 path = "src/main.rs"
 
 [dependencies]
 regex.workspace = true
 # The engine.
-milo-core = { path = "../core" }
+code-core = { path = "../core" }
 
 # Runtime.
 tokio.workspace = true

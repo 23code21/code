@@ -182,7 +182,7 @@ async fn converge(pool: &SqlitePool) -> Result<(), String> {
             continue;
         }
         let stmt = format!("ALTER TABLE {table} ADD COLUMN {column} {ddl}");
-        if let Err(e) = sqlx::query(&stmt).execute(pool).await {
+        if let Err(e) = sqlx::query(sqlx::AssertSqlSafe(stmt.as_str())).execute(pool).await {
             let text = e.to_string();
             // Another process won the race and added it first. That is the
             // outcome we wanted, so it is not an error.
@@ -579,7 +579,7 @@ impl StudioStore {
                  ORDER BY p.updated_at DESC LIMIT ?"
             )
         };
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(&owner)
             .bind(limit)
             .fetch_all(self.pool())
@@ -607,10 +607,10 @@ impl StudioStore {
         self.ensure_schema().await?;
         let owner = require_owner(owner_id)?;
         let limit = limit.clamp(1, usize::try_from(MAX_PROJECT_ROWS).unwrap_or(usize::MAX)) as i64;
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{PROJECT_SELECT} WHERE p.owner_id = ? AND p.archived_at IS NOT NULL \
              ORDER BY p.updated_at DESC LIMIT ?",
-        ))
+        ).as_str()))
         .bind(&owner)
         .bind(limit)
         .fetch_all(self.pool())
@@ -1127,12 +1127,12 @@ impl StudioStore {
 
         // Refuse while a job could still be in flight.
         if let Some(vp) = self.backing_video_project(&owner, project_id).await? {
-            let open: i64 = sqlx::query_scalar(&format!(
+            let open: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT COUNT(*) FROM video_jobs
                   WHERE project_id = ? AND owner_id = ?
                     AND state NOT IN ({})",
                 crate::video_studio::TERMINAL_STATES
-            ))
+            ).as_str()))
             .bind(vp)
             .bind(&owner)
             .fetch_one(self.pool())
@@ -1367,10 +1367,10 @@ impl StudioStore {
     ) -> Result<Vec<StudioShot>> {
         self.ensure_schema().await?;
         let owner = require_owner(owner_id)?;
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{SHOT_SELECT} WHERE s.project_id = ? AND p.owner_id = ?
              ORDER BY s.scene_id ASC, s.ordinal ASC LIMIT ?"
-        ))
+        ).as_str()))
         .bind(project_id)
         .bind(&owner)
         .bind(MAX_SHOT_ROWS)

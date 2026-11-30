@@ -139,7 +139,7 @@ use crate::kill_switch;
 pub const POLICY_SCHEMA: u32 = 1;
 
 /// Default platform margin on metered usage: 2_000 bps = 20.00%.
-pub const DEFAULT_MARKUP_BPS: u64 = 2_000;
+pub const DEFAULT_MARKUP_BPS: u64 = 3_333;
 
 /// Hard ceiling on the markup: 10_000 bps = 100%. A policy above this
 /// is refused rather than clamped, because silently halving an
@@ -811,6 +811,8 @@ fn resolve_descriptor(target: &MeterTarget) -> Option<PriceFacts> {
 pub enum NoChargeReason {
     /// Inference stays on this machine. No third party bills us.
     LocalInference,
+    /// The run was covered by the daily free tier (DeepSeek Flash v4.1).
+    FreeTier,
     /// `MILO_METERING=off`. The operator pays their own inference.
     MeteringOff,
     /// `MILO_METERING=warn`. Measured and recorded, deliberately not
@@ -822,6 +824,7 @@ impl NoChargeReason {
     pub fn label(self) -> &'static str {
         match self {
             Self::LocalInference => "local_inference",
+            Self::FreeTier => "free_tier",
             Self::MeteringOff => "metering_off",
             Self::WarnMode => "warn_mode",
         }

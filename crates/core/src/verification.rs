@@ -1778,7 +1778,7 @@ async fn run_migration_phases(
 
     let mut applied_up = 0u32;
     for (i, stmt) in up.iter().enumerate() {
-        sqlx::query(stmt)
+        sqlx::query(sqlx::AssertSqlSafe(stmt.as_str()))
             .execute(pool)
             .await
             .with_context(|| format!("up statement #{i} failed"))?;
@@ -1787,7 +1787,7 @@ async fn run_migration_phases(
 
     let mut applied_seed = 0u32;
     for (i, stmt) in seed.iter().enumerate() {
-        sqlx::query(stmt)
+        sqlx::query(sqlx::AssertSqlSafe(stmt.as_str()))
             .execute(pool)
             .await
             .with_context(|| format!("seed statement #{i} failed"))?;
@@ -1796,7 +1796,7 @@ async fn run_migration_phases(
 
     let mut checked = 0u32;
     for (i, inv) in invariants.iter().enumerate() {
-        let row = sqlx::query(&inv.query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(inv.query.as_str()))
             .fetch_one(pool)
             .await
             .with_context(|| format!("invariant #{i} did not return exactly one row"))?;
@@ -1813,7 +1813,7 @@ async fn run_migration_phases(
     }
 
     for (i, stmt) in down.iter().enumerate() {
-        sqlx::query(stmt)
+        sqlx::query(sqlx::AssertSqlSafe(stmt.as_str()))
             .execute(pool)
             .await
             .with_context(|| format!("down statement #{i} failed"))?;

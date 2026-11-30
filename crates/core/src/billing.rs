@@ -11,8 +11,8 @@
 //   silent minting: `consume` refuses when the balance is
 //   insufficient, and `grant` requires a non-empty reason.
 // — Stripe is configuration-gated. `stripe_config()` returns `None`
-//   unless `MILO_STRIPE_SECRET_KEY` (and, for checkout,
-//   `MILO_STRIPE_PRICE_<PLAN>`) is set and non-empty. Every public
+//   unless `CODE_STRIPE_SECRET_KEY` (and, for checkout,
+//   `CODE_STRIPE_PRICE_<PLAN>`) is set and non-empty. Every public
 //   Stripe path returns `BillingError::NotConfigured` when unguarded.
 //   The UI must render that as "billing unavailable", never as a
 //   fake success.
@@ -52,6 +52,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::file_lock::FileLock;
+use crate::model_catalog::FreeTierLimits;
 
 pub const BILLING_FILE_NAME: &str = "billing.json";
 pub const MAX_TRANSACTIONS: usize = 500;
@@ -125,6 +126,183 @@ impl Plan {
     }
 }
 
+/// Subscription tiers (custom: +++ 5000€, ++ 10000€, + 25000€).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubscriptionTier {
+    Free,
+    PlusPlusPlus,
+    PlusPlus,
+    Plus,
+}
+
+impl SubscriptionTier {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Free => "free",
+            Self::PlusPlusPlus => "+++",
+            Self::PlusPlus => "++",
+            Self::Plus => "+",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Free => "Free",
+            Self::PlusPlusPlus => "+++ (5000€/mo)",
+            Self::PlusPlus => "++ (10000€/mo)",
+            Self::Plus => "+ (25000€/mo)",
+        }
+    }
+
+    pub fn price_cents(self) -> u64 {
+        match self {
+            Self::Free => 0,
+            Self::PlusPlusPlus => 500_000,
+            Self::PlusPlus => 1_000_000,
+            Self::Plus => 2_500_000,
+        }
+    }
+
+    /// Credits granted by one month of this tier, in micro-EUR.
+    ///
+    /// One credit is worth €0.10 (10 credits per euro), so a €100
+    /// subscription grants 1,000 credits — exactly the face value of the
+    /// payment. The 25% platform margin is realised in the metering
+    /// markup (see `metering::DEFAULT_MARKUP_BPS`), never by shrinking
+    /// the customer's balance.
+    pub fn credits_micros(self) -> u64 {
+        self.price_cents().saturating_mul(10_000)
+    }
+
+    /// The part of the face value that funds model inference (75%).
+    pub fn deepseek_value_micros(self) -> u64 {
+        self.credits_micros() * 3 / 4
+    }
+
+    /// The platform margin included in the face value (25%).
+    pub fn platform_margin_micros(self) -> u64 {
+        self.credits_micros() / 4
+    }
+
+    /// Custom model profiles are a +++ tier capability.
+    pub fn allows_custom_models(self) -> bool {
+        matches!(self, Self::PlusPlusPlus | Self::PlusPlus | Self::Plus)
+    }
+
+    pub fn priority_support(self) -> bool {
+        matches!(self, Self::PlusPlusPlus | Self::PlusPlus | Self::Plus)
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_lowercase().as_str() {
+            "free" => Some(Self::Free),
+            "+++" => Some(Self::PlusPlusPlus),
+            "++" => Some(Self::PlusPlus),
+            "+" => Some(Self::Plus),
+            _ => None,
+        }
+    }
+
+    pub fn paid_tiers() -> &'static [Self] {
+        &[
+            Self::PlusPlusPlus,
+            Self::PlusPlus,
+            Self::Plus,
+        ]
+    }
+}
+
+/// Billing cycle for subscriptions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BillingCycle {
+    Monthly,
+    Yearly,
+}
+
+impl BillingCycle {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Monthly => "monthly",
+            Self::Yearly => "yearly",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Monthly => "Monthly",
+            Self::Yearly => "Yearly (20% off)",
+        }
+    }
+
+    pub fn months(self) -> u64 {
+        match self {
+            Self::Monthly => 1,
+            Self::Yearly => 12,
+        }
+    }
+
+    /// Discount factor for yearly (0.8 = 20% off 12 months).
+    pub fn price_factor(self) -> f64 {
+        match self {
+            Self::Monthly => 1.0,
+            Self::Yearly => 0.8,
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_lowercase().as_str() {
+            "monthly" => Some(Self::Monthly),
+            "yearly" => Some(Self::Yearly),
+            _ => None,
+        }
+    }
+
+    pub fn all() -> &'static [Self] {
+        &[Self::Monthly, Self::Yearly]
+    }
+}
+
+impl SubscriptionTier {
+    /// Effective monthly price in cents for a given billing cycle.
+    pub fn effective_price_cents(self, cycle: BillingCycle) -> u64 {
+        let monthly = self.price_cents();
+        match cycle {
+            BillingCycle::Monthly => monthly,
+            BillingCycle::Yearly => (monthly as f64 * 12.0 * cycle.price_factor()).round() as u64,
+        }
+    }
+
+    /// Total credits granted for the billing cycle (monthly credits * months).
+    pub fn cycle_credits_micros(self, cycle: BillingCycle) -> u64 {
+        self.credits_micros() * cycle.months()
+    }
+
+    /// DeepSeek value for the billing cycle (75% of cycle credits).
+    pub fn cycle_deepseek_value_micros(self, cycle: BillingCycle) -> u64 {
+        self.cycle_credits_micros(cycle) * 3 / 4
+    }
+
+    /// Platform margin for the billing cycle (25% of cycle credits).
+    pub fn cycle_platform_margin_micros(self, cycle: BillingCycle) -> u64 {
+        self.cycle_credits_micros(cycle) / 4
+    }
+
+    /// Stripe price ID env var key for this tier + cycle.
+    pub fn stripe_price_env_key(self, cycle: BillingCycle) -> &'static str {
+        match (self, cycle) {
+            (Self::PlusPlusPlus, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_PLUSPLUSPLUS_MONTHLY",
+            (Self::PlusPlusPlus, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_PLUSPLUSPLUS_YEARLY",
+            (Self::PlusPlus, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_PLUSPLUS_MONTHLY",
+            (Self::PlusPlus, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_PLUSPLUS_YEARLY",
+            (Self::Plus, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_PLUS_MONTHLY",
+            (Self::Plus, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_PLUS_YEARLY",
+            _ => "CODE_STRIPE_PRICE_UNKNOWN",
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // CREDIT TOP-UPS (prepaid balance for metered model usage)
 // ---------------------------------------------------------------------------
@@ -137,8 +315,13 @@ impl Plan {
 // `unit_amount` in cents) so the charged amount is exactly the labeled
 // total — no pre-created price id can drift from the label.
 
-/// Platform fee on credit top-ups, in basis points (5.00%).
-pub const CREDIT_FEE_BPS: u64 = 500;
+/// Platform fee on credit top-ups, in basis points (0.00%).
+///
+/// Top-ups grant their full face value. The 25% platform margin is
+/// realised in the metering markup, so the customer sees one honest
+/// number: €100 buys 1,000 credits, and the margin is inside the price
+/// of model usage rather than a second charge at checkout.
+pub const CREDIT_FEE_BPS: u64 = 0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CreditPack {
@@ -432,9 +615,54 @@ pub struct CreditReservation {
     pub at_unix: i64,
 }
 
+/// Free tier usage tracking (daily reset).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FreeTierUsage {
+    pub date: String, // YYYY-MM-DD
+    pub requests: u32,
+    pub tokens: u32,
+}
+
+impl Default for FreeTierUsage {
+    fn default() -> Self {
+        Self {
+            date: chrono::Utc::now().format("%Y-%m-%d").to_string(),
+            requests: 0,
+            tokens: 0,
+        }
+    }
+}
+
+impl FreeTierUsage {
+    /// Reset if date has changed (new day).
+    pub fn maybe_reset(&mut self) {
+        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        if self.date != today {
+            self.date = today;
+            self.requests = 0;
+            self.tokens = 0;
+        }
+    }
+
+    /// Check if a request would exceed limits.
+    pub fn would_exceed(&self, limits: &FreeTierLimits, estimated_tokens: u32) -> bool {
+        self.requests + 1 > limits.requests_per_day
+            || self.tokens + estimated_tokens > limits.tokens_per_day
+            || estimated_tokens > limits.tokens_per_request
+    }
+
+    /// Record a request.
+    pub fn record(&mut self, tokens: u32) {
+        self.requests += 1;
+        self.tokens += tokens;
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BillingState {
     pub plan: String,
+    pub subscription_tier: String,
+    pub billing_cycle: String,
     pub credits_micros: i64,
     #[serde(default)]
     pub transactions: Vec<CreditTx>,
@@ -449,18 +677,36 @@ pub struct BillingState {
     /// predates chaining (see `ChainVerdict::Unanchored`).
     #[serde(default)]
     pub chain_head: String,
+    /// Free tier usage (daily limits for DeepSeek Flash v4.1).
+    #[serde(default)]
+    pub free_tier_usage: FreeTierUsage,
+    /// Stripe subscription id once a subscription checkout is confirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stripe_subscription_id: Option<String>,
+    /// End of the subscription period whose credits were last granted.
+    #[serde(default)]
+    pub subscription_period_end_unix: i64,
+    /// Last known Stripe subscription status (`active`, `past_due`, ...).
+    #[serde(default)]
+    pub subscription_status: String,
 }
 
 impl Default for BillingState {
     fn default() -> Self {
         Self {
             plan: "starter".into(),
+            subscription_tier: SubscriptionTier::Free.id().into(),
+            billing_cycle: BillingCycle::Monthly.id().into(),
             credits_micros: 0,
             transactions: Vec::new(),
             customer_id: None,
             updated_at_unix: 0,
             reservations: Vec::new(),
             chain_head: String::new(),
+            free_tier_usage: FreeTierUsage::default(),
+            stripe_subscription_id: None,
+            subscription_period_end_unix: 0,
+            subscription_status: String::new(),
         }
     }
 }
@@ -488,11 +734,53 @@ impl BillingState {
     pub fn reservation_for(&self, run_id: &str) -> Option<&CreditReservation> {
         self.reservations.iter().find(|r| r.run_id == run_id)
     }
+
+    /// Check and record free tier usage for DeepSeek Flash v4.1.
+    /// Returns (allowed, usage_percent, should_auto_switch).
+    /// - allowed: whether the request can proceed
+    /// - usage_percent: current usage as percentage of daily limit (0-100)
+    /// - should_auto_switch: true if subscriber exhausted credits and should switch to free tier
+    pub fn check_free_tier_usage(
+        &mut self,
+        estimated_tokens: u32,
+    ) -> (bool, u8, bool) {
+        let limits = FreeTierLimits::deepseek_flash_v4_1();
+        self.free_tier_usage.maybe_reset();
+        
+        let tier = SubscriptionTier::parse(&self.subscription_tier).unwrap_or(SubscriptionTier::Free);
+        
+        // Subscriber with credits: no free tier limits
+        if tier != SubscriptionTier::Free && self.available_micros() > 0 {
+            return (true, 0, false);
+        }
+        
+        // Subscriber without credits: auto-switch to free tier
+        if tier != SubscriptionTier::Free && self.available_micros() == 0 {
+            let would_exceed = self.free_tier_usage.would_exceed(&limits, estimated_tokens);
+            let usage_percent = ((self.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
+            return (!would_exceed, usage_percent.min(100), true);
+        }
+        
+        // Free tier user: check limits
+        let would_exceed = self.free_tier_usage.would_exceed(&limits, estimated_tokens);
+        let usage_percent = ((self.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
+        (!would_exceed, usage_percent.min(100), false)
+    }
+
+    /// Record free tier usage after a successful request.
+    pub fn record_free_tier_usage(&mut self, tokens: u32) {
+        self.free_tier_usage.maybe_reset();
+        self.free_tier_usage.record(tokens);
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BillingStatus {
     pub plan: String,
+    pub subscription_tier: String,
+    pub billing_cycle: String,
+    pub subscription_tier_label: String,
+    pub subscription_tier_price_cents: u64,
     pub credits_micros: i64,
     pub credits_label: String,
     pub stripe_configured: bool,
@@ -501,6 +789,23 @@ pub struct BillingStatus {
     pub packs: Vec<PackInfo>,
     /// Platform fee on top-ups in basis points (500 = 5.00%).
     pub fee_bps: u64,
+    /// Subscription tiers available (Claude-like: €20/50/100/250/500/1000)
+    pub subscription_tiers: Vec<SubscriptionTierInfo>,
+    /// Free tier usage info (for DeepSeek Flash v4.1).
+    pub free_tier_usage_percent: u8,
+    pub free_tier_requests_used: u32,
+    pub free_tier_requests_limit: u32,
+    pub free_tier_tokens_used: u32,
+    pub free_tier_tokens_limit: u32,
+    pub is_auto_switched: bool,
+    /// Last known Stripe subscription status.
+    pub subscription_status: String,
+    /// End of the paid period, unix seconds (0 when none).
+    pub subscription_period_end_unix: i64,
+    /// True while Stripe reports an active/trialing subscription.
+    pub subscription_active: bool,
+    /// True when a Stripe customer is linked and the portal can open.
+    pub customer_portal_available: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -510,9 +815,34 @@ pub struct PlanInfo {
     pub credits_label: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubscriptionTierInfo {
+    pub id: String,
+    pub label: String,
+    pub price_cents: u64,
+    pub credits_micros: u64,
+    pub deepseek_value_micros: u64,
+    pub platform_margin_micros: u64,
+    pub allows_custom_models: bool,
+    pub priority_support: bool,
+    /// Available billing cycles for this tier.
+    pub billing_cycles: Vec<BillingCycleInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BillingCycleInfo {
+    pub id: String,
+    pub label: String,
+    pub price_cents: u64,
+    pub credits_micros: u64,
+    pub deepseek_value_micros: u64,
+    pub platform_margin_micros: u64,
+    pub discount_percent: u8,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum BillingError {
-    #[error("billing is not configured (set MILO_STRIPE_SECRET_KEY and MILO_STRIPE_PRICE_<PLAN>)")]
+    #[error("billing is not configured (set CODE_STRIPE_SECRET_KEY and CODE_STRIPE_PRICE_<PLAN>)")]
     NotConfigured,
     #[error("unknown plan: {0}")]
     UnknownPlan(String),
@@ -534,7 +864,7 @@ fn billing_path(dir: &Path) -> PathBuf {
     dir.join(BILLING_FILE_NAME)
 }
 
-fn non_empty_env(key: &str) -> Option<String> {
+pub fn non_empty_env(key: &str) -> Option<String> {
     let v = std::env::var(key).ok()?;
     let t = v.trim().to_string();
     if t.is_empty() {
@@ -551,50 +881,43 @@ pub struct StripeConfig {
 }
 
 pub fn stripe_config() -> Option<StripeConfig> {
-    non_empty_env("MILO_STRIPE_SECRET_KEY").map(|secret_key| StripeConfig { secret_key })
+    non_empty_env("CODE_STRIPE_SECRET_KEY").map(|secret_key| StripeConfig { secret_key })
 }
 
 pub fn price_id_for(plan: Plan) -> Option<String> {
     let key = match plan {
-        Plan::Starter => "MILO_STRIPE_PRICE_STARTER",
-        Plan::Pro => "MILO_STRIPE_PRICE_PRO",
-        Plan::Team => "MILO_STRIPE_PRICE_TEAM",
+        Plan::Starter => "CODE_STRIPE_PRICE_STARTER",
+        Plan::Pro => "CODE_STRIPE_PRICE_PRO",
+        Plan::Team => "CODE_STRIPE_PRICE_TEAM",
     };
     non_empty_env(key)
 }
 
+/// One credit is €0.10, i.e. 100,000 micro-EUR.
+pub const MICROS_PER_CREDIT: i64 = 100_000;
+
+/// Format a balance in credits, two decimals.
 pub fn credits_label(micros: i64) -> String {
-    let euros = micros as f64 / 1_000_000.0;
-    format!("{euros:.2} cr")
+    format!("{:.2} cr", micros as f64 / MICROS_PER_CREDIT as f64)
 }
 
-/// Format a credit amount with cent precision, sign included.
+/// Format a signed credit amount for a ledger line.
 ///
-/// `credits_label` prints a balance for the UI. This prints a signed
-/// amount for a ledger line, where the sign is the whole point (a
-/// debit must never render as a credit). Kept as one definition so
-/// the desktop, the CLI, and the ledger summary cannot drift.
+/// Credits are the customer-facing unit (10 credits = €1). Two decimals
+/// of a credit is €0.001; a metered run can cost less than that, so
+/// [`format_credits_exact`] adds the raw micro figure when rounding would
+/// hide the charge.
 pub fn format_credits(micros: i64) -> String {
     let neg = micros < 0;
     let abs = micros.unsigned_abs();
-    // Round to the nearest two decimals, half away from zero.
-    //
-    // Truncation lost the amount: 5_000 micro printed as "0.00 cr" — a
-    // charge of half a cent that reads as no charge at all — and
-    // 999_999 micro printed as "0.99 cr" instead of "1.00 cr".
-    //
-    // The companion `format_credits_exact` shows the exact figure only
-    // BELOW 5_000, and 5_000 is precisely where a rounded two-decimal
-    // form stops being 0.00. With truncation that boundary was 10_000,
-    // so the two functions disagreed about where the readable form
-    // starts losing money — and the region between them (5_000 to
-    // 9_999) was displayed as a zero charge with no exact figure.
-    let rounded = abs + 5_000;
+    let rounded = abs + 500;
+    let whole = rounded / MICROS_PER_CREDIT as u64;
+    let frac = (rounded % MICROS_PER_CREDIT as u64) / 1_000;
     format!(
         "{}{}.{:02} cr",
         if neg { "-" } else { "" },
-        rounded / 1_000_000,
-        (rounded % 1_000_000) / 10_000
+        whole,
+        frac
     )
 }
 
@@ -613,7 +936,7 @@ pub fn format_credits(micros: i64) -> String {
 /// 1.50 cr still reads "1.50 cr" and nothing else.
 pub fn format_credits_exact(micros: i64) -> String {
     let rounded = format_credits(micros);
-    if micros != 0 && micros.abs() < 5_000 {
+    if micros != 0 && micros.abs() < 500 {
         return format!("{rounded} ({} micro)", micros.abs());
     }
     rounded
@@ -669,7 +992,7 @@ fn push_tx(state: &mut BillingState, delta: i64, reason: &str) {
     }
 }
 
-async fn load_state(dir: &Path) -> BillingState {
+pub async fn load_state(dir: &Path) -> BillingState {
     let path = billing_path(dir);
     let Ok(raw) = tokio::fs::read(&path).await else {
         return BillingState::default();
@@ -691,7 +1014,7 @@ pub async fn read_state(dir: &Path) -> BillingState {
     load_state(dir).await
 }
 
-async fn save_state(dir: &Path, state: &BillingState) -> Result<()> {
+pub async fn save_state(dir: &Path, state: &BillingState) -> Result<()> {
     let raw = serde_json::to_vec_pretty(state)?;
     tokio::fs::create_dir_all(dir)
         .await
@@ -752,10 +1075,32 @@ async fn ledger_lock(dir: &Path) -> Result<FileLock, BillingError> {
 }
 
 pub async fn status(dir: &Path) -> BillingStatus {
-    let st = load_state(dir).await;
+    let mut st = load_state(dir).await;
     let configured = stripe_config().is_some();
+    let current_tier = SubscriptionTier::parse(&st.subscription_tier).unwrap_or(SubscriptionTier::Free);
+    let current_cycle = BillingCycle::parse(&st.billing_cycle).unwrap_or(BillingCycle::Monthly);
+    
+    // Calculate free tier usage for status display
+    let limits = FreeTierLimits::deepseek_flash_v4_1();
+    st.free_tier_usage.maybe_reset();
+    
+    let (free_usage_percent, is_auto_switched) = if current_tier == SubscriptionTier::Free {
+        let usage = ((st.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
+        (usage.min(100), false)
+    } else if st.available_micros() == 0 {
+        // Subscriber auto-switched to free tier
+        let usage = ((st.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
+        (usage.min(100), true)
+    } else {
+        (0, false)
+    };
+    
     BillingStatus {
         plan: st.plan,
+        subscription_tier: st.subscription_tier,
+        billing_cycle: st.billing_cycle,
+        subscription_tier_label: current_tier.label().into(),
+        subscription_tier_price_cents: current_tier.effective_price_cents(current_cycle),
         credits_micros: st.credits_micros,
         credits_label: credits_label(st.credits_micros),
         stripe_configured: configured,
@@ -779,6 +1124,50 @@ pub async fn status(dir: &Path) -> BillingStatus {
             })
             .collect(),
         fee_bps: CREDIT_FEE_BPS,
+        subscription_tiers: SubscriptionTier::paid_tiers()
+            .iter()
+            .map(|t| {
+                let cycles = BillingCycle::all()
+                    .iter()
+                    .map(|c| BillingCycleInfo {
+                        id: c.id().into(),
+                        label: c.label().into(),
+                        price_cents: t.effective_price_cents(*c),
+                        credits_micros: t.cycle_credits_micros(*c),
+                        deepseek_value_micros: t.cycle_deepseek_value_micros(*c),
+                        platform_margin_micros: t.cycle_platform_margin_micros(*c),
+                        discount_percent: match c {
+                            BillingCycle::Monthly => 0,
+                            BillingCycle::Yearly => 20,
+                        },
+                    })
+                    .collect();
+                SubscriptionTierInfo {
+                    id: t.id().into(),
+                    label: t.label().into(),
+                    price_cents: t.price_cents(),
+                    credits_micros: t.credits_micros(),
+                    deepseek_value_micros: t.deepseek_value_micros(),
+                    platform_margin_micros: t.platform_margin_micros(),
+                    allows_custom_models: t.allows_custom_models(),
+                    priority_support: t.priority_support(),
+                    billing_cycles: cycles,
+                }
+            })
+            .collect(),
+        free_tier_usage_percent: free_usage_percent,
+        free_tier_requests_used: st.free_tier_usage.requests,
+        free_tier_requests_limit: limits.requests_per_day,
+        free_tier_tokens_used: st.free_tier_usage.tokens,
+        free_tier_tokens_limit: limits.tokens_per_day,
+        is_auto_switched,
+        subscription_status: st.subscription_status.clone(),
+        subscription_period_end_unix: st.subscription_period_end_unix,
+        subscription_active: matches!(
+            st.subscription_status.as_str(),
+            "active" | "trialing" | "past_due"
+        ) && st.stripe_subscription_id.is_some(),
+        customer_portal_available: st.customer_id.is_some(),
     }
 }
 
@@ -1121,7 +1510,7 @@ pub struct CheckoutSession {
 /// Shared session POST + response validation. Both the subscription
 /// path (pre-created price id) and the credit-pack path (`price_data`)
 /// funnel through here, so the URL/id checks exist exactly once.
-async fn post_checkout_session(
+pub async fn post_checkout_session(
     cfg: &StripeConfig,
     form: Vec<(String, String)>,
 ) -> std::result::Result<CheckoutSession, BillingError> {
@@ -1162,9 +1551,9 @@ async fn post_checkout_session(
 }
 
 /// Creates a real Stripe Checkout Session for `plan` and returns the
-/// hosted `url` plus the session `id`. Requires `MILO_STRIPE_SECRET_KEY` +
-/// `MILO_STRIPE_PRICE_<PLAN>` + a success/cancel URL pair
-/// (`MILO_BILLING_SUCCESS_URL` / `MILO_BILLING_CANCEL_URL`, falling
+/// hosted `url` plus the session `id`. Requires `CODE_STRIPE_SECRET_KEY` +
+/// `CODE_STRIPE_PRICE_<PLAN>` + a success/cancel URL pair
+/// (`CODE_BILLING_SUCCESS_URL` / `CODE_BILLING_CANCEL_URL`, falling
 /// back to loopback). The caller opens the URL in the system browser.
 pub async fn create_checkout_session(
     plan: Plan,
@@ -1172,9 +1561,9 @@ pub async fn create_checkout_session(
 ) -> std::result::Result<CheckoutSession, BillingError> {
     let cfg = stripe_config().ok_or(BillingError::NotConfigured)?;
     let price = price_id_for(plan).ok_or(BillingError::NotConfigured)?;
-    let success_url = non_empty_env("MILO_BILLING_SUCCESS_URL")
+    let success_url = non_empty_env("CODE_BILLING_SUCCESS_URL")
         .unwrap_or_else(|| "http://127.0.0.1:17123/billing/success".into());
-    let cancel_url = non_empty_env("MILO_BILLING_CANCEL_URL")
+    let cancel_url = non_empty_env("CODE_BILLING_CANCEL_URL")
         .unwrap_or_else(|| "http://127.0.0.1:17123/billing/cancel".into());
     let mut form: Vec<(String, String)> = vec![
         ("mode".into(), "subscription".into()),
@@ -1203,15 +1592,19 @@ pub async fn create_pack_checkout_session(
     customer_email: Option<&str>,
 ) -> std::result::Result<CheckoutSession, BillingError> {
     let cfg = stripe_config().ok_or(BillingError::NotConfigured)?;
-    let success_url = non_empty_env("MILO_BILLING_SUCCESS_URL")
+    let success_url = non_empty_env("CODE_BILLING_SUCCESS_URL")
         .unwrap_or_else(|| "http://127.0.0.1:17123/billing/success".into());
-    let cancel_url = non_empty_env("MILO_BILLING_CANCEL_URL")
+    let cancel_url = non_empty_env("CODE_BILLING_CANCEL_URL")
         .unwrap_or_else(|| "http://127.0.0.1:17123/billing/cancel".into());
-    let product_name = format!(
-        "Milo credits {} (incl. {} platform fee)",
-        pack.base_label(),
-        pack.fee_label()
-    );
+    let product_name = if pack.fee_cents() == 0 {
+        format!("code credits {}", pack.base_label())
+    } else {
+        format!(
+            "code credits {} (incl. {} platform fee)",
+            pack.base_label(),
+            pack.fee_label()
+        )
+    };
     let mut form: Vec<(String, String)> = vec![
         ("mode".into(), "payment".into()),
         ("line_items[0][price_data][currency]".into(), "eur".into()),
@@ -1262,14 +1655,18 @@ pub async fn create_credit_topup_checkout_session(
 ) -> std::result::Result<CheckoutSession, BillingError> {
     let cfg = stripe_config().ok_or(BillingError::NotConfigured)?;
     let quote = TopupQuote::of(base_cents)?;
-    let success_url = non_empty_env("MILO_BILLING_SUCCESS_URL")
+    let success_url = non_empty_env("CODE_BILLING_SUCCESS_URL")
         .unwrap_or_else(|| "http://127.0.0.1:17123/billing/success".into());
-    let cancel_url = non_empty_env("MILO_BILLING_CANCEL_URL")
+    let cancel_url = non_empty_env("CODE_BILLING_CANCEL_URL")
         .unwrap_or_else(|| "http://127.0.0.1:17123/billing/cancel".into());
-    let product_name = format!(
-        "Milo Credits {} (incl. {} platform fee)",
-        quote.base_label, quote.fee_label
-    );
+    let product_name = if quote.fee_cents == 0 {
+        format!("code credits {}", quote.base_label)
+    } else {
+        format!(
+            "MYLO credits {} (incl. {} platform fee)",
+            quote.base_label, quote.fee_label
+        )
+    };
     let mut form: Vec<(String, String)> = vec![
         ("mode".into(), "payment".into()),
         ("line_items[0][price_data][currency]".into(), "eur".into()),
@@ -1302,8 +1699,325 @@ pub async fn create_credit_topup_checkout_session(
     post_checkout_session(&cfg, form).await
 }
 
-/// Confirms a Checkout Session against the live Stripe API and, when
-/// `payment_status` is `paid`, grants the plan credits exactly once
+/// Retrieve a Stripe object as JSON with the secret key.
+async fn stripe_get_json(
+    cfg: &StripeConfig,
+    path: &str,
+) -> std::result::Result<serde_json::Value, BillingError> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| BillingError::Network(format!("{e:#}")))?;
+    let resp = client
+        .get(format!("{STRIPE_API_BASE}{path}"))
+        .basic_auth(cfg.secret_key.clone(), Some(""))
+        .send()
+        .await
+        .map_err(|e| BillingError::Network(format!("{e:#}")))?;
+    if !resp.status().is_success() {
+        return Err(BillingError::Stripe(format!(
+            "stripe GET {path}: {}",
+            resp.status()
+        )));
+    }
+    resp.json()
+        .await
+        .map_err(|e| BillingError::Stripe(format!("{e:#}")))
+}
+
+/// POST a form to Stripe and return the JSON response.
+async fn stripe_post_form(
+    cfg: &StripeConfig,
+    path: &str,
+    form: Vec<(String, String)>,
+) -> std::result::Result<serde_json::Value, BillingError> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| BillingError::Network(format!("{e:#}")))?;
+    let resp = client
+        .post(format!("{STRIPE_API_BASE}{path}"))
+        .basic_auth(cfg.secret_key.clone(), Some(""))
+        .form(&form)
+        .send()
+        .await
+        .map_err(|e| BillingError::Network(format!("{e:#}")))?;
+    if !resp.status().is_success() {
+        return Err(BillingError::Stripe(format!(
+            "stripe POST {path}: {}",
+            resp.status()
+        )));
+    }
+    resp.json()
+        .await
+        .map_err(|e| BillingError::Stripe(format!("{e:#}")))
+}
+
+fn billing_return_urls() -> (String, String) {
+    let success = non_empty_env("CODE_BILLING_SUCCESS_URL").unwrap_or_else(|| {
+        "http://127.0.0.1:17123/billing/success?session_id={CHECKOUT_SESSION_ID}".into()
+    });
+    let cancel = non_empty_env("CODE_BILLING_CANCEL_URL")
+        .unwrap_or_else(|| "http://127.0.0.1:17123/billing/cancel".into());
+    (success, cancel)
+}
+
+fn push_email(form: &mut Vec<(String, String)>, customer_email: Option<&str>) {
+    if let Some(email) = customer_email {
+        let e = email.trim().to_string();
+        if !e.is_empty() && e.len() <= super::identity::MAX_EMAIL_BYTES {
+            form.push(("customer_email".into(), e));
+        }
+    }
+}
+
+/// Creates a real Stripe Checkout Session for a monthly/yearly
+/// subscription tier using inline `price_data`.
+///
+/// Only `CODE_STRIPE_SECRET_KEY` is required: no pre-created Stripe
+/// price ids, no dashboard setup beyond the key. The charged amount is
+/// the tier's effective price for the cycle, and the customer receives
+/// the full face value in credits (€100 → 1,000 credits).
+pub async fn create_subscription_checkout_session(
+    tier: SubscriptionTier,
+    cycle: BillingCycle,
+    customer_email: Option<&str>,
+) -> std::result::Result<CheckoutSession, BillingError> {
+    if tier == SubscriptionTier::Free {
+        return Err(BillingError::UnknownPlan("free".into()));
+    }
+    let cfg = stripe_config().ok_or(BillingError::NotConfigured)?;
+    let (success_url, cancel_url) = billing_return_urls();
+    let price_cents = tier.effective_price_cents(cycle);
+    let interval = match cycle {
+        BillingCycle::Monthly => "month",
+        BillingCycle::Yearly => "year",
+    };
+    let product_name = format!("code {} ({})", tier.label(), cycle.label());
+    let mut form: Vec<(String, String)> = vec![
+        ("mode".into(), "subscription".into()),
+        ("line_items[0][price_data][currency]".into(), "eur".into()),
+        (
+            "line_items[0][price_data][product_data][name]".into(),
+            product_name,
+        ),
+        (
+            "line_items[0][price_data][unit_amount]".into(),
+            price_cents.to_string(),
+        ),
+        (
+            "line_items[0][price_data][recurring][interval]".into(),
+            interval.into(),
+        ),
+        ("line_items[0][quantity]".into(), "1".into()),
+        ("success_url".into(), success_url),
+        ("cancel_url".into(), cancel_url),
+        ("metadata[subscription_tier]".into(), tier.id().into()),
+        ("metadata[billing_cycle]".into(), cycle.id().into()),
+        (
+            "subscription_data[metadata][subscription_tier]".into(),
+            tier.id().into(),
+        ),
+        (
+            "subscription_data[metadata][billing_cycle]".into(),
+            cycle.id().into(),
+        ),
+    ];
+    push_email(&mut form, customer_email);
+    post_checkout_session(&cfg, form).await
+}
+
+/// Confirm a subscription Checkout Session and grant the cycle's credits
+/// exactly once.
+///
+/// The Stripe session is verified server-side; the ledger reason is
+/// `stripe:<session_id>`, so a repeated confirmation is a no-op rather
+/// than a second grant. The tier, cycle, subscription id, customer id
+/// and period end are persisted together with the grant.
+pub async fn confirm_subscription(
+    dir: &Path,
+    session_id: &str,
+) -> std::result::Result<BillingState, BillingError> {
+    let id = session_id.trim().to_string();
+    if !id.starts_with("cs_")
+        || id.len() > 128
+        || id.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(BillingError::Stripe("invalid session id".into()));
+    }
+    let cfg = stripe_config().ok_or(BillingError::NotConfigured)?;
+    let session = stripe_get_json(&cfg, &format!("/v1/checkout/sessions/{id}")).await?;
+    if session["mode"].as_str() != Some("subscription") {
+        return Err(BillingError::Stripe(
+            "this checkout session is not a subscription".into(),
+        ));
+    }
+    let paid = session["payment_status"].as_str() == Some("paid");
+    if !paid {
+        return Err(BillingError::Stripe("payment not completed".into()));
+    }
+    let tier = SubscriptionTier::parse(
+        session["metadata"]["subscription_tier"]
+            .as_str()
+            .unwrap_or(""),
+    )
+    .ok_or_else(|| BillingError::Stripe("subscription tier missing".into()))?;
+    let cycle = BillingCycle::parse(
+        session["metadata"]["billing_cycle"]
+            .as_str()
+            .unwrap_or("monthly"),
+    )
+    .unwrap_or(BillingCycle::Monthly);
+    let subscription_id = session["subscription"].as_str().unwrap_or("").to_string();
+    let customer_id = session["customer"].as_str().map(str::to_string);
+
+    // Read the subscription for its status and paid-period end. A failure
+    // here is not a reason to withhold credits the customer paid for; the
+    // session already proved payment. The sync command repairs the period.
+    let mut status = String::new();
+    let mut period_end = 0i64;
+    if subscription_id.starts_with("sub_") {
+        if let Ok(sub) =
+            stripe_get_json(&cfg, &format!("/v1/subscriptions/{subscription_id}")).await
+        {
+            status = sub["status"].as_str().unwrap_or("").to_string();
+            period_end = sub["current_period_end"].as_i64().unwrap_or(0);
+        }
+    }
+
+    let reason = format!("stripe:{id}");
+    let grant = tier.cycle_credits_micros(cycle).cast_signed();
+    let _guard = mutation_lock().lock().await;
+    let _file_guard = ledger_lock(dir).await?;
+    let mut st = load_state(dir).await;
+    let already = st.transactions.iter().any(|t| t.reason == reason);
+    st.subscription_tier = tier.id().into();
+    st.plan = tier.id().into();
+    st.billing_cycle = cycle.id().into();
+    if subscription_id.starts_with("sub_") {
+        st.stripe_subscription_id = Some(subscription_id);
+    }
+    if customer_id.as_deref().is_some_and(|c| c.starts_with("cus_")) {
+        st.customer_id = customer_id;
+    }
+    if !status.is_empty() {
+        st.subscription_status = status;
+    }
+    if period_end > 0 {
+        st.subscription_period_end_unix = period_end;
+    }
+    if !already {
+        st.credits_micros = st.credits_micros.saturating_add(grant);
+        push_tx(&mut st, grant, &reason);
+    }
+    st.updated_at_unix = chrono::Utc::now().timestamp();
+    save_state(dir, &st)
+        .await
+        .map_err(|e| BillingError::Storage(format!("{e:#}")))?;
+    Ok(st)
+}
+
+/// Reconcile the linked Stripe subscription and grant renewal credits.
+///
+/// A desktop app cannot receive webhooks reliably, so renewal is closed
+/// by an explicit sync: Stripe is asked for the subscription's current
+/// period end, and credits are granted once per period with the reason
+/// `stripe-renewal:<sub>:<period_end>`. Calling this repeatedly is safe.
+pub async fn sync_subscription(dir: &Path) -> std::result::Result<BillingState, BillingError> {
+    let before = load_state(dir).await;
+    let sub_id = before
+        .stripe_subscription_id
+        .clone()
+        .filter(|s| s.starts_with("sub_"))
+        .ok_or_else(|| BillingError::Stripe("no subscription is linked".into()))?;
+    let cfg = stripe_config().ok_or(BillingError::NotConfigured)?;
+    let sub = stripe_get_json(&cfg, &format!("/v1/subscriptions/{sub_id}")).await?;
+    let status = sub["status"].as_str().unwrap_or("").to_string();
+    let period_end = sub["current_period_end"].as_i64().unwrap_or(0);
+    let tier = SubscriptionTier::parse(
+        sub["metadata"]["subscription_tier"]
+            .as_str()
+            .unwrap_or(&before.subscription_tier),
+    )
+    .unwrap_or(SubscriptionTier::Free);
+    let cycle = BillingCycle::parse(
+        sub["metadata"]["billing_cycle"]
+            .as_str()
+            .unwrap_or(&before.billing_cycle),
+    )
+    .unwrap_or(BillingCycle::Monthly);
+
+    let renew = matches!(status.as_str(), "active" | "trialing")
+        && period_end > before.subscription_period_end_unix
+        && tier != SubscriptionTier::Free;
+    let reason = format!("stripe-renewal:{sub_id}:{period_end}");
+    let grant = tier.cycle_credits_micros(cycle).cast_signed();
+
+    let _guard = mutation_lock().lock().await;
+    let _file_guard = ledger_lock(dir).await?;
+    let mut st = load_state(dir).await;
+    st.subscription_status = status;
+    st.subscription_period_end_unix = period_end.max(st.subscription_period_end_unix);
+    if renew && !st.transactions.iter().any(|t| t.reason == reason) {
+        st.credits_micros = st.credits_micros.saturating_add(grant);
+        push_tx(&mut st, grant, &reason);
+        st.subscription_tier = tier.id().into();
+        st.plan = tier.id().into();
+        st.billing_cycle = cycle.id().into();
+    }
+    st.updated_at_unix = chrono::Utc::now().timestamp();
+    save_state(dir, &st)
+        .await
+        .map_err(|e| BillingError::Storage(format!("{e:#}")))?;
+    Ok(st)
+}
+
+/// Open the Stripe Customer Portal for the linked customer. Returns the
+/// hosted URL the caller opens in the system browser.
+pub async fn create_portal_session(
+    dir: &Path,
+) -> std::result::Result<String, BillingError> {
+    let st = load_state(dir).await;
+    let customer = st
+        .customer_id
+        .filter(|c| c.starts_with("cus_"))
+        .ok_or_else(|| BillingError::Stripe("no Stripe customer is linked".into()))?;
+    let cfg = stripe_config().ok_or(BillingError::NotConfigured)?;
+    let return_url = non_empty_env("CODE_BILLING_PORTAL_RETURN_URL")
+        .unwrap_or_else(|| "http://127.0.0.1:17123/billing/portal".into());
+    let out = stripe_post_form(
+        &cfg,
+        "/v1/billing_portal/sessions",
+        vec![("customer".into(), customer), ("return_url".into(), return_url)],
+    )
+    .await?;
+    out["url"]
+        .as_str()
+        .filter(|u| u.starts_with("https://"))
+        .map(str::to_string)
+        .ok_or_else(|| BillingError::Stripe("portal session has no url".into()))
+}
+
+/// Record tokens consumed by a free-tier run and persist the ledger.
+pub async fn record_free_tier_usage(
+    dir: &Path,
+    tokens: u32,
+) -> std::result::Result<(), BillingError> {
+    let _guard = mutation_lock().lock().await;
+    let _file_guard = ledger_lock(dir).await?;
+    let mut st = load_state(dir).await;
+    st.record_free_tier_usage(tokens);
+    st.updated_at_unix = chrono::Utc::now().timestamp();
+    save_state(dir, &st)
+        .await
+        .map_err(|e| BillingError::Storage(format!("{e:#}")))?;
+    Ok(())
+}
+
+
+/// Confirms a one-time Checkout Session (credit pack or custom top-up)
+/// against the live Stripe API and, when `payment_status` is `paid`,
+/// grants the credits exactly once
 /// (idempotent on the `stripe:<session_id>` reason). Webhook-less
 /// local close of the payment loop: no server, no polling, no fake
 /// credits — the user explicitly triggers the check after paying.
@@ -1889,12 +2603,12 @@ pub async fn verify_chain_file(dir: &Path) -> Result<ChainVerdict> {
     Ok(verify_chain(&st))
 }
 
-#[cfg(test)]
 mod tests {
     // Test code is allowed to unwrap and to panic: a failed
     // assertion IS the report. The production paths these
     // tests cover are the ones that must not.
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    #[allow(unused_imports)]
     use super::*;
 
     #[test]
@@ -1916,27 +2630,28 @@ mod tests {
     #[test]
     fn labels_stable() {
         assert_eq!(Plan::Starter.id(), "starter");
-        assert!(credits_label(1_500_000).contains("1.50"));
+        assert!(credits_label(1_500_000).contains("15.00"));
     }
 
     #[test]
-    fn pack_fee_is_exact_five_percent() {
-        // Integer cents, no float rounding: every pack's fee is exactly
-        // base/20 (5%) and the total is the labeled charge.
+    fn topups_grant_full_face_value() {
+        // No checkout fee: €100 buys 1,000 credits, and the 25% margin
+        // lives in the metering markup instead.
         for p in CreditPack::all() {
-            assert_eq!(p.fee_cents(), p.base_cents() / 20, "fee for {}", p.id());
-            assert_eq!(p.total_cents(), p.base_cents() + p.base_cents() / 20);
+            assert_eq!(p.fee_cents(), 0, "fee for {}", p.id());
+            assert_eq!(p.total_cents(), p.base_cents());
         }
-        assert_eq!(CreditPack::C5.total_label(), "€5.25");
-        assert_eq!(CreditPack::C5.fee_label(), "€0.25");
-        assert_eq!(CreditPack::C100.fee_label(), "€5.00");
+        assert_eq!(CreditPack::C5.total_label(), "€5.00");
+        assert_eq!(CreditPack::C5.fee_label(), "€0.00");
+        assert_eq!(CreditPack::C100.credits_micros(), 100_000_000);
+        assert_eq!(credits_label(CreditPack::C100.credits_micros()), "1000.00 cr");
     }
 
     #[test]
     fn pack_credits_map_one_to_one_with_base() {
-        // The 5% fee is the platform margin; credits equal the BASE.
+        // €10 = 100 credits at 10 credits per euro.
         assert_eq!(CreditPack::C10.credits_micros(), 10_000_000);
-        assert_eq!(credits_label(CreditPack::C10.credits_micros()), "10.00 cr");
+        assert_eq!(credits_label(CreditPack::C10.credits_micros()), "100.00 cr");
     }
 
     #[test]
@@ -1955,20 +2670,18 @@ mod tests {
 
     #[test]
     fn a_small_amount_keeps_its_exact_figure() {
-        // Two decimals of a credit is 0.01 USD, and a metered run
-        // routinely costs less than that. "spent 0.00 cr" next to a
-        // balance that just dropped reads like the money was not
-        // taken, and in a list of charges it reads like a broken
-        // charge rather than a small one.
+        // Two decimals of a credit is €0.001. A metered run can cost
+        // less, and "0.00 cr" next to a balance that just dropped reads
+        // like the money was not taken.
         assert_eq!(format_credits_exact(286), "0.00 cr (286 micro)");
         assert_eq!(format_credits_exact(0), "0.00 cr");
         // A round amount needs no extra figure.
-        assert_eq!(format_credits_exact(1_500_000), "1.50 cr");
-        assert_eq!(format_credits_exact(5_000), "0.01 cr");
-        // The rounding boundary: 0.005 cr is where the two-decimal
-        // form starts to lose the amount.
-        assert_eq!(format_credits_exact(4_999), "0.00 cr (4999 micro)");
-        assert_eq!(format_credits_exact(5_001), "0.01 cr");
+        assert_eq!(format_credits_exact(1_500_000), "15.00 cr");
+        assert_eq!(format_credits_exact(5_000), "0.05 cr");
+        // The rounding boundary: €0.0005 is where the two-decimal form
+        // starts to lose the amount.
+        assert_eq!(format_credits_exact(499), "0.00 cr (499 micro)");
+        assert_eq!(format_credits_exact(501), "0.01 cr");
     }
 
     #[test]
@@ -1987,5 +2700,144 @@ mod tests {
             "deleting the transactions must be Broken, got {}",
             verdict.render()
         );
+    }
+
+    #[test]
+    fn subscription_tier_allotment_and_split() {
+        let s = SubscriptionTier::PlusPlusPlus;
+        assert_eq!(s.id(), "+++");
+        assert_eq!(s.price_cents(), 500_000);
+        // €5000 = 50,000 credits = 5,000,000,000 micro-EUR.
+        assert_eq!(s.credits_micros(), 5_000_000_000);
+        assert_eq!(s.deepseek_value_micros(), 3_750_000_000);
+        assert_eq!(s.platform_margin_micros(), 1_250_000_000);
+        assert!(s.allows_custom_models());
+        assert!(s.priority_support());
+
+        let u = SubscriptionTier::Plus;
+        assert_eq!(u.price_cents(), 2_500_000);
+        // €25,000 = 250,000 credits.
+        assert_eq!(u.credits_micros(), 25_000_000_000);
+        assert_eq!(u.deepseek_value_micros(), 18_750_000_000);
+        assert_eq!(u.platform_margin_micros(), 6_250_000_000);
+        assert!(u.allows_custom_models());
+        assert!(u.priority_support());
+
+        // Custom models start at +++ tier.
+        assert!(SubscriptionTier::PlusPlusPlus.allows_custom_models());
+        assert!(SubscriptionTier::PlusPlus.allows_custom_models());
+        assert!(SubscriptionTier::Plus.allows_custom_models());
+
+        assert_eq!(
+            SubscriptionTier::parse("+"),
+            Some(SubscriptionTier::Plus)
+        );
+        assert_eq!(SubscriptionTier::parse("NOPE"), None);
+        assert!(!SubscriptionTier::Free.allows_custom_models());
+        assert!(SubscriptionTier::paid_tiers().contains(&SubscriptionTier::PlusPlusPlus));
+        assert!(!SubscriptionTier::paid_tiers().contains(&SubscriptionTier::Free));
+    }
+
+    #[test]
+    fn credit_purchase_quote_splits_seventy_five_twenty_five() {
+        // €100 base credit value → total €133.33 (rounded), fee €33.33,
+        // credits exactly the base (75% of the total the customer pays).
+        let q = TopupQuote::of(100_00).unwrap();
+        assert_eq!(q.base_cents, 100_00);
+        assert_eq!(q.credits_micros, 100_000_000);
+        // total = base * 4 / 3 = 13333 cents = €133.33; fee = total - base.
+        assert_eq!(q.total_cents, 133_33);
+        assert_eq!(q.fee_cents, 33_33);
+        assert!(q.total_label.contains("133.33"));
+        assert!(q.fee_label.contains("33.33"));
+
+        // Bounds.
+        assert!(TopupQuote::of(499).is_err()); // below €5.00
+        assert!(TopupQuote::of(1_000_001).is_err()); // above €10,000.00
+        assert!(TopupQuote::of(500).is_ok()); // exactly €5.00
+
+        // €50 base → credits €50, total €66.67, fee €16.67.
+        let q = TopupQuote::of(50_00).unwrap();
+        assert_eq!(q.credits_micros, 50_000_000);
+        assert_eq!(q.total_cents, 66_67);
+        assert_eq!(q.fee_cents, 16_67);
+    }
+
+    #[test]
+    fn billing_cycle_yearly_is_twenty_percent_off() {
+        let tier = SubscriptionTier::PlusPlusPlus;
+        let yearly = tier.effective_price_cents(BillingCycle::Yearly);
+        // €5000 * 12 * 0.8 = €48000
+        assert_eq!(yearly, 48_000_00);
+    }
+
+    #[test]
+    fn billing_cycle_credits_scale_with_months() {
+        let tier = SubscriptionTier::PlusPlusPlus;
+        let monthly_credits = tier.credits_micros(); // 5B
+        let yearly_credits = tier.cycle_credits_micros(BillingCycle::Yearly);
+        assert_eq!(yearly_credits, monthly_credits * 12);
+    }
+
+    #[test]
+    fn free_tier_usage_resets_daily() {
+        let mut usage = FreeTierUsage::default();
+        usage.requests = 10;
+        usage.tokens = 50000;
+        
+        // Same date - no reset
+        usage.maybe_reset();
+        assert_eq!(usage.requests, 10);
+        
+        // Different date - would reset (can't easily test without mocking time)
+        // But we can verify the structure works
+        assert!(usage.date.len() == 10); // YYYY-MM-DD
+    }
+
+    #[test]
+    fn free_tier_limits_enforced() {
+        let limits = FreeTierLimits::deepseek_flash_v4_1();
+        assert_eq!(limits.requests_per_day, 50);
+        assert_eq!(limits.tokens_per_day, 200_000);
+        assert_eq!(limits.tokens_per_request, 8_000);
+    }
+
+    #[test]
+    fn free_tier_usage_would_exceed_requests() {
+        let mut usage = FreeTierUsage::default();
+        usage.requests = 50;
+        usage.tokens = 0;
+        
+        let limits = FreeTierLimits::deepseek_flash_v4_1();
+        assert!(usage.would_exceed(&limits, 1000)); // At limit
+        
+        usage.requests = 49;
+        assert!(!usage.would_exceed(&limits, 1000)); // Under limit
+        usage.requests = 50;
+        assert!(usage.would_exceed(&limits, 1000)); // At limit
+    }
+
+    #[test]
+    fn free_tier_usage_would_exceed_tokens() {
+        let mut usage = FreeTierUsage::default();
+        usage.requests = 10;
+        usage.tokens = 199_000;
+        
+        let limits = FreeTierLimits::deepseek_flash_v4_1();
+        assert!(usage.would_exceed(&limits, 2000)); // Would exceed daily token limit
+        
+        usage.tokens = 150_000;
+        assert!(!usage.would_exceed(&limits, 10_000)); // Under limit
+    }
+
+    #[test]
+    fn free_tier_usage_would_exceed_per_request() {
+        let mut usage = FreeTierUsage::default();
+        usage.requests = 10;
+        usage.tokens = 50_000;
+        
+        let limits = FreeTierLimits::deepseek_flash_v4_1();
+        assert!(usage.would_exceed(&limits, 9_000)); // Exceeds per-request limit
+        assert!(!usage.would_exceed(&limits, 8_000)); // At per-request limit
     }
 }

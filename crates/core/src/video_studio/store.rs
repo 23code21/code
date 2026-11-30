@@ -817,7 +817,7 @@ impl VideoStore {
         }
         sql.push_str(" ORDER BY id DESC LIMIT ?");
 
-        let mut q = sqlx::query(&sql).bind(&owner);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(&owner);
         if let Some(p) = project_id {
             q = q.bind(p);
         }
@@ -968,9 +968,9 @@ impl VideoStore {
         // statement parses, binds nothing, and returns an arbitrary row of
         // `video_jobs` - another account's job, or another project's - to
         // every caller, including the render driver.
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{JOB_SELECT} WHERE j.id = ? AND j.owner_id = ? LIMIT 1"
-        ))
+        ).as_str()))
         .bind(job_id)
         .bind(&owner)
         .fetch_optional(self.pool())
@@ -990,9 +990,9 @@ impl VideoStore {
     ) -> Result<Vec<JobRecord>> {
         let owner = require_owner(owner_id)?;
         let limit = limit.clamp(1, usize::try_from(MAX_JOB_ROWS).unwrap_or(usize::MAX)) as i64;
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{JOB_SELECT} WHERE j.project_id = ? AND j.owner_id = ? ORDER BY j.id DESC LIMIT ?"
-        ))
+        ).as_str()))
         .bind(project_id)
         .bind(&owner)
         .bind(limit)
@@ -1024,17 +1024,17 @@ impl VideoStore {
     /// this module, which fails the build if the two ever drift.
     pub async fn project_ledger(&self, owner_id: &str, project_id: i64) -> Result<ProjectLedger> {
         let owner = require_owner(owner_id)?;
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT
                  COALESCE(SUM(CASE WHEN j.state IN ({TERMINAL_STATES})
-                                   THEN COALESCE(j.settled_micros, 0) ELSE 0 END), 0),
+                                       THEN COALESCE(j.settled_micros, 0) ELSE 0 END), 0),
                  COALESCE(SUM(CASE WHEN j.state IN ({RESERVING_STATES})
-                                   THEN j.reserved_micros ELSE 0 END), 0),
+                                       THEN j.reserved_micros ELSE 0 END), 0),
                  COALESCE(SUM(CASE WHEN j.state IN ({TERMINAL_STATES})
-                                   AND j.asset_id IS NOT NULL THEN 1 ELSE 0 END), 0)
+                                       AND j.asset_id IS NOT NULL THEN 1 ELSE 0 END), 0)
                FROM video_jobs j
               WHERE j.project_id = ? AND j.owner_id = ?"
-        ))
+        ).as_str()))
         .bind(project_id)
         .bind(&owner)
         .fetch_one(self.pool())
@@ -1054,10 +1054,10 @@ impl VideoStore {
     /// re-examined against the provider rather than assumed lost.
     pub async fn open_jobs(&self, owner_id: &str, vault: &Vault) -> Result<Vec<JobRecord>> {
         let owner = require_owner(owner_id)?;
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{JOB_SELECT} WHERE j.owner_id = ? AND j.state NOT IN ({TERMINAL_STATES})
              ORDER BY j.id ASC"
-        ))
+        ).as_str()))
         .bind(&owner)
         .fetch_all(self.pool())
         .await?;
@@ -1084,9 +1084,9 @@ impl VideoStore {
     ) -> Result<Vec<JobRecord>> {
         let owner = require_owner(owner_id)?;
         let limit = limit.clamp(1, usize::try_from(MAX_JOB_ROWS).unwrap_or(usize::MAX)) as i64;
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{JOB_SELECT} WHERE j.owner_id = ? ORDER BY j.id DESC LIMIT ?"
-        ))
+        ).as_str()))
         .bind(&owner)
         .bind(limit)
         .fetch_all(self.pool())
@@ -1286,9 +1286,9 @@ impl VideoStore {
         vault: &Vault,
     ) -> Result<Option<JobRecord>> {
         let owner = require_owner(owner_id)?;
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{JOB_SELECT} WHERE j.provider_job_id = ? AND j.owner_id = ? LIMIT 1"
-        ))
+        ).as_str()))
         .bind(provider_job_id)
         .bind(&owner)
         .fetch_optional(self.pool())

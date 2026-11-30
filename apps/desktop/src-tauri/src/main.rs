@@ -1,36 +1,36 @@
-// Milo — Local-first coding agent.
-// Copyright (c) Milo. All rights reserved.
+// code — Local-first coding agent.
+// Copyright (c) code. All rights reserved.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use anyhow::{anyhow, Result};
-use milo_core::agent::{Agent, AgentEvent, ConsentResponse, MessageSink};
-use milo_core::observability::MetricsRecorder;
-use milo_core::trajectory::TrajectoryLog;
+use code_core::agent::{Agent, AgentEvent, ConsentResponse, MessageSink};
+use code_core::observability::MetricsRecorder;
+use code_core::trajectory::TrajectoryLog;
 
-use milo_core::checkpoint::{ensure_no_symlink_ancestor, workspace_fingerprint};
-use milo_core::command_registry::CommandId;
-use milo_core::context_compiler::{
+use code_core::checkpoint::{ensure_no_symlink_ancestor, workspace_fingerprint};
+use code_core::command_registry::CommandId;
+use code_core::context_compiler::{
     CompilerConfig, ContextCompiler, ContextFragment, ContextPriority, ContextSource,
 };
-use milo_core::crypto::Vault;
-use milo_core::db::{ChatId, Db, ProjectId};
-use milo_core::ide_bridge::{AttestationSnapshot, IdeBridge};
-use milo_core::isolation::{
+use code_core::crypto::Vault;
+use code_core::db::{ChatId, Db, ProjectId};
+use code_core::ide_bridge::{AttestationSnapshot, IdeBridge};
+use code_core::isolation::{
     IsolationEnforcer, IsolationPolicy, IsolationProof, IsolationRequest, IsolationTier,
 };
-use milo_core::llm::{Message, Provider};
-use milo_core::lsp::LspManager;
-use milo_core::mcp::McpManager;
-use milo_core::model_fabric::error::redact_secrets;
-use milo_core::reproducibility_v2::{
+use code_core::llm::{Message, Provider};
+use code_core::lsp::LspManager;
+use code_core::mcp::McpManager;
+use code_core::model_fabric::error::redact_secrets;
+use code_core::reproducibility_v2::{
     AttestationBuilder, AttestationChain, IsolationClaim, RunStatus, SignerRole, SigningKey,
 };
-use milo_core::sandbox::{apply as sandbox_apply, SandboxConfig};
-use milo_core::task_state::{AutonomyBudget, TaskMachine, TaskState, TransitionCause};
-use milo_core::team_policy::{PolicyResolver, PolicyStore};
-use milo_core::tools::{safe_join, ToolContext};
-use milo_core::vault::VaultManager;
+use code_core::sandbox::{apply as sandbox_apply, SandboxConfig};
+use code_core::task_state::{AutonomyBudget, TaskMachine, TaskState, TransitionCause};
+use code_core::team_policy::{PolicyResolver, PolicyStore};
+use code_core::tools::{safe_join, ToolContext};
+use code_core::vault::VaultManager;
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -42,7 +42,7 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 use tokio::sync::{mpsc, Mutex};
 
-// Milo Studios' command surface. A separate file because it is a separate
+// code Studios' command surface. A separate file because it is a separate
 // workspace with its own tables, its own vocabulary and its own window:
 // folding a fourteen-stage film state machine into this one would put it in
 // the middle of a file that is already the size of a book, and the two
@@ -627,6 +627,12 @@ pub struct AppState {
     /// re-resolved by `build_provider`. `None` means no open-source
     /// override is active.
     active_open_source_model: Arc<Mutex<Option<String>>>,
+    /// The DeepSeek model this session builds. Seeded from
+    /// `MILO_DEEPSEEK_MODEL` (or DeepSeek Flash v4.1) and changed by the
+    /// model picker; `build_provider` applies it to the DeepSeek arm.
+    active_deepseek_model: Arc<Mutex<String>>,
+    /// Selected custom model profile id, when one is active.
+    active_custom_model: Arc<Mutex<Option<String>>>,
     /// In-flight `ollama pull` tasks, keyed by model tag. Cancelling
     /// aborts the task; the spawned child was created with
     /// `kill_on_drop`, so the pull process dies with it.
@@ -943,6 +949,8 @@ impl AppState {
             oauth_state: Arc::new(Mutex::new(None)),
             active_local_model: Arc::new(Mutex::new(default_local_model())),
             active_open_source_model: Arc::new(Mutex::new(None)),
+            active_deepseek_model: Arc::new(Mutex::new(default_deepseek_model())),
+            active_custom_model: Arc::new(Mutex::new(None)),
             model_pulls: Arc::new(Mutex::new(HashMap::new())),
             efforts: Arc::new(Mutex::new(HashMap::new())),
             policy_load_error,
@@ -1442,16 +1450,26 @@ fn default_local_url() -> String {
     std::env::var("MILO_OLLAMA_URL").unwrap_or_else(|_| milo_core::llm::DEFAULT_OLLAMA_URL.into())
 }
 
+/// The DeepSeek model MYLO ships as its main model. `MILO_DEEPSEEK_MODEL`
+/// can override it; the default is the current Flash model the product
+/// is built around.
+fn default_deepseek_model() -> String {
+    std::env::var("MILO_DEEPSEEK_MODEL")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "deepseek-v4-flash".into())
+}
+
 /// Model label actually constructed by `build_provider` for `active`
 /// (env overrides included; the local model is session state). Single
 /// truth for `get_provider` and the `set_provider` response, so the UI
 /// never displays a default while a different model override is built
 /// (P2 provider truth).
-fn active_model_label(active: ActiveProvider, local_model: &str) -> String {
+fn active_model_label(active: ActiveProvider, local_model: &str, deepseek_model: &str) -> String {
     match active {
         ActiveProvider::Local => local_model.to_string(),
-        ActiveProvider::Turbo => std::env::var("MILO_DEEPSEEK_MODEL")
-            .unwrap_or_else(|_| milo_core::llm::DEFAULT_DEEPSEEK_MODEL.into()),
+        ActiveProvider::Turbo => deepseek_model.to_string(),
         ActiveProvider::Moonshot => std::env::var("MILO_MOONSHOT_MODEL")
             .unwrap_or_else(|_| milo_core::model_fabric::DEFAULT_MOONSHOT_MODEL_ID.into()),
         ActiveProvider::Spark => milo_core::llm::DEFAULT_SPARK_MODEL.into(),
@@ -1512,7 +1530,11 @@ fn env_key_present(name: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn build_provider(active: ActiveProvider, local_model: &str) -> Result<Provider> {
+fn build_provider(
+    active: ActiveProvider,
+    local_model: &str,
+    deepseek_model: &str,
+) -> Result<Provider> {
     // R1 — this is now a thin delegation to the ONE provider
     // construction path in `milo_core::provider_build`, which the CLI
     // uses too.
@@ -1534,16 +1556,14 @@ fn build_provider(active: ActiveProvider, local_model: &str) -> Result<Provider>
     let choice = canonical_provider_choice(active);
     let built = milo_core::provider_build::build_provider(choice)?;
 
-    // Session-scoped local model wins over `MILO_OLLAMA_MODEL`, but
-    // only for the local provider: applying a UI-selected model to a
-    // cloud provider would be nonsense, and silently ignoring the UI
+    // Session-scoped model selections win over the environment, but
+    // only for the matching transport. Applying a UI-selected model to
+    // a cloud provider would be nonsense, and silently ignoring the UI
     // selection would show a label the run does not use.
-    // `with_local_model` is a no-op for non-Ollama transports, so the
-    // guard here is a statement of intent rather than the enforcement.
-    Ok(if active == ActiveProvider::Local {
-        built.with_local_model(local_model)
-    } else {
-        built
+    Ok(match active {
+        ActiveProvider::Local | ActiveProvider::Ollama => built.with_local_model(local_model),
+        ActiveProvider::Turbo => built.with_deepseek_model(deepseek_model),
+        _ => built,
     })
 }
 
@@ -1609,6 +1629,7 @@ async fn build_bundle(
     _master_password: &str,
     active: ActiveProvider,
     local_model: &str,
+    deepseek_model: &str,
     open_source_model: Option<&str>,
     workspace: Option<PathBuf>,
     lsp: Arc<LspManager>,
@@ -1646,7 +1667,7 @@ async fn build_bundle(
                 milo_core::llm::DEFAULT_REQUEST_TIMEOUT_SECS,
             )?
     } else {
-        build_provider(active, local_model)?
+        build_provider(active, local_model, deepseek_model)?
     };
 
     let root = workspace.clone().unwrap_or_else(|| data_dir.clone());
@@ -2890,6 +2911,7 @@ async fn vault_unlock(state: State<'_, AppState>, password: String) -> Result<Au
 async fn activate_session(state: &AppState, password: String) -> Result<(), String> {
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
+    let deepseek_model = state.active_deepseek_model.lock().await.clone();
     let open_source_model = state.active_open_source_model.lock().await.clone();
     let bundle = build_bundle(
         state.data_dir.clone(),
@@ -2897,6 +2919,7 @@ async fn activate_session(state: &AppState, password: String) -> Result<(), Stri
         &password,
         active,
         &local_model,
+        &deepseek_model,
         open_source_model.as_deref(),
         None,
         state.lsp.clone(),
@@ -3014,7 +3037,8 @@ async fn logout(state: State<'_, AppState>) -> Result<(), String> {
 async fn get_provider(state: State<'_, AppState>) -> Result<ProviderInfo, String> {
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
-    let model = active_model_label(active, &local_model);
+    let deepseek_model = state.active_deepseek_model.lock().await.clone();
+    let model = active_model_label(active, &local_model, &deepseek_model);
     Ok(ProviderInfo {
         active,
         model,
@@ -3209,7 +3233,8 @@ async fn set_provider(
     state.bundles.lock().await.clear();
 
     let local_model = state.active_local_model.lock().await.clone();
-    let model = active_model_label(active, &local_model);
+    let deepseek_model = state.active_deepseek_model.lock().await.clone();
+    let model = active_model_label(active, &local_model, &deepseek_model);
     Ok(ProviderInfo {
         active,
         model,
@@ -3286,18 +3311,34 @@ struct CompleteSigninArgs {
 #[derive(Serialize)]
 struct BillingStatusOut {
     plan: String,
+    subscription_tier: String,
+    billing_cycle: String,
+    subscription_tier_label: String,
+    subscription_tier_price_cents: u64,
     credits_micros: i64,
     credits_label: String,
     stripe_configured: bool,
     plans: Vec<milo_core::billing::PlanInfo>,
     packs: Vec<milo_core::billing::PackInfo>,
     fee_bps: u64,
+    subscription_tiers: Vec<milo_core::billing::SubscriptionTierInfo>,
+    free_tier_usage_percent: u8,
+    free_tier_requests_used: u32,
+    free_tier_requests_limit: u32,
+    free_tier_tokens_used: u32,
+    free_tier_tokens_limit: u32,
+    is_auto_switched: bool,
+    subscription_status: String,
+    subscription_period_end_unix: i64,
+    subscription_active: bool,
+    customer_portal_available: bool,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CheckoutArgs {
     plan: String,
+    billing_cycle: Option<String>, // "monthly" or "yearly"
 }
 
 #[derive(Serialize)]
@@ -3670,6 +3711,97 @@ async fn account_signout(state: State<'_, AppState>) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+// Account profile (avatar, name, language, update_available)
+#[tauri::command]
+async fn account_profile_get(state: State<'_, AppState>) -> Result<milo_core::account_profile::AccountProfile, String> {
+    let dir = account_dir(&state);
+    let profile = milo_core::account_profile::load_profile(&dir).await;
+    Ok(profile)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountProfileUpdateArgs {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    avatar: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
+}
+
+#[tauri::command]
+async fn account_profile_update(
+    state: State<'_, AppState>,
+    args: AccountProfileUpdateArgs,
+) -> Result<milo_core::account_profile::AccountProfile, String> {
+    let dir = account_dir(&state);
+    let mut profile = milo_core::account_profile::load_profile(&dir).await;
+    
+    if let Some(name) = args.name {
+        milo_core::account_profile::validate_name(&name).map_err(|e| e.to_string())?;
+        profile.name = name;
+    }
+    if let Some(avatar) = args.avatar {
+        if let Some(avatar_id) = milo_core::account_profile::AvatarId::parse(&avatar) {
+            profile.avatar = avatar_id;
+        } else {
+            return Err(format!("Unknown avatar: {}", avatar));
+        }
+    }
+    if let Some(lang) = args.language {
+        if let Some(language) = milo_core::account_profile::Language::parse(&lang) {
+            profile.language = language;
+        } else {
+            return Err(format!("Unknown language: {}", lang));
+        }
+    }
+    
+    profile.updated_at_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    
+    milo_core::account_profile::save_profile(&dir, &profile)
+        .await
+        .map_err(|e| e.to_string())?;
+    
+    Ok(profile)
+}
+
+// Global memory setting
+#[tauri::command]
+async fn memory_global_get(state: State<'_, AppState>) -> Result<milo_core::memory_global::MemorySettings, String> {
+    let dir = account_dir(&state);
+    let settings = milo_core::memory_global::load_memory(&dir).await;
+    Ok(settings)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MemoryGlobalSetArgs {
+    enabled: bool,
+}
+
+#[tauri::command]
+async fn memory_global_set(
+    state: State<'_, AppState>,
+    args: MemoryGlobalSetArgs,
+) -> Result<milo_core::memory_global::MemorySettings, String> {
+    let dir = account_dir(&state);
+    let settings = milo_core::memory_global::MemorySettings {
+        enabled: args.enabled,
+        updated_at_unix: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0),
+    };
+    milo_core::memory_global::save_memory(&dir, &settings)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(settings)
+}
+
 #[tauri::command]
 async fn billing_status(state: State<'_, AppState>) -> Result<BillingStatusOut, String> {
     Ok(billing_status_for(&account_dir(&state)).await)
@@ -3679,12 +3811,27 @@ async fn billing_status_for(dir: &Path) -> BillingStatusOut {
     let s = milo_core::billing::status(dir).await;
     BillingStatusOut {
         plan: s.plan,
+        subscription_tier: s.subscription_tier,
+        billing_cycle: s.billing_cycle,
+        subscription_tier_label: s.subscription_tier_label,
+        subscription_tier_price_cents: s.subscription_tier_price_cents,
         credits_micros: s.credits_micros,
         credits_label: s.credits_label,
         stripe_configured: s.stripe_configured,
         plans: s.plans,
         packs: s.packs,
         fee_bps: s.fee_bps,
+        subscription_tiers: s.subscription_tiers,
+        free_tier_usage_percent: s.free_tier_usage_percent,
+        free_tier_requests_used: s.free_tier_requests_used,
+        free_tier_requests_limit: s.free_tier_requests_limit,
+        free_tier_tokens_used: s.free_tier_tokens_used,
+        free_tier_tokens_limit: s.free_tier_tokens_limit,
+        is_auto_switched: s.is_auto_switched,
+        subscription_status: s.subscription_status,
+        subscription_period_end_unix: s.subscription_period_end_unix,
+        subscription_active: s.subscription_active,
+        customer_portal_available: s.customer_portal_available,
     }
 }
 
@@ -3970,6 +4117,198 @@ async fn billing_confirm(
     Ok(billing_status_for(&account_dir(&state)).await)
 }
 
+/// Subscription tier checkout: creates a Stripe Checkout Session for a
+/// tier (€20/50/100/250/500/1000) with monthly or yearly billing using
+/// inline `price_data`, so only `MILO_STRIPE_SECRET_KEY` is required.
+#[tauri::command]
+async fn billing_subscription_checkout(
+    state: State<'_, AppState>,
+    args: CheckoutArgs,
+) -> Result<CheckoutOut, String> {
+    let id = args.plan.trim().to_string();
+    let email = milo_core::identity::load_status(&account_dir(&state))
+        .await
+        .email;
+    let tier = milo_core::billing::SubscriptionTier::parse(&id)
+        .ok_or_else(|| format!("unknown subscription tier: {}", redact_secrets(id.trim())))?;
+    if tier == milo_core::billing::SubscriptionTier::Free {
+        return Err("choose a paid tier".into());
+    }
+    let cycle = args
+        .billing_cycle
+        .as_deref()
+        .and_then(milo_core::billing::BillingCycle::parse)
+        .unwrap_or(milo_core::billing::BillingCycle::Monthly);
+    let sess = milo_core::billing::create_subscription_checkout_session(
+        tier,
+        cycle,
+        email.as_deref(),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(CheckoutOut {
+        url: sess.url,
+        session_id: sess.id,
+    })
+}
+
+/// Confirm a subscription checkout and grant the cycle's credits once.
+#[tauri::command]
+async fn billing_subscription_confirm(
+    state: State<'_, AppState>,
+    args: ConfirmArgs,
+) -> Result<BillingStatusOut, String> {
+    let dir = account_dir(&state);
+    milo_core::billing::confirm_subscription(&dir, args.session_id.trim())
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(billing_status_for(&dir).await)
+}
+
+/// Reconcile the linked Stripe subscription and grant renewal credits.
+#[tauri::command]
+async fn billing_subscription_sync(
+    state: State<'_, AppState>,
+) -> Result<BillingStatusOut, String> {
+    let dir = account_dir(&state);
+    milo_core::billing::sync_subscription(&dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(billing_status_for(&dir).await)
+}
+
+/// Open the Stripe Customer Portal to manage or cancel the subscription.
+#[tauri::command]
+async fn billing_portal(state: State<'_, AppState>) -> Result<String, String> {
+    milo_core::billing::create_portal_session(&account_dir(&state))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Get available subscription tiers with pricing and features.
+#[tauri::command]
+async fn billing_subscription_tiers(
+    _state: State<'_, AppState>,
+) -> Result<Vec<milo_core::billing::SubscriptionTierInfo>, String> {
+    use milo_core::billing::{SubscriptionTier, BillingCycle};
+    Ok(SubscriptionTier::paid_tiers()
+        .iter()
+        .map(|t| {
+            let cycles = BillingCycle::all()
+                .iter()
+                .map(|c| milo_core::billing::BillingCycleInfo {
+                    id: c.id().into(),
+                    label: c.label().into(),
+                    price_cents: t.effective_price_cents(*c),
+                    credits_micros: t.cycle_credits_micros(*c),
+                    deepseek_value_micros: t.cycle_deepseek_value_micros(*c),
+                    platform_margin_micros: t.cycle_platform_margin_micros(*c),
+                    discount_percent: match c {
+                        BillingCycle::Monthly => 0,
+                        BillingCycle::Yearly => 20,
+                    },
+                })
+                .collect();
+            milo_core::billing::SubscriptionTierInfo {
+                id: t.id().into(),
+                label: t.label().into(),
+                price_cents: t.price_cents(),
+                credits_micros: t.credits_micros(),
+                deepseek_value_micros: t.deepseek_value_micros(),
+                platform_margin_micros: t.platform_margin_micros(),
+                allows_custom_models: t.allows_custom_models(),
+                priority_support: t.priority_support(),
+                billing_cycles: cycles,
+            }
+        })
+        .collect())
+}
+
+/// Create a custom model profile on DeepSeek Flash v4.1.
+/// Requires the €500/month tier (Enterprise) or higher.
+#[tauri::command]
+async fn model_create_custom(
+    state: State<'_, AppState>,
+    name: String,
+    system_prompt: Option<String>,
+    base_model: Option<String>,
+) -> Result<milo_core::model_catalog::CustomModelProfile, String> {
+    let dir = account_dir(&state);
+    let billing_state = milo_core::billing::load_state(&dir).await;
+    let tier = milo_core::billing::SubscriptionTier::parse(&billing_state.subscription_tier)
+        .unwrap_or(milo_core::billing::SubscriptionTier::Free);
+    let profile =
+        milo_core::model_catalog::create_custom_model(name, tier, system_prompt, base_model)?;
+    let mut store = milo_core::model_catalog::load_custom_models(&dir).await;
+    if store.models.len() >= milo_core::model_catalog::MAX_CUSTOM_MODELS {
+        return Err(format!(
+            "You already have {} custom models — delete one first",
+            milo_core::model_catalog::MAX_CUSTOM_MODELS
+        ));
+    }
+    store.models.push(profile.clone());
+    milo_core::model_catalog::save_custom_models(&dir, &store)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(profile)
+}
+
+#[tauri::command]
+async fn model_custom_list(
+    state: State<'_, AppState>,
+) -> Result<Vec<milo_core::model_catalog::CustomModelProfile>, String> {
+    let dir = account_dir(&state);
+    Ok(milo_core::model_catalog::load_custom_models(&dir).await.models)
+}
+
+/// Select a custom model profile, or clear the selection with `null`.
+///
+/// Selecting a profile switches the session to DeepSeek Flash v4.1 (the
+/// profile's base) and clears cached bundles so the next run is built
+/// against the selection. The profile instruction is applied to the run
+/// snapshot, never to the model weights.
+#[tauri::command]
+async fn model_custom_select(
+    state: State<'_, AppState>,
+    model_id: Option<String>,
+) -> Result<Option<milo_core::model_catalog::CustomModelProfile>, String> {
+    let dir = account_dir(&state);
+    let Some(id) = model_id.filter(|s| !s.trim().is_empty()) else {
+        *state.active_custom_model.lock().await = None;
+        return Ok(None);
+    };
+    let store = milo_core::model_catalog::load_custom_models(&dir).await;
+    let profile = milo_core::model_catalog::find_custom_model(&store, &id)
+        .ok_or_else(|| "Unknown custom model".to_string())?;
+    *state.active_custom_model.lock().await = Some(profile.id.clone());
+    *state.active_deepseek_model.lock().await = profile.base.clone();
+    *state.active_provider.lock().await = ActiveProvider::Turbo;
+    state.bundles.lock().await.clear();
+    Ok(Some(profile))
+}
+
+#[tauri::command]
+async fn model_custom_delete(
+    state: State<'_, AppState>,
+    model_id: String,
+) -> Result<(), String> {
+    let dir = account_dir(&state);
+    let mut store = milo_core::model_catalog::load_custom_models(&dir).await;
+    let before = store.models.len();
+    store.models.retain(|m| m.id != model_id);
+    if store.models.len() == before {
+        return Err("Unknown custom model".into());
+    }
+    milo_core::model_catalog::save_custom_models(&dir, &store)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut active = state.active_custom_model.lock().await;
+    if active.as_deref() == Some(model_id.as_str()) {
+        *active = None;
+    }
+    Ok(())
+}
+
 // ============================================================================
 // CHAT / PROJECT COMMANDS
 // ============================================================================
@@ -4057,6 +4396,7 @@ async fn select_chat(state: State<'_, AppState>, chat_id: ChatId) -> Result<Vec<
 
     if let Some(pw) = master_pw {
         let local_model = state.active_local_model.lock().await.clone();
+        let deepseek_model = state.active_deepseek_model.lock().await.clone();
         let open_source_model = state.active_open_source_model.lock().await.clone();
         let bundle = build_bundle(
             state.data_dir.clone(),
@@ -4064,6 +4404,7 @@ async fn select_chat(state: State<'_, AppState>, chat_id: ChatId) -> Result<Vec<
             &pw,
             active,
             &local_model,
+            &deepseek_model,
             open_source_model.as_deref(),
             root_opt.clone(),
             state.lsp.clone(),
@@ -4411,6 +4752,7 @@ async fn set_workspace(
     let master_pw = state.master_password.lock().await.clone();
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
+    let deepseek_model = state.active_deepseek_model.lock().await.clone();
     let open_source_model = state.active_open_source_model.lock().await.clone();
     if let Some(pw) = master_pw {
         let bundle = build_bundle(
@@ -4419,6 +4761,7 @@ async fn set_workspace(
             &pw,
             active,
             &local_model,
+            &deepseek_model,
             open_source_model.as_deref(),
             Some(canon.clone()),
             state.lsp.clone(),
@@ -5530,7 +5873,8 @@ async fn send_message(
             CommandId::Model => {
                 let active = *state.active_provider.lock().await;
                 let local_model = state.active_local_model.lock().await.clone();
-                let model = active_model_label(active, &local_model);
+                let deepseek_model = state.active_deepseek_model.lock().await.clone();
+                let model = active_model_label(active, &local_model, &deepseek_model);
                 let out = format!(
                     "model: provider {} · model {model}\n  switch with: /model local|turbo|moonshot|spark|free",
                     active.label(),
@@ -7633,7 +7977,7 @@ async fn send_message(
 
     let (event_tx, mut event_rx) = mpsc::channel::<AgentEvent>(256);
 
-    let (agent_snapshot, db, vault, run_chat_id, run_id, traj, metrics, workspace_path) = {
+    let (mut agent_snapshot, db, vault, run_chat_id, run_id, traj, metrics, workspace_path) = {
         let mut guard = state.session.lock().await;
         let s = guard.as_mut().ok_or("vault is locked")?;
 
@@ -7764,6 +8108,30 @@ async fn send_message(
             workspace_path,
         )
     };
+
+    // A selected custom model is a profile on DeepSeek Flash v4.1: the
+    // provider already runs the base model, and the profile's instruction
+    // is appended to the run's system prompt here. This is not a
+    // fine-tune, and the UI says so.
+    {
+        let selected = state.active_custom_model.lock().await.clone();
+        if let Some(id) = selected {
+            let store =
+                milo_core::model_catalog::load_custom_models(&account_dir(&state)).await;
+            if let Some(profile) = milo_core::model_catalog::find_custom_model(&store, &id) {
+                let persona = format!(
+                    "CUSTOM MODEL PROFILE - {}:\n{}",
+                    profile.name, profile.system_prompt
+                );
+                agent_snapshot.extra_system = Some(match agent_snapshot.extra_system.take() {
+                    Some(existing) if !existing.trim().is_empty() => {
+                        format!("{persona}\n\n{existing}")
+                    }
+                    _ => persona,
+                });
+            }
+        }
+    }
 
     // ================================================================
     // PRE-FLIGHT: isolation, then clear the bridge, resolve the policy,
@@ -7925,13 +8293,88 @@ async fn send_message(
 
     let billing_dir = account_dir(&state);
     let target = agent_snapshot.provider.meter_target();
-    let meter_decision = milo_core::metering::MeteringGate::open(
-        &billing_dir,
-        &meter_policy,
-        &run_id,
-        target.clone(),
-    )
-    .await;
+
+    // ============================================================
+    // FREE TIER — DeepSeek Flash v4.1 within daily limits.
+    // ============================================================
+    //
+    // The free tier is a real product surface, not a marketing claim:
+    // a free account (and a subscriber whose credits are exhausted) may
+    // run DeepSeek Flash v4.1 up to the published daily request/token
+    // limits. Any other remote provider goes straight to the credit
+    // meter. The decision is made before the gate so a free run never
+    // takes a hold it cannot settle.
+    let free_tier_eligible = target.locality == milo_core::metering::Locality::Remote
+        && target.provider == "deepseek"
+        && target.model == "deepseek-v4-flash";
+    let billing_before = milo_core::billing::read_state(&billing_dir).await;
+    let tier_before = milo_core::billing::SubscriptionTier::parse(&billing_before.subscription_tier)
+        .unwrap_or(milo_core::billing::SubscriptionTier::Free);
+    let free_tier_wanted = free_tier_eligible
+        && (tier_before == milo_core::billing::SubscriptionTier::Free
+            || billing_before.available_micros() == 0);
+    // A conservative pre-flight estimate: enough to catch a request that
+    // would blow the per-request cap, without pretending to know the
+    // completion length. The real token count is recorded after the run.
+    let estimated_tokens = 4_000u32;
+    let mut free_tier_run = false;
+
+    let meter_decision: std::result::Result<
+        milo_core::metering::Meter,
+        milo_core::metering::MeterError,
+    > = if free_tier_wanted {
+        let mut st = billing_before.clone();
+        let (allowed, percent, auto_switched) = st.check_free_tier_usage(estimated_tokens);
+        if !allowed {
+            let msg = format!(
+                "Daily free limit reached ({}% of today's DeepSeek Flash v4.1 allowance used). \
+                 Upgrade to a subscription or top up credits to keep going.",
+                percent
+            );
+            let _ = emit_agent_event(
+                &app,
+                run_chat_id,
+                &AgentEvent::Error {
+                    message: msg.clone(),
+                },
+            );
+            bridge_run.push_warning(msg.clone()).await;
+            let _ = app.emit(
+                "agent-run-complete",
+                serde_json::json!({ "chat_id": run_chat_id }),
+            );
+            let mut guard = state.session.lock().await;
+            if let Some(s) = guard.as_mut() {
+                s.end_run(run_chat_id);
+            }
+            return Err(msg);
+        }
+        free_tier_run = true;
+        let note = if auto_switched {
+            format!(
+                "credits: subscription balance exhausted - free tier active ({}% of today's limit used)",
+                percent
+            )
+        } else {
+            format!(
+                "credits: free tier run ({}% of today's DeepSeek Flash v4.1 limit used)",
+                percent
+            )
+        };
+        bridge_run.push_warning(note).await;
+        Ok(milo_core::metering::Meter::NotBilled {
+            reason: milo_core::metering::NoChargeReason::FreeTier,
+            target: target.clone(),
+        })
+    } else {
+        milo_core::metering::MeteringGate::open(
+            &billing_dir,
+            &meter_policy,
+            &run_id,
+            target.clone(),
+        )
+        .await
+    };
 
     // Either a live lease (settled after the run) or the finished
     // settlement for a run that is not billed at all. Both branches
@@ -8541,6 +8984,22 @@ async fn send_message(
         // paid for the tokens either way, so refusing to charge a
         // failed run would make failure the cheapest way to drain a
         // balance.
+        // A free-tier run is not billed, but it is still measured: the
+        // daily allowance moves by the tokens the provider actually
+        // reported, so the next run's gate sees the truth.
+        if free_tier_run {
+            let tokens = if counters.tokens > 0 {
+                counters.tokens
+            } else {
+                counters.tokens_in
+            }
+            .min(u32::MAX as u64) as u32;
+            if let Err(e) =
+                milo_core::billing::record_free_tier_usage(&billing_dir, tokens).await
+            {
+                tracing::warn!("free tier usage not recorded: {e}");
+            }
+        }
         let settlement = match meter_outcome {
             MeterOutcome::Tracked(mut lease) => match lease.settle(counters.cost_micros).await {
                 Ok(s) => {
@@ -9249,66 +9708,81 @@ async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, 
     };
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
-    let active_label = active_model_label(active, &local_model);
+    let deepseek_model = state.active_deepseek_model.lock().await.clone();
+    let active_custom_id = state.active_custom_model.lock().await.clone();
+    let active_label = active_model_label(active, &local_model, &deepseek_model);
 
-    let registry = milo_core::model_fabric::ModelRegistry::builtin();
+    let dir = account_dir(&state);
+    let custom_store = milo_core::model_catalog::load_custom_models(&dir).await;
+    let billing_state = milo_core::billing::load_state(&dir).await;
+    let tier = milo_core::billing::SubscriptionTier::parse(&billing_state.subscription_tier)
+        .unwrap_or(milo_core::billing::SubscriptionTier::Free);
+    let can_create_custom = milo_core::model_catalog::custom_model_allowed(tier);
+    let active_custom_label = active_custom_id
+        .as_ref()
+        .and_then(|id| custom_store.models.iter().find(|m| &m.id == id))
+        .map(|m| m.name.clone());
+    let display_active_label = active_custom_label.unwrap_or_else(|| active_label.clone());
+
+    // The canonical catalog: current DeepSeek models only.
+    let catalog_models = milo_core::model_catalog::catalog();
     let mut models: Vec<serde_json::Value> = Vec::new();
-    for (_, d) in registry.iter() {
-        let free = d.cost.input_micros_per_mtok == 0 && d.cost.output_micros_per_mtok == 0;
-        let local = d.provider.as_str() == milo_core::model_fabric::PROVIDER_OLLAMA;
-        // Per-provider key gate, mirroring `set_provider`: presence
-        // only, never the value.
-        let key_env = match d.provider.as_str() {
-            "deepseek" => Some(ENV_DEEPSEEK_KEY),
-            "moonshot" => Some(ENV_MOONSHOT_KEY),
-            "spark" => Some(ENV_SPARK_KEY),
-            _ => None,
-        };
-        let key_present = key_env.map(env_key_present).unwrap_or(false);
+    for m in catalog_models {
+        let local = m.deployment == milo_core::model_catalog::ModelDeployment::Local;
+        let is_active = active == ActiveProvider::Turbo
+            && active_custom_id.is_none()
+            && deepseek_model == m.id;
         models.push(serde_json::json!({
-            "id": d.id.as_str(),
-            "provider": d.provider.as_str(),
-            "label": d.display_name.clone(),
-            "context": d.context_window,
-            "max_output": d.max_output,
-            "free": free,
+            "id": m.id,
+            "provider": m.provider,
+            "label": m.name,
+            "active": is_active,
+            "deployment": m.deployment.badge(),
+            "cloud": m.cloud,
+            "cost_in_micros_per_mtok": m.cost.input_micros_per_mtok,
+            "cost_out_micros_per_mtok": m.cost.output_micros_per_mtok,
+            "free": m.free_tier_limits.is_some(),
             "local": local,
-            "installed": local && installed.iter().any(|t| t.as_str() == d.id.as_str()),
+            "installed": local && installed.iter().any(|t| t.as_str() == m.id),
             "downloadable": local,
-            "key_env": key_env,
-            "key_present": key_present,
-            "active": d.id.as_str() == active_label,
-            "selectable": local || free || key_present
-                || d.provider.as_str() == milo_core::model_fabric::PROVIDER_OPENSOURCE,
-            "cost_in_micros_per_mtok": d.cost.input_micros_per_mtok,
-            "cost_out_micros_per_mtok": d.cost.output_micros_per_mtok,
-            "p50_ms": d.latency.total_ms_p50,
-            "notes": d.notes.clone(),
-            // The working-strength dial, per model.
-            //
-            // `reasoning_levels` is what the model registry says this
-            // particular model can do, not a generic four-step ladder the
-            // UI invents: a model that only offers `none` is shown exactly
-            // one level, and a model that offers the whole range gets the
-            // whole range. The surface renders these, so they have to be
-            // the registry's own list.
-            "reasoning_levels": d
-                .reasoning_levels
-                .iter()
-                .map(milo_core::model_fabric::ReasoningLevel::label)
-                .collect::<Vec<&str>>(),
-            "deep_reasoning": d.has(milo_core::model_fabric::Capability::DeepReasoning),
-            // Milo's own empirical priors. They are priors, not
-            // measurements, and the benchmarks view says so where it
-            // shows them.
-            "coding_score": d.coding_score,
-            "reasoning_score": d.reasoning_score,
-            "security_score": d.security_score,
-            "accepts_images": d.accepts_images,
+            "base_deepseek_flash": m.base_deepseek_flash,
+            "subscriber_only": m.subscriber_only,
+            "free_tier_limits": m.free_tier_limits,
+            "custom": false,
+            "note": m.note,
+            "reasoning_levels": vec!["balanced", "deep"],
+            "deep_reasoning": true,
+            "selectable": true,
         }));
     }
-    // Deterministic order: provider, then id. Never the BTreeMap's
-    // incidental order.
+    // Custom model profiles: selectable immediately, billed as DeepSeek
+    // Flash v4.1 because that is exactly what runs underneath.
+    for c in &custom_store.models {
+        models.push(serde_json::json!({
+            "id": format!("custom:{}", c.id),
+            "provider": "deepseek",
+            "label": c.name,
+            "active": active_custom_id.as_deref() == Some(c.id.as_str()),
+            "deployment": "Cloud",
+            "cloud": true,
+            "cost_in_micros_per_mtok": 70_000,
+            "cost_out_micros_per_mtok": 280_000,
+            "free": false,
+            "local": false,
+            "installed": true,
+            "downloadable": false,
+            "base_deepseek_flash": true,
+            "subscriber_only": true,
+            "free_tier_limits": serde_json::Value::Null,
+            "custom": true,
+            "custom_id": c.id,
+            "note": format!("Custom profile on DeepSeek Flash v4.1 · {}", c.tier_required),
+            "reasoning_levels": vec!["balanced", "deep"],
+            "deep_reasoning": true,
+            "selectable": true,
+        }));
+    }
+    // Deterministic order: provider, then id.
     models.sort_by(|a, b| {
         let ka = (
             a["provider"].as_str().unwrap_or(""),
@@ -9326,11 +9800,168 @@ async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, 
         "daemon": daemon,
         "installed": installed,
         "active_provider": active.label(),
-        "active_model": active_label,
+        "active_model": display_active_label,
+        "active_deepseek_model": deepseek_model,
+        "active_custom_model": active_custom_id,
         "local_model": local_model,
+        "custom_models": custom_store.models,
+        "can_create_custom_models": can_create_custom,
+        "custom_model_tier": tier.label(),
         "ollama_bin": ollama_binary(),
     }))
 }
+
+/// Select one of the current DeepSeek models for this session.
+///
+/// Only ids from the canonical catalog are accepted; the label is what
+/// the provider sends and what the meter prices, so an arbitrary string
+/// here would be a way to run an unpriced model. Selecting a catalog
+/// model clears any active custom profile.
+#[tauri::command]
+async fn set_deepseek_model(
+    state: State<'_, AppState>,
+    model: String,
+) -> Result<ProviderInfo, String> {
+    let id = model.trim().to_string();
+    let entry = milo_core::model_catalog::find(&id)
+        .ok_or_else(|| format!("unknown DeepSeek model: {id}"))?;
+    if entry.provider != "deepseek" {
+        return Err("not a DeepSeek model".into());
+    }
+    *state.active_deepseek_model.lock().await = entry.id.clone();
+    *state.active_custom_model.lock().await = None;
+    *state.active_provider.lock().await = ActiveProvider::Turbo;
+    state.bundles.lock().await.clear();
+
+    let active = ActiveProvider::Turbo;
+    let local_model = state.active_local_model.lock().await.clone();
+    let deepseek_model = state.active_deepseek_model.lock().await.clone();
+    Ok(ProviderInfo {
+        active,
+        model: active_model_label(active, &local_model, &deepseek_model),
+        local_model,
+        local_available: ollama_installed_models().await.is_ok(),
+        turbo_available: env_key_present(ENV_DEEPSEEK_KEY),
+        moonshot_available: env_key_present(ENV_MOONSHOT_KEY),
+        spark_available: env_key_present(ENV_SPARK_KEY),
+        free_available: true,
+        opencode_zen_available: env_key_present(ENV_OPENCODE_ZEN_KEY),
+        openrouter_available: env_key_present(ENV_OPENROUTER_KEY),
+        google_ai_available: env_key_present(ENV_GOOGLE_AI_KEY),
+        groq_available: env_key_present(ENV_GROQ_KEY),
+        cloudflare_available: env_key_present(ENV_CLOUDFLARE_KEY),
+        nvidia_nim_available: env_key_present(ENV_NVIDIA_NIM_KEY),
+        huggingface_available: env_key_present(ENV_HUGGINGFACE_KEY),
+        sambanova_available: env_key_present(ENV_SAMBANOVA_KEY),
+        mistral_available: env_key_present(ENV_MISTRAL_KEY),
+        z_ai_available: env_key_present(ENV_Z_AI_KEY),
+        minimax_available: env_key_present(ENV_MINIMAX_KEY),
+        deepinfra_available: env_key_present(ENV_DEEPINFRA_KEY),
+        cerebras_available: env_key_present(ENV_CEREBRAS_KEY),
+        together_ai_available: env_key_present(ENV_TOGETHER_AI_KEY),
+        fireworks_ai_available: env_key_present(ENV_FIREWORKS_AI_KEY),
+        nebius_available: env_key_present(ENV_NEBIUS_KEY),
+        novita_ai_available: env_key_present(ENV_NOVITA_AI_KEY),
+        replicate_available: env_key_present(ENV_REPLICATE_KEY),
+        lepton_ai_available: env_key_present(ENV_LEPTON_AI_KEY),
+        ollama_available: ollama_installed_models().await.is_ok(),
+    })
+}
+
+#[derive(Serialize)]
+struct UpdateCheckOut {
+    current_version: String,
+    latest_version: Option<String>,
+    available: bool,
+    url: Option<String>,
+    notes: Option<String>,
+}
+
+fn version_is_newer(latest: &str, current: &str) -> bool {
+    let parse = |v: &str| -> Vec<u64> {
+        v.trim()
+            .trim_start_matches('v')
+            .split('.')
+            .map(|p| {
+                p.chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+                    .parse::<u64>()
+                    .unwrap_or(0)
+            })
+            .collect()
+    };
+    let a = parse(latest);
+    let b = parse(current);
+    for i in 0..a.len().max(b.len()) {
+        let x = a.get(i).copied().unwrap_or(0);
+        let y = b.get(i).copied().unwrap_or(0);
+        if x != y {
+            return x > y;
+        }
+    }
+    false
+}
+
+/// Check a release manifest for a newer build.
+///
+/// No endpoint configured means no update: the check never invents an
+/// "Update available" badge. The manifest is a small JSON document
+/// (`{ "version": "1.2.3", "url": "https://…", "notes": "…" }`) served
+/// by the release pipeline. A successful check persists the flag in
+/// the account profile so the bottom-left label survives a restart.
+#[tauri::command]
+async fn update_check(state: State<'_, AppState>) -> Result<UpdateCheckOut, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let dir = account_dir(&state);
+    let Some(url) = std::env::var("MILO_UPDATE_MANIFEST_URL")
+        .ok()
+        .map(|u| u.trim().to_string())
+        .filter(|u| u.starts_with("https://"))
+    else {
+        return Ok(UpdateCheckOut {
+            current_version: current,
+            latest_version: None,
+            available: false,
+            url: None,
+            notes: None,
+        });
+    };
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(6))
+        .build()
+        .map_err(|e| format!("{e:#}"))?;
+    let resp = client
+        .get(&url)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("update check: {e:#}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("update check: HTTP {}", resp.status()));
+    }
+    let body: serde_json::Value = resp.json().await.map_err(|e| format!("{e:#}"))?;
+    let latest = body["version"].as_str().unwrap_or("").trim().to_string();
+    let available = !latest.is_empty() && version_is_newer(&latest, &current);
+    let url = body["url"].as_str().map(str::to_string);
+    let notes = body["notes"].as_str().map(str::to_string);
+
+    let mut profile = milo_core::account_profile::load_profile(&dir).await;
+    if profile.update_available != available {
+        profile.update_available = available;
+        profile.updated_at_unix = chrono::Utc::now().timestamp();
+        let _ = milo_core::account_profile::save_profile(&dir, &profile).await;
+    }
+
+    Ok(UpdateCheckOut {
+        current_version: current,
+        latest_version: (!latest.is_empty()).then_some(latest),
+        available,
+        url,
+        notes,
+    })
+}
+
 
 /// Start `ollama pull <tag>` in the background and stream real progress
 /// lines as `model-pull-progress` events. Refuses an unknown or
@@ -9658,7 +10289,8 @@ async fn bench_overview(
     // field instead of pretending it is per-model.
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
-    let active_label = active_model_label(active, &local_model);
+    let deepseek_model = state.active_deepseek_model.lock().await.clone();
+    let active_label = active_model_label(active, &local_model, &deepseek_model);
     let last_path = workspace.join(BENCH_LAST_FILE);
     if let Ok(report) = milo_core::benchmarks::BenchReport::load(&last_path).await {
         let mtime = tokio::fs::metadata(&last_path)
@@ -11066,7 +11698,8 @@ async fn video_message_post(
     // be a second bill and a second set of credentials.
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
-    let provider = build_provider(active, &local_model)
+    let deepseek_model = state.active_deepseek_model.lock().await.clone();
+    let provider = build_provider(active, &local_model, &deepseek_model)
         .map_err(|e| format!("Kein Modell verfügbar: {e:#}"))?;
 
     let references = session
@@ -11665,7 +12298,7 @@ fn main() {
     // fallback. The hook is installed before tracing so a panic during
     // startup is still captured.
     // ------------------------------------------------------------------
-    let panic_dirs: Vec<std::path::PathBuf> = [
+    let panic_dirs: Vec<PathBuf> = [
         milo_data_dir().unwrap_or_else(|| std::env::temp_dir().join("milo")),
         std::env::temp_dir().join("milo-crash"),
     ]
@@ -11788,12 +12421,27 @@ return Err(std::io::Error::other(format!(
             account_signin_url,
             account_complete_signin,
             account_signout,
+            account_profile_get,
+            account_profile_update,
+            memory_global_get,
+            memory_global_set,
             init_error,
             auth_login,
             auth_register,
             billing_status,
             billing_checkout,
             billing_confirm,
+            billing_subscription_checkout,
+            billing_subscription_confirm,
+            billing_subscription_sync,
+            billing_portal,
+            billing_subscription_tiers,
+            model_create_custom,
+            model_custom_list,
+            model_custom_select,
+            model_custom_delete,
+            set_deepseek_model,
+            update_check,
             // Custom credit top-ups + purchase history (same ledger,
             // same fee, same hosted Stripe checkout)
             billing_topup_quote,
@@ -12889,6 +13537,7 @@ mod release_gate_tests {
         // The bundle, exactly as the workspace-binding path builds it.
         let active = *state.active_provider.lock().await;
         let local_model = state.active_local_model.lock().await.clone();
+        let deepseek_model = state.active_deepseek_model.lock().await.clone();
         let open_source_model = state.active_open_source_model.lock().await.clone();
         let bundle = super::build_bundle(
             state.data_dir.clone(),
@@ -12896,6 +13545,7 @@ mod release_gate_tests {
             "",
             active,
             &local_model,
+            &deepseek_model,
             open_source_model.as_deref(),
             Some(workspace.clone()),
             state.lsp.clone(),

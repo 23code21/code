@@ -1,5 +1,5 @@
 [package]
-name = "milo-core"
+name = "code-core"
 version.workspace = true
 edition.workspace = true
 license-file.workspace = true
@@ -7,12 +7,12 @@ license-file.workspace = true
 # (the package is PROPRIETARY — see LICENSE and the header on every
 # source file). This crate previously declared neither `publish` nor
 # `publish.workspace`, so Cargo defaulted it to `publish = true` and
-# `cargo publish -p milo-core` would have shipped all of the
+# `cargo publish -p code-core` would have shipped all of the
 # proprietary source to crates.io. Same declaration style as
 # `crates/cli`; revert = delete this one line.
 publish.workspace = true
 # No autobins: `src/main.rs` is a vestigial minimal CLI (the served CLI
-# is `milo` from `crates/cli`; no workflow invokes a `milo-core`
+# is `code` from `crates/cli`; no workflow invokes a `code-core`
 # binary). Explicit `[[bin]]` below keeps the CI-critical
 # `phase1_gate` binary and nothing else. One-line revert restores the
 # old graph (V5 §2.2, 16.10.2026).
@@ -476,21 +476,21 @@ similar = "2"
 
 # Persistence.
 #
-# `runtime-tokio` is required by sqlx 0.7.
+# `runtime-tokio` is required by sqlx 0.8.
 # `macros` is deliberately NOT enabled: the crate uses runtime
 # queries (`.query()` / `.query_as()`), not compile-time checked
 # `query!` macros. Adding `macros` would require DATABASE_URL at
 # build time.
-sqlx = { version = "0.7", features = ["sqlite", "runtime-tokio"], default-features = false }
+sqlx = { workspace = true }
 
 # Async traits
 async-trait = "0.1"
 
 # Time
-chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+chrono = { workspace = true }
 
 # Session 3 — Git + AST
-git2 = "0.19"
+git2 = { workspace = true }
 
 # tree-sitter runtime + grammar crates.
 #
@@ -563,7 +563,7 @@ tempfile = "3"
 # `deflate` is the only compression backend enabled. `default-features
 # = false` disables `time`, `bzip2`, and `zstd`, none of which this
 # crate uses.
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { workspace = true }
 
 # ---------------------------------------------------------------------------
 # Cancellation tokens and structured shutdown.
