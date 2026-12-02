@@ -511,7 +511,7 @@ git2 = { workspace = true }
 # line: bump `tree-sitter-rust`, `tree-sitter-typescript`, and
 # `tree-sitter-python` to the version family that depends on the
 # same runtime.
-tree-sitter = "0.22"
+tree-sitter = "0.27"
 tree-sitter-rust = "0.21"
 tree-sitter-typescript = "0.21"
 tree-sitter-python = "0.21"
