@@ -1,16 +1,16 @@
 // BFL (Black Forest Labs) Flux API Client
-// Best ultra-realistic image generation: Flux 1.1 Pro Ultra
+// Best ultra-realistic image generation: Flux 1.1 Pro Ultra (benchmark SOTA)
 
 use anyhow::{anyhow, Context, Result};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-const BFL_BASE_URL: &str = "https://api.bfl.ml/v1";
-const FLUX_ULTRA_MODEL: &str = "flux-1.1-pro-ultra";
-const FLUX_PRO_MODEL: &str = "flux-1.1-pro";
+const BFL_BASE_URL: &str = "https://api.bfl.ai/v1";
+const FLUX_ULTRA_MODEL: &str = "flux-pro-1.1-ultra";
+const FLUX_PRO_MODEL: &str = "flux-pro-1.1";
 
-/// Image generation request to BFL
+/// Image generation request to BFL (api.bfl.ai format)
 #[derive(Debug, Clone, Serialize)]
 pub struct BflImageRequest {
     pub prompt: String,
@@ -33,6 +33,9 @@ pub struct BflImageRequest {
     pub safety_tolerance: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_upsampling: Option<bool>,
+    #[serde(rename = "aspect_ratio")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aspect_ratio: Option<String>,
 }
 
 /// BFL async task response
@@ -41,6 +44,7 @@ pub struct BflImageRequest {
 struct BflTaskResponse {
     id: String,
     status: String,
+    polling_url: String,
 }
 
 /// BFL result response
@@ -95,7 +99,7 @@ impl BflClient {
         })
     }
 
-    /// Generate image with Flux 1.1 Pro Ultra (best quality)
+    /// Generate image with Flux 1.1 Pro Ultra (best quality, benchmark SOTA)
     pub async fn generate_ultra(&self, request: ImageGenerationRequest) -> Result<GeneratedImage> {
         self.generate(request, FLUX_ULTRA_MODEL).await
     }
@@ -109,39 +113,49 @@ impl BflClient {
         let idempotency_key = request.idempotency_key.clone()
             .unwrap_or_else(|| format!("img-{}-{}", uuid::Uuid::new_v4(), chrono::Utc::now().timestamp()));
 
+        let (width, height) = match request.quality {
+            ImageQuality::Ultra => (request.width.unwrap_or(1024), request.height.unwrap_or(1024)),
+            ImageQuality::Pro => (request.width.unwrap_or(1024), request.height.unwrap_or(1024)),
+        };
+
         let bfl_request = BflImageRequest {
             prompt: request.prompt,
             negative_prompt: request.negative_prompt,
             model_name: model.to_string(),
-            width: Some(request.width.unwrap_or(1024)),
-            height: Some(request.height.unwrap_or(1024)),
+            width: Some(width),
+            height: Some(height),
             steps: request.steps.or(Some(28)),
             guidance: request.guidance.or(Some(3.5)),
             seed: request.seed,
             safety_tolerance: Some(2),
             prompt_upsampling: Some(true),
+            aspect_ratio: None, // Use width/height instead
         };
 
         // Submit task
         let task = self.submit_task(&bfl_request, &idempotency_key).await?;
         
-        // Poll for result
-        let result = self.poll_result(&task.id).await?;
+        // Poll for result using polling_url from response
+        let result = self.poll_result(&task.polling_url).await?;
         
         Ok(GeneratedImage {
             url: result.sample,
             prompt: bfl_request.prompt,
             model: model.to_string(),
-            width: bfl_request.width.unwrap_or(1024),
-            height: bfl_request.height.unwrap_or(1024),
+            width,
+            height,
             seed: bfl_request.seed.unwrap_or(0),
-            cost_micros: calculate_image_cost_micros(model, bfl_request.width.unwrap_or(1024), bfl_request.height.unwrap_or(1024)),
+            cost_micros: calculate_image_cost_micros(model, width, height),
             idempotency_key,
         })
     }
 
     async fn submit_task(&self, request: &BflImageRequest, idempotency_key: &str) -> Result<BflTaskResponse> {
-        let url = format!("{}/generate", self.base_url);
+        let url = format!("{}/{}", self.base_url, match request.model_name.as_str() {
+            "flux-pro-1.1-ultra" => "flux-pro-1.1-ultra",
+            "flux-pro-1.1" => "flux-pro-1.1",
+            _ => "flux-pro-1.1-ultra",
+        });
         
         let response = self.client
             .post(&url)
@@ -161,15 +175,14 @@ impl BflClient {
         response.json().await.context("Failed to parse BFL task response")
     }
 
-    async fn poll_result(&self, task_id: &str) -> Result<BflResult> {
-        let url = format!("{}/result/{}", self.base_url, task_id);
+    async fn poll_result(&self, polling_url: &str) -> Result<BflResult> {
         let mut attempts = 0;
         #[allow(clippy::items_after_statements)]
         const MAX_ATTEMPTS: u32 = 60; // 60 * 2s = 120s max
 
         loop {
             let response = self.client
-                .get(&url)
+                .get(polling_url)
                 .header("X-Key", &self.api_key)
                 .send()
                 .await
@@ -240,27 +253,28 @@ pub struct ImageGenerationRequest {
 #[serde(rename_all = "snake_case")]
 pub enum ImageQuality {
     #[default]
-    Ultra,  // Flux 1.1 Pro Ultra (best)
+    Ultra,  // Flux 1.1 Pro Ultra (best, benchmark SOTA)
     Pro,    // Flux 1.1 Pro (faster)
 }
 
 /// Calculate cost in micro-EUR based on model and resolution
+/// BFL pricing: Flux 1.1 Pro Ultra = $0.06/MP, Flux 1.1 Pro = $0.04/MP
+/// 1 MP = 1024x1024, 4 MP = 2048x2048 (Ultra max)
+/// Platform margin: 33.3% (5000 bps markup = 1.5x)
 pub fn calculate_image_cost_micros(model: &str, width: u32, height: u32) -> u64 {
     let megapixels = (width as f64 * height as f64) / 1_000_000.0;
     
-    // BFL pricing (approximate, in USD per megapixel)
+    // BFL pricing in USD per megapixel
     let usd_per_mp = match model {
-        "flux-1.1-pro-ultra" => 0.055,
-        "flux-1.1-pro" => 0.04,
-        _ => 0.055,
+        "flux-pro-1.1-ultra" => 0.06,   // $0.06/MP (4 MP max = $0.24)
+        "flux-pro-1.1" => 0.04,         // $0.04/MP
+        _ => 0.06,
     };
     
-    // Convert to EUR (assume 1 USD = 0.93 EUR) + 25% platform margin
     let usd_cost = usd_per_mp * megapixels;
-    let eur_cost = usd_cost * 0.93;
-    let eur_with_margin = eur_cost * 1.25;
+    // Convert to EUR (1 USD = 0.93 EUR) + 33.3% platform margin (1.5x)
+    let eur_with_margin = usd_cost * 0.93 * 1.5;
     
-    // Convert to micro-EUR
     {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let v = (eur_with_margin * 1_000_000.0).round() as u64;
@@ -274,23 +288,29 @@ mod tests {
 
     #[test]
     fn test_cost_calculation_ultra_1mp() {
-        // 1024x1024 = 1.05 MP
-        let cost = calculate_image_cost_micros("flux-1.1-pro-ultra", 1024, 1024);
-        // ~€0.064 = 64,000 micros
-        assert!((60_000..=70_000).contains(&cost), "cost={}", cost);
+        // 1024x1024 = 1.05 MP * $0.06 = $0.063 * 0.93 * 1.5 = ~€0.088 = 88,000 micros
+        let cost = calculate_image_cost_micros("flux-pro-1.1-ultra", 1024, 1024);
+        assert!((80_000..=95_000).contains(&cost), "cost={}", cost);
+    }
+
+    #[test]
+    fn test_cost_calculation_ultra_4mp() {
+        // 2048x2048 = 4.19 MP * $0.06 = $0.25 * 0.93 * 1.5 = ~€0.35 = 350,000 micros
+        let cost = calculate_image_cost_micros("flux-pro-1.1-ultra", 2048, 2048);
+        assert!((320_000..=380_000).contains(&cost), "cost={}", cost);
     }
 
     #[test]
     fn test_cost_calculation_pro_1mp() {
-        let cost = calculate_image_cost_micros("flux-1.1-pro", 1024, 1024);
-        // ~€0.047 = 47,000 micros
-        assert!((42_000..=52_000).contains(&cost), "cost={}", cost);
+        // 1024x1024 = 1.05 MP * $0.04 = $0.042 * 0.93 * 1.5 = ~€0.058 = 58,000 micros
+        let cost = calculate_image_cost_micros("flux-pro-1.1", 1024, 1024);
+        assert!((52_000..=65_000).contains(&cost), "cost={}", cost);
     }
 
     #[test]
     fn test_cost_scales_with_resolution() {
-        let cost_1k = calculate_image_cost_micros("flux-1.1-pro-ultra", 1024, 1024);
-        let cost_2k = calculate_image_cost_micros("flux-1.1-pro-ultra", 2048, 2048);
+        let cost_1k = calculate_image_cost_micros("flux-pro-1.1-ultra", 1024, 1024);
+        let cost_2k = calculate_image_cost_micros("flux-pro-1.1-ultra", 2048, 2048);
         // 4x pixels ≈ 4x cost
         assert!((cost_2k as f64 / cost_1k as f64 - 4.0).abs() < 0.5);
     }

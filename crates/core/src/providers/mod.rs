@@ -29,14 +29,14 @@ pub enum MediaResult {
 #[derive(Debug)]
 pub struct MediaService {
     bfl: Option<BflClient>,
-    byteplus: Option<BytePlusClient>,
+    beatapi: Option<BytePlusClient>,
 }
 
 impl MediaService {
     pub fn new() -> Self {
         Self {
             bfl: None,
-            byteplus: None,
+            beatapi: None,
         }
     }
 
@@ -45,8 +45,8 @@ impl MediaService {
         self
     }
 
-    pub fn with_byteplus(mut self, client: BytePlusClient) -> Self {
-        self.byteplus = Some(client);
+    pub fn with_beatapi(mut self, client: BytePlusClient) -> Self {
+        self.beatapi = Some(client);
         self
     }
 
@@ -62,8 +62,8 @@ impl MediaService {
                 Ok(MediaResult::Image(img))
             }
             MediaRequest::Video(req) => {
-                let byteplus = self.byteplus.as_ref().ok_or_else(|| anyhow::anyhow!("BytePlus client not configured"))?;
-                let vid = byteplus.generate(req).await?;
+                let beatapi = self.beatapi.as_ref().ok_or_else(|| anyhow::anyhow!("BeatAPI client not configured"))?;
+                let vid = beatapi.generate(req).await?;
                 Ok(MediaResult::Video(vid))
             }
         }
@@ -80,16 +80,16 @@ impl Default for MediaService {
 pub fn media_service_from_env() -> Result<MediaService> {
     let mut service = MediaService::new();
 
-    // BFL (Flux)
+    // BFL (Flux 1.1 Pro Ultra - benchmark SOTA)
     if let Ok(key) = std::env::var("CODE_BFL_API_KEY") {
         let base_url = std::env::var("CODE_BFL_BASE_URL").ok();
         service = service.with_bfl(BflClient::new(key, base_url)?);
     }
 
-    // BytePlus (Seedance)
-    if let Ok(key) = std::env::var("CODE_BYTEPLUS_API_KEY") {
-        let base_url = std::env::var("CODE_BYTEPLUS_BASE_URL").ok();
-        service = service.with_byteplus(BytePlusClient::new(key, base_url)?);
+    // BeatAPI (Seedance 2.5 - cheapest paid provider)
+    if let Ok(key) = std::env::var("CODE_BEAT_API_KEY") {
+        let base_url = std::env::var("CODE_BEAT_API_BASE_URL").ok();
+        service = service.with_beatapi(BytePlusClient::new(key, base_url)?);
     }
 
     Ok(service)
@@ -100,8 +100,8 @@ pub fn estimate_media_cost(request: &MediaRequest) -> u64 {
     match request {
         MediaRequest::Image(req) => {
             let model = match req.quality {
-                ImageQuality::Ultra => "flux-1.1-pro-ultra",
-                ImageQuality::Pro => "flux-1.1-pro",
+                ImageQuality::Ultra => "flux-pro-1.1-ultra",
+                ImageQuality::Pro => "flux-pro-1.1",
             };
             bfl::calculate_image_cost_micros(model, req.width.unwrap_or(1024), req.height.unwrap_or(1024))
         }
@@ -217,7 +217,8 @@ mod tests {
             quality: ImageQuality::Ultra,
         });
         let cost = estimate_media_cost(&req);
-        assert!((60_000..=70_000).contains(&cost));
+        // New pricing: ~€0.088 = 88,000 micros
+        assert!((80_000..=95_000).contains(&cost), "cost={}", cost);
     }
 
     #[test]
@@ -232,6 +233,7 @@ mod tests {
             idempotency_key: None,
         });
         let cost = estimate_media_cost(&req);
-        assert!((1_900_000..=2_200_000).contains(&cost));
+        // New pricing: 5s * $0.194 * 0.93 * 1.5 = ~€1.35 = 1,350,000 micros
+        assert!((1_250_000..=1_450_000).contains(&cost), "cost={}", cost);
     }
 }

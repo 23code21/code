@@ -1980,12 +1980,12 @@ pub async fn video(
         .map_err(|e| CommandError::SubsystemFailed { subsystem: "billing", reason: format!("Credit reservation failed: {e}") })?;
     
     let media_service = MediaService::new()
-        .with_byteplus(crate::providers::BytePlusClient::new(
-            std::env::var("CODE_BYTEPLUS_API_KEY").map_err(|_| CommandError::SubsystemUnavailable { 
-                subsystem: "BytePlus API key not configured" 
+        .with_beatapi(crate::providers::BytePlusClient::new(
+            std::env::var("CODE_BEAT_API_KEY").map_err(|_| CommandError::SubsystemUnavailable { 
+                subsystem: "BeatAPI API key not configured" 
             })?,
-            std::env::var("CODE_BYTEPLUS_BASE_URL").ok(),
-        ).map_err(|e| CommandError::SubsystemFailed { subsystem: "byteplus", reason: format!("BytePlus client error: {e}") })?);
+            std::env::var("CODE_BEAT_API_BASE_URL").ok(),
+        ).map_err(|e| CommandError::SubsystemFailed { subsystem: "beatapi", reason: format!("BeatAPI client error: {e}") })?);
     
     let result = media_service.generate(request).await
         .map_err(|e| CommandError::SubsystemFailed { subsystem: "byteplus", reason: format!("Video generation failed: {e}") })?;
@@ -2010,7 +2010,7 @@ pub async fn video(
         media_type: "video".into(),
         url,
         prompt: input.prompt,
-        model: "doubao-seedance-2-5".into(),
+        model: "seedance-2.5".into(),
         cost_credits: format!("{:.2}", actual_cost as f64 / 100_000.0),
         cost_micros: actual_cost,
         metadata,
@@ -2102,10 +2102,10 @@ let estimated_cost = estimate_media_cost(&request);
         .map_err(|e| format!("Credit reservation failed: {e}"))?;
  
     let media_service = MediaService::new()
-        .with_byteplus(crate::providers::BytePlusClient::new(
-            std::env::var("CODE_BYTEPLUS_API_KEY").map_err(|_| "BytePlus API key not configured".to_string())?,
-            std::env::var("CODE_BYTEPLUS_BASE_URL").ok(),
-        ).map_err(|e| format!("BytePlus client error: {e}"))?);
+        .with_beatapi(crate::providers::BytePlusClient::new(
+            std::env::var("CODE_BEAT_API_KEY").map_err(|_| "BeatAPI API key not configured".to_string())?,
+            std::env::var("CODE_BEAT_API_BASE_URL").ok(),
+        ).map_err(|e| format!("BeatAPI client error: {e}"))?);
  
     let result = media_service.generate(request).await
         .map_err(|e| format!("Video generation failed: {e}"))?;
@@ -2125,7 +2125,7 @@ let estimated_cost = estimate_media_cost(&request);
         "ok": true,
         "url": url,
         "prompt": prompt,
-        "model": "doubao-seedance-2-5",
+        "model": "seedance-2.5",
         "cost_credits": format!("{:.2}", actual_cost as f64 / 100_000.0),
         "cost_micros": actual_cost,
         "metadata": metadata,
