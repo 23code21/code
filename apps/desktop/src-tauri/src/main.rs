@@ -7959,13 +7959,13 @@ async fn send_message(
                 false,
                 code_core::command_registry::refusal(CommandId::Voice),
             ),
-            // `/picture` and `/video` generate media via BFL/BytePlus.
+            // `/picture` and `/video` generate media via BFL/BeatAPI.
             // They require Pro+ subscription and API keys.
             CommandId::Picture => {
                 let dir = state.data_dir.clone().join("billing");
                 let arg = argument.trim();
                 if arg.is_empty() {
-                    (false, "usage: /picture <prompt>".into())
+                    (false, "usage: /picture [aspect_ratio] <prompt>  (e.g., /picture 4:3 a quiet harbour at dusk)".into())
                 } else {
                     match code_core::commands::picture_simple(dir, arg.to_string()).await {
                         Ok(out) => (true, out),
@@ -7977,7 +7977,7 @@ async fn send_message(
                 let dir = state.data_dir.clone().join("billing");
                 let arg = argument.trim();
                 if arg.is_empty() {
-                    (false, "usage: /video <prompt>".into())
+                    (false, "usage: /video [aspect_ratio] [duration] <prompt>  (e.g., /video 16:9 20 waves rolling onto shore)".into())
                 } else {
                     match code_core::commands::video_simple(dir, arg.to_string()).await {
                         Ok(out) => (true, out),

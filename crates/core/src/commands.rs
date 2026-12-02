@@ -2019,7 +2019,10 @@ pub async fn video(
 }
 
 /// Simple wrapper for /picture command - callable from Tauri without CommandContext
-pub async fn picture_simple(billing_dir: PathBuf, prompt: String) -> Result<String, String> {
+/// Usage: /picture [aspect_ratio] <prompt>
+///   aspect_ratio: "16:9", "4:3", "1:1", "3:2", "21:9", etc. (default: 16:9)
+///   All images generated at 4K resolution based on aspect ratio
+pub async fn picture_simple(billing_dir: PathBuf, input: String) -> Result<String, String> {
     let billing_state = crate::billing::load_state(&billing_dir).await;
     let user_tier = SubscriptionTier::parse(&billing_state.subscription_tier).unwrap_or(SubscriptionTier::Free);
 
@@ -2028,11 +2031,17 @@ pub async fn picture_simple(billing_dir: PathBuf, prompt: String) -> Result<Stri
         return Err("Image generation requires Pro tier or higher".into());
     }
 
+    // Parse input: [aspect_ratio] <prompt>
+    let (aspect_ratio, prompt) = parse_picture_input(&input);
+    
+    // Calculate 4K resolution from aspect ratio
+    let (width, height) = calculate_4k_resolution(&aspect_ratio);
+
     let request = MediaRequest::Image(crate::providers::ImageGenerationRequest {
         prompt: prompt.clone(),
         negative_prompt: None,
-        width: Some(1024),
-        height: Some(1024),
+        width: Some(width),
+        height: Some(height),
         steps: None,
         guidance: None,
         seed: None,
@@ -2040,17 +2049,17 @@ pub async fn picture_simple(billing_dir: PathBuf, prompt: String) -> Result<Stri
         quality: crate::providers::ImageQuality::Ultra,
     });
 
-let estimated_cost = estimate_media_cost(&request);
+    let estimated_cost = estimate_media_cost(&request);
     let run_id = format!("picture-{}", Uuid::new_v4());
     reserve_media_credits(&billing_dir, &run_id, &user_tier, estimated_cost).await
         .map_err(|e| format!("Credit reservation failed: {e}"))?;
- 
+  
     let media_service = MediaService::new()
         .with_bfl(crate::providers::BflClient::new(
             std::env::var("CODE_BFL_API_KEY").map_err(|_| "BFL API key not configured".to_string())?,
             std::env::var("CODE_BFL_BASE_URL").ok(),
         ).map_err(|e| format!("BFL client error: {e}"))?);
- 
+  
     let result = media_service.generate(request).await
         .map_err(|e| format!("Image generation failed: {e}"))?;
 
@@ -2070,14 +2079,73 @@ let estimated_cost = estimate_media_cost(&request);
         "url": url,
         "prompt": prompt,
         "model": "flux-1.1-pro-ultra",
+        "aspect_ratio": aspect_ratio,
+        "resolution": format!("{}x{}", width, height),
         "cost_credits": format!("{:.2}", actual_cost as f64 / 100_000.0),
         "cost_micros": actual_cost,
         "metadata": metadata,
     })).unwrap_or_default())
 }
 
+/// Parse picture input: [aspect_ratio] <prompt>
+/// Returns (aspect_ratio, prompt)
+fn parse_picture_input(input: &str) -> (String, String) {
+    let trimmed = input.trim();
+    let parts: Vec<&str> = trimmed.splitn(2, ' ').collect();
+    
+    if parts.len() == 2 && is_valid_aspect_ratio(parts[0]) {
+        (parts[0].to_string(), parts[1].to_string())
+    } else {
+        ("16:9".to_string(), trimmed.to_string())
+    }
+}
+
+/// Check if string is a valid aspect ratio format (e.g., "16:9", "4:3")
+fn is_valid_aspect_ratio(s: &str) -> bool {
+    let parts: Vec<&str> = s.split(':').collect();
+    if parts.len() != 2 { return false; }
+    parts[0].parse::<u32>().is_ok() && parts[1].parse::<u32>().is_ok()
+}
+
+/// Calculate 4K resolution from aspect ratio
+/// 4K = ~8.3 megapixels (3840x2160 for 16:9)
+/// We scale to maintain aspect ratio at ~8.3 MP
+fn calculate_4k_resolution(aspect_ratio: &str) -> (u32, u32) {
+    const TARGET_MEGAPIXELS: f64 = 8.3;
+    
+    let parts: Vec<&str> = aspect_ratio.split(':').collect();
+    if parts.len() != 2 {
+        return (3840, 2160); // Default 16:9 4K
+    }
+    let w_ratio = parts[0].parse::<f64>().unwrap_or(16.0);
+    let h_ratio = parts[1].parse::<f64>().unwrap_or(9.0);
+    
+    let total_pixels = TARGET_MEGAPIXELS * 1_000_000.0;
+    
+    // width * height = total_pixels
+    // width / height = w_ratio / h_ratio
+    // width = height * (w_ratio / h_ratio)
+    // height^2 * (w_ratio / h_ratio) = total_pixels
+    // height = sqrt(total_pixels * h_ratio / w_ratio)
+    let height_f = (total_pixels * h_ratio / w_ratio).sqrt();
+    let width_f = height_f * (w_ratio / h_ratio);
+    
+    // Round to nearest multiple of 64 (better for video codecs)
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let width = ((width_f / 64.0).round() * 64.0) as u32;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let height = ((height_f / 64.0).round() * 64.0) as u32;
+    
+    // Clamp to reasonable bounds (max 4096 for Flux Ultra)
+    (width.min(4096), height.min(4096))
+}
+
 /// Simple wrapper for /video command - callable from Tauri without CommandContext
-pub async fn video_simple(billing_dir: PathBuf, prompt: String) -> Result<String, String> {
+/// Usage: /video [aspect_ratio] [duration] <prompt>
+///   aspect_ratio: "16:9", "9:16", "4:3", "1:1", "21:9", etc. (default: 16:9)
+///   duration: seconds (5-30, default: 20)
+///   Default: 1080p, 20 seconds, 16:9
+pub async fn video_simple(billing_dir: PathBuf, input: String) -> Result<String, String> {
     let billing_state = crate::billing::load_state(&billing_dir).await;
     let user_tier = SubscriptionTier::parse(&billing_state.subscription_tier).unwrap_or(SubscriptionTier::Free);
 
@@ -2086,30 +2154,36 @@ pub async fn video_simple(billing_dir: PathBuf, prompt: String) -> Result<String
         return Err("Video generation requires Pro tier or higher".into());
     }
 
+    // Parse input: [aspect_ratio] [duration] <prompt>
+    let (aspect_ratio, duration_seconds, prompt) = parse_video_input(&input);
+    
+    // Default: 1080p
+    let resolution = "1080p".to_string();
+
     let request = MediaRequest::Video(crate::providers::VideoGenerationRequest {
         prompt: prompt.clone(),
         negative_prompt: None,
-        duration_seconds: Some(5),
-        resolution: Some("720p".into()),
-        aspect_ratio: Some("16:9".into()),
+        duration_seconds: Some(duration_seconds),
+        resolution: Some(resolution.clone()),
+        aspect_ratio: Some(aspect_ratio.clone()),
         seed: None,
         idempotency_key: Some(format!("video-{}", Uuid::new_v4())),
     });
 
-let estimated_cost = estimate_media_cost(&request);
+    let estimated_cost = estimate_media_cost(&request);
     let run_id = format!("video-{}", Uuid::new_v4());
     reserve_media_credits(&billing_dir, &run_id, &user_tier, estimated_cost).await
         .map_err(|e| format!("Credit reservation failed: {e}"))?;
- 
+  
     let media_service = MediaService::new()
         .with_beatapi(crate::providers::BytePlusClient::new(
             std::env::var("CODE_BEAT_API_KEY").map_err(|_| "BeatAPI API key not configured".to_string())?,
             std::env::var("CODE_BEAT_API_BASE_URL").ok(),
         ).map_err(|e| format!("BeatAPI client error: {e}"))?);
- 
+  
     let result = media_service.generate(request).await
         .map_err(|e| format!("Video generation failed: {e}"))?;
- 
+  
     let (actual_cost, url, metadata) = match result {
         MediaResult::Video(vid) => {
             let actual_cost = vid.cost_micros;
@@ -2126,10 +2200,40 @@ let estimated_cost = estimate_media_cost(&request);
         "url": url,
         "prompt": prompt,
         "model": "seedance-2.5",
+        "aspect_ratio": aspect_ratio,
+        "resolution": resolution,
+        "duration_seconds": duration_seconds,
         "cost_credits": format!("{:.2}", actual_cost as f64 / 100_000.0),
         "cost_micros": actual_cost,
         "metadata": metadata,
     })).unwrap_or_default())
+}
+
+/// Parse video input: [aspect_ratio] [duration] <prompt>
+/// Returns (aspect_ratio, duration_seconds, prompt)
+fn parse_video_input(input: &str) -> (String, u8, String) {
+    let trimmed = input.trim();
+    let parts: Vec<&str> = trimmed.splitn(3, ' ').collect();
+    
+    if parts.len() >= 2 && is_valid_aspect_ratio(parts[0]) {
+        let aspect_ratio = parts[0].to_string();
+        let rest = parts[1..].join(" ");
+        
+        // Check if second part is a duration number
+        let rest_parts: Vec<&str> = rest.splitn(2, ' ').collect();
+        if rest_parts.len() >= 2 {
+            if let Ok(duration) = rest_parts[0].parse::<u8>() {
+                if (5..=30).contains(&duration) {
+                    return (aspect_ratio, duration.clamp(5, 30), rest_parts[1].to_string());
+                }
+            }
+        }
+        // No valid duration, use default 20s
+        (aspect_ratio, 20, rest)
+    } else {
+        // No aspect ratio, use defaults
+        ("16:9".to_string(), 20, trimmed.to_string())
+    }
 }
 
 // ============================================================================

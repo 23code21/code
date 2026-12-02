@@ -922,14 +922,14 @@ pub const SPECS: &[CommandSpec] = &[
     },
     CommandSpec {
         id: CommandId::Picture,
-        args: "<prompt>",
-        help: "Generate an image with Flux 1.1 Pro Ultra (BFL). Requires Pro+ subscription.",
+        args: "[aspect_ratio] <prompt>",
+        help: "Generate a 4K image with Flux 1.1 Pro Ultra (BFL). aspect_ratio: 16:9, 4:3, 1:1, etc. (default 16:9). Requires Pro+ subscription.",
         label: "Picture",
     },
     CommandSpec {
         id: CommandId::Video,
-        args: "<prompt>",
-        help: "Generate a video with Seedance 2.5 (BytePlus). Requires Pro+ subscription.",
+        args: "[aspect_ratio] [duration] <prompt>",
+        help: "Generate a 1080p video with Seedance 2.5 (BeatAPI). aspect_ratio: 16:9, 9:16, 4:3, etc. duration: 5-30s (default 20s). Requires Pro+ subscription.",
         label: "Video",
     },
 ];
