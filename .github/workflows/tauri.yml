@@ -18,16 +18,16 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            artifact_name: milo-desktop-linux-x86_64
+            artifact_name: code-desktop-linux-x86_64
           - os: macos-latest
             target: x86_64-apple-darwin
-            artifact_name: milo-desktop-macos-x86_64
+            artifact_name: code-desktop-macos-x86_64
           - os: macos-latest
             target: aarch64-apple-darwin
-            artifact_name: milo-desktop-macos-arm64
+            artifact_name: code-desktop-macos-arm64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            artifact_name: milo-desktop-windows-x86_64
+            artifact_name: code-desktop-windows-x86_64
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
