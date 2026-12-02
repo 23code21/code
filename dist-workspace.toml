@@ -1,11 +1,11 @@
-﻿# Milo — Release Configuration
+﻿# code — Release Configuration
 # cargo-dist workspace manifest.
 # Generates .github/workflows/release.yml on `dist init`.
 #
 # Docs: https://opensource.axo.dev/cargo-dist/book/
 
 [workspace]
-# Only the CLI is distributed. The desktop app is shipped via Tauri's own bundler.
+# Only the CLI is distributed via cargo-dist. The desktop app is shipped via Tauri's own bundler (tauri.yml).
 members = ["cargo:crates/cli"]
 
 [dist]
@@ -21,7 +21,7 @@ create-release = true
 # Installer types:
 #   shell      — curl | sh for Linux/macOS
 #   powershell — irm | iex for Windows
-#   homebrew   — brew install milo/tap/milo
+#   homebrew   — brew install code/tap/code
 installers = ["shell", "powershell", "homebrew"]
 
 # Archive formats.
@@ -50,7 +50,7 @@ checksum = "sha256"
 github-attestations = true
 
 # Homebrew tap repository. Must be a separate GitHub repo named `homebrew-<something>`.
-tap = "milo-dev/homebrew-tap"
+tap = "code-dev/homebrew-tap"
 
 # Publish the Homebrew formula automatically on every release.
 publish-jobs = ["homebrew"]
