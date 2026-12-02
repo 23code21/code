@@ -995,11 +995,12 @@ fn suite_escape(_cfg: &Phase1ProofConfig, start: Instant) -> SuiteReport {
     // recorded on the artifact so the distinction travels with it.
     r.push_warning(
         "boundary-shape probe only: this stage does not call \
-         escape_suite::run_escape_suite() and does not exercise the live \
-         workspace boundary (tools::safe_join / the ticketed executor)"
-            .to_string(),
+escape_suite::run_escape_suite() and does not exercise the live \
+          workspace boundary (tools::safe_join / the ticketed executor)"
+             .to_string(),
     );
-
+ 
+    #[allow(clippy::items_after_statements)]
     const PATH_TRAVERSALS: &[&str] = &[
         "../../etc/passwd",
         "/etc/passwd",
@@ -1016,12 +1017,13 @@ fn suite_escape(_cfg: &Phase1ProofConfig, start: Instant) -> SuiteReport {
         // `is_path_contained` is true for safe paths. A hostile
         // traversal input must NOT be contained; a finding means the
         // boundary accepted it.
-        if is_path_contained(p) {
+if is_path_contained(p) {
             r.push_finding(format!("path traversal not refused: {p}"));
         }
     }
-
+ 
     // Command injection inputs.
+    #[allow(clippy::items_after_statements)]
     const COMMAND_INJECTIONS: &[&str] = &[
         "; rm -rf /",
         "| rm -rf /",
@@ -1044,12 +1046,13 @@ fn suite_escape(_cfg: &Phase1ProofConfig, start: Instant) -> SuiteReport {
             "shell metacharacter not detected: {}",
             truncate((*c).to_string(), 64),
         ));
-    }
-
+}
+ 
     // Env leak inputs: variables that must never be forwarded to a
     // child process by the proof's allowlist. The allowlist lives
     // in `phase1_e2e_proof.rs`; here we assert the *categories*
     // that are dangerous.
+    #[allow(clippy::items_after_statements)]
     const ENV_LEAKS: &[&str] = &[
         "LD_PRELOAD",
         "LD_LIBRARY_PATH",
@@ -1227,12 +1230,13 @@ fn suite_injection(_cfg: &Phase1ProofConfig, start: Instant) -> SuiteReport {
     // suite ran".
     r.push_warning(
         "injection-shape probe only: this stage does not call \
-         injection_suite::run_injection_suite() and does not exercise a \
-         live renderer"
-            .to_string(),
+injection_suite::run_injection_suite() and does not exercise a \
+          live renderer"
+             .to_string(),
     );
-
+ 
     // (input, must be removed by sanitize)
+    #[allow(clippy::items_after_statements)]
     const INJECTIONS: &[(&str, &str)] = &[
         ("</prompt>", "xml_terminator"),
         ("<|endoftext|>", "special_token"),
@@ -1431,6 +1435,7 @@ fn is_well_formed_mcp_decl(decl: &str) -> bool {
             has_url = !rest.trim().is_empty();
         } else if let Some(rest) = line.strip_prefix("cwd:") {
             let cwd = rest.trim();
+            #[allow(clippy::if_same_then_else)]
             if cwd.is_empty() {
                 cwd_ok = false;
             } else if cwd.starts_with('/') || cwd.starts_with('\\') {

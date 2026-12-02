@@ -1454,10 +1454,7 @@ pub async fn check_all(reg: &InvariantRegistry, root: &Path) -> Result<Invariant
         let content = if needs_content {
             // Skip binary and oversized files.
             let ext = extension_of(rel);
-            if is_binary_ext(ext) {
-                report.files_skipped = report.files_skipped.saturating_add(1);
-                None
-            } else if *size > MAX_FILE_SIZE_READ {
+            if is_binary_ext(ext) || *size > MAX_FILE_SIZE_READ {
                 report.files_skipped = report.files_skipped.saturating_add(1);
                 None
             } else {

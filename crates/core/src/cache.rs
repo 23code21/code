@@ -313,7 +313,7 @@ impl CacheConfig {
     /// place while warning, because the failure mode has to stay in the safe
     /// direction: a typo in a variable must never become "verify nothing".
     pub fn with_verify_from_env(mut self) -> Self {
-        if let Ok(raw) = std::env::var("MILO_CACHE_VERIFY") {
+        if let Ok(raw) = std::env::var("CODE_CACHE_VERIFY") {
             match raw.trim().to_ascii_lowercase().as_str() {
                 "stamp" => self.verify_on_hit = VerifyLevel::Stamp,
                 "content" => self.verify_on_hit = VerifyLevel::Content,

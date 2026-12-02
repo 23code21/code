@@ -1146,6 +1146,7 @@ fn mask_source(lines: &[&str], lang: MaskLang) -> Vec<String> {
                 if lang == MaskLang::Rust && c == b'\'' {
                     match rust_char_literal(bytes, i) {
                         Some(len) => {
+                            #[allow(clippy::needless_range_loop)]
                             for k in i..i.saturating_add(len) {
                                 out[k] = b' ';
                             }
@@ -1161,6 +1162,7 @@ fn mask_source(lines: &[&str], lang: MaskLang) -> Vec<String> {
                 if lang == MaskLang::Go && c == b'\'' {
                     match rust_char_literal(bytes, i) {
                         Some(len) => {
+                            #[allow(clippy::needless_range_loop)]
                             for k in i..i.saturating_add(len) {
                                 out[k] = b' ';
                             }
@@ -1226,6 +1228,7 @@ fn mask_source(lines: &[&str], lang: MaskLang) -> Vec<String> {
                             seen = seen.saturating_add(1);
                         }
                         if seen == hashes {
+                            #[allow(clippy::needless_range_loop)]
                             for k in i..j {
                                 out[k] = b' ';
                             }
@@ -2164,6 +2167,7 @@ fn extract_rust_doctests(
             continue;
         }
         let body = t.trim_start_matches('/').trim();
+        #[allow(clippy::if_same_then_else)]
         let fence = if body.starts_with("```") {
             Some((3usize, body))
         } else if body.starts_with("~~~") {
@@ -2312,6 +2316,7 @@ fn extract_rust(
                     Some("fuzz") => TestKind::Fuzz,
                     Some("benchmark") => TestKind::Benchmark,
                     _ => {
+                        #[allow(clippy::if_same_then_else)]
                         if attrs.attributes.has_cfg("mutation") {
                             TestKind::Mutation
                         } else if is_test_file {

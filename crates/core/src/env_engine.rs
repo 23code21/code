@@ -1217,9 +1217,10 @@ async fn run_probe(spec: &ProbeSpec, config: &DiscoveryConfig) -> ProbeResult {
                 None => (None, None),
             }
         }
-        ProbeParse::Exists => (None, None),
+ProbeParse::Exists => (None, None),
     };
-
+ 
+    #[allow(clippy::if_same_then_else)]
     let status = if matches!(spec.parse, ProbeParse::Exists) {
         ProbeStatus::Known
     } else if version.is_some() {

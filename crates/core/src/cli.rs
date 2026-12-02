@@ -200,6 +200,7 @@ pub async fn run_doctor(json: bool, quiet: bool, workspace: Option<PathBuf>) -> 
     let cfg = Phase1ProofConfig::full(root);
     let report = phase1_proof::run_phase1_proof(cfg).await;
 
+    #[allow(clippy::print_stdout, clippy::print_stderr)]
     if !quiet {
         if json {
             match report.export_json() {
@@ -221,16 +222,18 @@ pub async fn run_doctor(json: bool, quiet: bool, workspace: Option<PathBuf>) -> 
 // HELP + VERSION
 // ============================================================================
 
+#[allow(clippy::print_stdout)]
 fn print_version() {
-    println!("milo {}", env!("CARGO_PKG_VERSION"));
+    println!("code {}", env!("CARGO_PKG_VERSION"));
 }
 
+#[allow(clippy::print_stdout)]
 fn print_help() {
     let text = "\
-milo — Local-first coding agent.
+code — Local-first coding agent.
 
 USAGE:
-    milo <COMMAND> [OPTIONS]
+    code <COMMAND> [OPTIONS]
 
 COMMANDS:
     doctor      Run the Phase-1 security proof and set the exit code.
@@ -249,9 +252,9 @@ EXIT CODES:
     2   Internal error. The command could not run.
 
 EXAMPLES:
-    milo doctor
-    milo doctor --json
-    milo doctor --quiet --workspace /path/to/repo
+    code doctor
+    code doctor --json
+    code doctor --quiet --workspace /path/to/repo
 ";
     print!("{text}");
 }

@@ -138,22 +138,22 @@ impl PricingPolicy {
     ///
     /// A bad value is an ERROR, not a fallback to the default. Silently
     /// substituting the default after an operator typed
-    /// `MILO_VIDEO_PRICE_MULTIPLIER_BPS=2` would charge real customers at
+    /// `CODE_VIDEO_PRICE_MULTIPLIER_BPS=2` would charge real customers at
     /// 2.00× while the config file says something else — the exact class
     /// of bug this repository keeps refusing to ship.
     pub fn from_env() -> Result<Self, PricingError> {
         let mut p = Self::default();
-        if let Some(raw) = non_empty_env("MILO_VIDEO_PRICE_MULTIPLIER_BPS") {
+        if let Some(raw) = non_empty_env("CODE_VIDEO_PRICE_MULTIPLIER_BPS") {
             p.multiplier_bps = raw
                 .parse::<u64>()
                 .map_err(|_| PricingError::MultiplierOutOfRange(0))?;
         }
-        if let Some(raw) = non_empty_env("MILO_VIDEO_FX_EUR_PER_USD_PPM") {
+        if let Some(raw) = non_empty_env("CODE_VIDEO_FX_EUR_PER_USD_PPM") {
             p.fx_eur_per_usd_ppm = raw
                 .parse::<u64>()
                 .map_err(|_| PricingError::FxOutOfRange(0))?;
         }
-        if let Some(raw) = non_empty_env("MILO_VIDEO_MAX_CHARGE_MICROS") {
+        if let Some(raw) = non_empty_env("CODE_VIDEO_MAX_CHARGE_MICROS") {
             p.max_charge_micros_eur =
                 raw.parse::<u64>()
                     .map_err(|_| PricingError::ChargeExceedsCap {
@@ -1483,3 +1483,4 @@ mod tests {
         );
     }
 }
+

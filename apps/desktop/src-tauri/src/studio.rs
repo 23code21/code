@@ -58,12 +58,12 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::{build_provider, AppState};
 
-use milo_core::milo_studio::domain::{
+use code_core::milo_studio::domain::{
     Autonomy, PlannedScene, ProductionConfig, ProductionView, RunStatus, ShotSpec, ShotState,
     ShotView, Stage,
 };
-use milo_core::milo_studio::{self, StudioSession};
-use milo_core::video_studio;
+use code_core::milo_studio::{self, StudioSession};
+use code_core::video_studio;
 
 /// The account id every studio row is written under.
 ///
@@ -176,8 +176,8 @@ struct ModelTierWire {
     id: String,
     label: String,
     note: String,
-    /// The tier this process will actually submit unless the operator
-    /// overrode it with `MILO_VIDEO_MODEL`.
+/// The tier this process will actually submit unless the operator
+    /// overrode it with `CODE_VIDEO_MODEL`.
     selected: bool,
 }
 
@@ -2299,3 +2299,5 @@ pub fn commands() -> Vec<&'static str> {
         "open_studio_window",
     ]
 }
+
+

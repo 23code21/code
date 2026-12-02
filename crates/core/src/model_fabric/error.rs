@@ -809,6 +809,7 @@ fn redact_assignment(s: &str, name: &str) -> String {
     let mut out = s.to_string();
     for needle in [needle_eq, needle_colon] {
         let mut search_from = 0usize;
+        #[allow(clippy::while_let_loop)]
         loop {
             let Some(pos) = lower.get(search_from..).unwrap_or_default().find(&needle) else {
                 break;

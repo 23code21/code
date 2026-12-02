@@ -1036,6 +1036,7 @@ impl Orchestrator {
             .await;
 
         // Terminal lifecycle.
+        #[allow(clippy::if_same_then_else)]
         let lifecycle = if outcome.gate_refused() {
             OrchestratorLifecycle::Aborted
         } else if outcome.aborted {

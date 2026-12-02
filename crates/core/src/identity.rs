@@ -58,12 +58,12 @@ impl GoogleConfig {
 /// Reads the Google client id from the environment. Returns `None`
 /// when unset/empty (feature honestly disabled).
 pub fn google_config() -> Option<GoogleConfig> {
-    let id = std::env::var("MILO_GOOGLE_CLIENT_ID").ok()?;
+    let id = std::env::var("CODE_GOOGLE_CLIENT_ID").ok()?;
     let id = id.trim().to_string();
     if id.is_empty() || id.len() > 512 {
         return None;
     }
-    let port: u16 = std::env::var("MILO_GOOGLE_REDIRECT_PORT")
+    let port: u16 = std::env::var("CODE_GOOGLE_REDIRECT_PORT")
         .ok()
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(17123);
@@ -305,7 +305,7 @@ pub async fn exchange_code(
         return Err(IdentityError::InvalidState);
     }
     let cfg = google_config().ok_or(IdentityError::NotConfigured)?;
-    let secret = Zeroizing::new(std::env::var("MILO_GOOGLE_CLIENT_SECRET").unwrap_or_default());
+    let secret = Zeroizing::new(std::env::var("CODE_GOOGLE_CLIENT_SECRET").unwrap_or_default());
     if secret.trim().is_empty() {
         return Err(IdentityError::NotConfigured);
     }

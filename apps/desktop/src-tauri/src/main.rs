@@ -1,7 +1,7 @@
 // code — Local-first coding agent.
 // Copyright (c) code. All rights reserved.
 
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![windows_subsystem = "windows"]
 
 use anyhow::{anyhow, Result};
 use code_core::agent::{Agent, AgentEvent, ConsentResponse, MessageSink};
@@ -65,7 +65,7 @@ use tokio::sync::{mpsc, Mutex};
 //
 // There is exactly ONE such surface. An earlier `milo_studios_ipc.rs`
 // defined a second, overlapping set of the same command names against
-// `milo_core::milo_studios`; `lib.rs` declares `milo_core::milo_studio`,
+// `code_core::milo_studios`; `lib.rs` declares `code_core::milo_studio`,
 // so that file could never have compiled and would have been a second place
 // for every rule about productions to live. It was removed rather than
 // reconciled: `studio.rs` already implements the whole surface against the
@@ -79,7 +79,7 @@ use tokio::sync::{mpsc, Mutex};
 // field, which is worse than one `pub`.
 pub mod studio;
 // `studio_ipc.rs` — a THIRD surface: eleven `milo_studios_*` commands over
-// `milo_core::autofilm`. It was never declared as a module, so it never
+// `code_core::autofilm`. It was never declared as a module, so it never
 // compiled and never ran; the shipped window calls only the `milo_studio_*`
 // names `studio.rs` above implements, and a command no surface calls is a
 // second place for every rule about productions to live. It is deleted, not
@@ -129,41 +129,41 @@ const MAX_CONNECT_TOOLS: usize = 200;
 // `agent-run-complete`, `command-result`, `chat-renamed`,
 // `provider-changed`, `pty-data`, `pty-exit`, `exec-confirm-required`)
 // and single registration in `generate_handler!`. Snapshot payload
-// versioning lives in `milo_core::ide_bridge::SNAPSHOT_SCHEMA`
+// versioning lives in `code_core::ide_bridge::SNAPSHOT_SCHEMA`
 // (likewise 1); the UI renders best-effort on mismatch and says so once,
 // for six seconds (`checkSnapshotSchema` in ide.js — the name this
 // comment used to cite before it existed).
 
 // Canonical provider-key env names. These MUST match
-// `milo_core::bootstrap::env_keys` byte-for-byte. The desktop shell is
+// `code_core::bootstrap::env_keys` byte-for-byte. The desktop shell is
 // an audited env-reader like the CLI/bootstrap: it only checks
 // presence (never logs values) to decide whether a provider switch is
 // allowed. The fabric itself never reads `std::env`; this gate only
 // prevents selecting a provider whose secret is absent, and the real
 // adapter still fails closed without a key.
-const ENV_DEEPSEEK_KEY: &str = "MILO_DEEPSEEK_KEY";
-const ENV_MOONSHOT_KEY: &str = "MILO_MOONSHOT_KEY";
-const ENV_SPARK_KEY: &str = "MILO_SPARK_KEY";
+const ENV_DEEPSEEK_KEY: &str = "CODE_DEEPSEEK_KEY";
+const ENV_MOONSHOT_KEY: &str = "CODE_MOONSHOT_KEY";
+const ENV_SPARK_KEY: &str = "CODE_SPARK_KEY";
 // ---- 20 additional providers (P2) ----
-const ENV_OPENCODE_ZEN_KEY: &str = "MILO_OPENCODE_ZEN_KEY";
-const ENV_OPENROUTER_KEY: &str = "MILO_OPENROUTER_KEY";
-const ENV_GOOGLE_AI_KEY: &str = "MILO_GOOGLE_AI_KEY";
-const ENV_GROQ_KEY: &str = "MILO_GROQ_KEY";
-const ENV_CLOUDFLARE_KEY: &str = "MILO_CLOUDFLARE_KEY";
-const ENV_NVIDIA_NIM_KEY: &str = "MILO_NVIDIA_NIM_KEY";
-const ENV_HUGGINGFACE_KEY: &str = "MILO_HUGGINGFACE_KEY";
-const ENV_SAMBANOVA_KEY: &str = "MILO_SAMBANOVA_KEY";
-const ENV_MISTRAL_KEY: &str = "MILO_MISTRAL_KEY";
-const ENV_Z_AI_KEY: &str = "MILO_Z_AI_KEY";
-const ENV_MINIMAX_KEY: &str = "MILO_MINIMAX_KEY";
-const ENV_DEEPINFRA_KEY: &str = "MILO_DEEPINFRA_KEY";
-const ENV_CEREBRAS_KEY: &str = "MILO_CEREBRAS_KEY";
-const ENV_TOGETHER_AI_KEY: &str = "MILO_TOGETHER_AI_KEY";
-const ENV_FIREWORKS_AI_KEY: &str = "MILO_FIREWORKS_AI_KEY";
-const ENV_NEBIUS_KEY: &str = "MILO_NEBIUS_KEY";
-const ENV_NOVITA_AI_KEY: &str = "MILO_NOVITA_AI_KEY";
-const ENV_REPLICATE_KEY: &str = "MILO_REPLICATE_KEY";
-const ENV_LEPTON_AI_KEY: &str = "MILO_LEPTON_AI_KEY";
+const ENV_OPENCODE_ZEN_KEY: &str = "CODE_OPENCODE_ZEN_KEY";
+const ENV_OPENROUTER_KEY: &str = "CODE_OPENROUTER_KEY";
+const ENV_GOOGLE_AI_KEY: &str = "CODE_GOOGLE_AI_KEY";
+const ENV_GROQ_KEY: &str = "CODE_GROQ_KEY";
+const ENV_CLOUDFLARE_KEY: &str = "CODE_CLOUDFLARE_KEY";
+const ENV_NVIDIA_NIM_KEY: &str = "CODE_NVIDIA_NIM_KEY";
+const ENV_HUGGINGFACE_KEY: &str = "CODE_HUGGINGFACE_KEY";
+const ENV_SAMBANOVA_KEY: &str = "CODE_SAMBANOVA_KEY";
+const ENV_MISTRAL_KEY: &str = "CODE_MISTRAL_KEY";
+const ENV_Z_AI_KEY: &str = "CODE_Z_AI_KEY";
+const ENV_MINIMAX_KEY: &str = "CODE_MINIMAX_KEY";
+const ENV_DEEPINFRA_KEY: &str = "CODE_DEEPINFRA_KEY";
+const ENV_CEREBRAS_KEY: &str = "CODE_CEREBRAS_KEY";
+const ENV_TOGETHER_AI_KEY: &str = "CODE_TOGETHER_AI_KEY";
+const ENV_FIREWORKS_AI_KEY: &str = "CODE_FIREWORKS_AI_KEY";
+const ENV_NEBIUS_KEY: &str = "CODE_NEBIUS_KEY";
+const ENV_NOVITA_AI_KEY: &str = "CODE_NOVITA_AI_KEY";
+const ENV_REPLICATE_KEY: &str = "CODE_REPLICATE_KEY";
+const ENV_LEPTON_AI_KEY: &str = "CODE_LEPTON_AI_KEY";
 
 const SKIP_DIRS: &[&str] = &[
     ".git",
@@ -570,7 +570,7 @@ struct DesktopBundle {
 ///
 /// Set by the `/execute` chat arm (which mutates nothing) and consumed
 /// exactly once by `confirm_review_exec`. The actual mutation runs
-/// through `milo_core::review_exec::execute_decision` — decided item,
+/// through `code_core::review_exec::execute_decision` — decided item,
 /// queue-bound ticket, hash evidence — only after `allow = true`.
 /// Single-use AND time-boxed: a parked request expires after
 /// `PENDING_EXEC_TTL_SECS` (well below the 1 h ticket lifetime), so a
@@ -616,19 +616,19 @@ pub struct AppState {
     /// `account_signin_url`, consumed by `account_complete_signin`.
     /// In-memory only, never persisted, never logged.
     oauth_state: Arc<Mutex<Option<String>>>,
-    /// The local (Ollama) model this session actually builds. Seeded
-    /// from `MILO_OLLAMA_MODEL` (or the canonical default) and changed
+/// The local (Ollama) model this session actually builds. Seeded
+    /// from `CODE_OLLAMA_MODEL` (or the canonical default) and changed
     /// only through `set_local_model` — the single truth for the Local
     /// provider, the model overview, and the health probe.
     active_local_model: Arc<Mutex<String>>,
     /// The operator-selected open-source / self-hosted model, when one
     /// is chosen in the model picker. Holds the model id; the binding
-    /// (base URL + key) is read from `MILO_OPEN_MODEL_*` at startup and
+    /// (base URL + key) is read from `CODE_OPEN_MODEL_*` at startup and
     /// re-resolved by `build_provider`. `None` means no open-source
     /// override is active.
     active_open_source_model: Arc<Mutex<Option<String>>>,
     /// The DeepSeek model this session builds. Seeded from
-    /// `MILO_DEEPSEEK_MODEL` (or DeepSeek Flash v4.1) and changed by the
+    /// `CODE_DEEPSEEK_MODEL` (or DeepSeek Flash v4.1) and changed by the
     /// model picker; `build_provider` applies it to the DeepSeek arm.
     active_deepseek_model: Arc<Mutex<String>>,
     /// Selected custom model profile id, when one is active.
@@ -673,7 +673,7 @@ pub struct AppState {
     /// One registry for every production, so two driver tasks can never
     /// race on one production's stage column and a stopped run always
     /// finds the cancel flag it was given.
-    studio_runtime: Arc<milo_core::milo_studio::StudioRuntime>,
+    studio_runtime: Arc<code_core::milo_studio::StudioRuntime>,
 }
 
 // ============================================================================
@@ -957,7 +957,7 @@ impl AppState {
             signer_load_error,
             init_error,
             pending_exec: Arc::new(Mutex::new(HashMap::new())),
-            studio_runtime: Arc::new(milo_core::milo_studio::StudioRuntime::new()),
+            studio_runtime: Arc::new(code_core::milo_studio::StudioRuntime::new()),
         };
         // Surface immediately (before any run): a corrupt policy file
         // must read as a warning from the first snapshot, not only
@@ -1085,12 +1085,12 @@ struct ConsentArgs {
 // ============================================================================
 //
 // The registry itself is NOT here any more. It is
-// `milo_core::command_registry`, and this shell is a consumer of it, not a
+// `code_core::command_registry`, and this shell is a consumer of it, not a
 // second copy. Three things follow, and each of them is the reason the
 // copy had to go:
 //
 //   1. `list_commands` returns
-//      `milo_core::command_registry::CommandEntry` verbatim. The shape on
+//      `code_core::command_registry::CommandEntry` verbatim. The shape on
 //      the wire is the shape of the table, so the shell cannot translate
 //      availability into "does the help string end in a particular
 //      sentence" — which is exactly what it used to do.
@@ -1107,12 +1107,12 @@ struct ConsentArgs {
 //      table.
 //
 // What remains here is exactly the translation the shell owns: reading
-// `state`, reaching `milo_core`, and emitting `command-result`.
+// `state`, reaching `code_core`, and emitting `command-result`.
 
 /// One registry row as the palette, the command bars and `/help` see it.
 /// Re-exported rather than redefined so there is one struct, one
 /// serialization, one set of field names.
-use milo_core::command_registry::CommandEntry as CommandSpecOut;
+use code_core::command_registry::CommandEntry as CommandSpecOut;
 
 // ============================================================================
 // AVAILABILITY IS DATA, NOT PROSE
@@ -1126,7 +1126,7 @@ use milo_core::command_registry::CommandEntry as CommandSpecOut;
 // four were strings, and the only thing keeping them in agreement was a
 // test that read this file's source text.
 //
-// All four are gone. `milo_core::command_registry` holds the table, and a
+// All four are gone. `code_core::command_registry` holds the table, and a
 // command's status is a `CommandStatus` variant that carries its own
 // reason. Promoting a command is therefore a two-part edit whose two parts
 // must both exist: delete the reason, and write the arm — which the
@@ -1148,7 +1148,7 @@ use milo_core::command_registry::CommandEntry as CommandSpecOut;
 // the help text does not mention, because there is nowhere else for it to
 // sit.
 fn help_text() -> String {
-    use milo_core::command_registry::{self, Section};
+    use code_core::command_registry::{self, Section};
 
     let mut out = String::from(
         "Every command is a button in the view it belongs to; typing the slash is optional and \
@@ -1437,24 +1437,24 @@ fn derive_title(text: &str) -> String {
 }
 
 fn default_local_model() -> String {
-    // P2 single-default contract (same consolidation as the DeepSeek
+// P2 single-default contract (same consolidation as the DeepSeek
     // default): the desktop shares the canonical core default
     // (`llama3.2`, also what the UI offers as "local — Llama 3.2"
     // and what `Provider::ollama_default` builds). The operator
     // override stays untouched.
-    std::env::var("MILO_OLLAMA_MODEL")
-        .unwrap_or_else(|_| milo_core::llm::DEFAULT_OLLAMA_MODEL.into())
+    std::env::var("CODE_OLLAMA_MODEL")
+        .unwrap_or_else(|_| code_core::llm::DEFAULT_OLLAMA_MODEL.into())
 }
 
 fn default_local_url() -> String {
-    std::env::var("MILO_OLLAMA_URL").unwrap_or_else(|_| milo_core::llm::DEFAULT_OLLAMA_URL.into())
+    std::env::var("CODE_OLLAMA_URL").unwrap_or_else(|_| code_core::llm::DEFAULT_OLLAMA_URL.into())
 }
 
-/// The DeepSeek model MYLO ships as its main model. `MILO_DEEPSEEK_MODEL`
+/// The DeepSeek model MYLO ships as its main model. `CODE_DEEPSEEK_MODEL`
 /// can override it; the default is the current Flash model the product
 /// is built around.
 fn default_deepseek_model() -> String {
-    std::env::var("MILO_DEEPSEEK_MODEL")
+    std::env::var("CODE_DEEPSEEK_MODEL")
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
@@ -1470,49 +1470,49 @@ fn active_model_label(active: ActiveProvider, local_model: &str, deepseek_model:
     match active {
         ActiveProvider::Local => local_model.to_string(),
         ActiveProvider::Turbo => deepseek_model.to_string(),
-        ActiveProvider::Moonshot => std::env::var("MILO_MOONSHOT_MODEL")
-            .unwrap_or_else(|_| milo_core::model_fabric::DEFAULT_MOONSHOT_MODEL_ID.into()),
-        ActiveProvider::Spark => milo_core::llm::DEFAULT_SPARK_MODEL.into(),
-        ActiveProvider::Free => std::env::var("MILO_FREE_MODEL")
-            .unwrap_or_else(|_| milo_core::llm::DEFAULT_FREE_MODEL.into()),
+        ActiveProvider::Moonshot => std::env::var("CODE_MOONSHOT_MODEL")
+            .unwrap_or_else(|_| code_core::model_fabric::DEFAULT_MOONSHOT_MODEL_ID.into()),
+        ActiveProvider::Spark => code_core::llm::DEFAULT_SPARK_MODEL.into(),
+        ActiveProvider::Free => std::env::var("CODE_FREE_MODEL")
+            .unwrap_or_else(|_| code_core::llm::DEFAULT_FREE_MODEL.into()),
         // ---- 20 additional providers (P2) ----
-        ActiveProvider::OpenCodeZen => std::env::var("MILO_OPENCODE_ZEN_MODEL")
+        ActiveProvider::OpenCodeZen => std::env::var("CODE_OPENCODE_ZEN_MODEL")
             .unwrap_or_else(|_| "open-code-zen".into()),
-        ActiveProvider::OpenRouter => std::env::var("MILO_OPENROUTER_MODEL")
+        ActiveProvider::OpenRouter => std::env::var("CODE_OPENROUTER_MODEL")
             .unwrap_or_else(|_| "openrouter-auto".into()),
-        ActiveProvider::GoogleAI => std::env::var("MILO_GOOGLE_AI_MODEL")
+        ActiveProvider::GoogleAI => std::env::var("CODE_GOOGLE_AI_MODEL")
             .unwrap_or_else(|_| "google-ai-auto".into()),
-        ActiveProvider::Groq => std::env::var("MILO_GROQ_MODEL")
+        ActiveProvider::Groq => std::env::var("CODE_GROQ_MODEL")
             .unwrap_or_else(|_| "groq-auto".into()),
-        ActiveProvider::Cloudflare => std::env::var("MILO_CLOUDFLARE_MODEL")
+        ActiveProvider::Cloudflare => std::env::var("CODE_CLOUDFLARE_MODEL")
             .unwrap_or_else(|_| "cloudflare-auto".into()),
-        ActiveProvider::NVIDIANIM => std::env::var("MILO_NVIDIA_NIM_MODEL")
+        ActiveProvider::NVIDIANIM => std::env::var("CODE_NVIDIA_NIM_MODEL")
             .unwrap_or_else(|_| "nvidia-nim-auto".into()),
-        ActiveProvider::HuggingFace => std::env::var("MILO_HUGGINGFACE_MODEL")
+        ActiveProvider::HuggingFace => std::env::var("CODE_HUGGINGFACE_MODEL")
             .unwrap_or_else(|_| "huggingface-auto".into()),
-        ActiveProvider::SambaNova => std::env::var("MILO_SAMBANOVA_MODEL")
+        ActiveProvider::SambaNova => std::env::var("CODE_SAMBANOVA_MODEL")
             .unwrap_or_else(|_| "sambanova-auto".into()),
-        ActiveProvider::Mistral => std::env::var("MILO_MISTRAL_MODEL")
+        ActiveProvider::Mistral => std::env::var("CODE_MISTRAL_MODEL")
             .unwrap_or_else(|_| "mistral-auto".into()),
-        ActiveProvider::ZAI => std::env::var("MILO_Z_AI_MODEL")
+        ActiveProvider::ZAI => std::env::var("CODE_Z_AI_MODEL")
             .unwrap_or_else(|_| "z-ai-auto".into()),
-        ActiveProvider::MiniMax => std::env::var("MILO_MINIMAX_MODEL")
+        ActiveProvider::MiniMax => std::env::var("CODE_MINIMAX_MODEL")
             .unwrap_or_else(|_| "minimax-auto".into()),
-        ActiveProvider::DeepInfra => std::env::var("MILO_DEEPINFRA_MODEL")
+        ActiveProvider::DeepInfra => std::env::var("CODE_DEEPINFRA_MODEL")
             .unwrap_or_else(|_| "deepinfra-auto".into()),
-        ActiveProvider::Cerebras => std::env::var("MILO_CEREBRAS_MODEL")
+        ActiveProvider::Cerebras => std::env::var("CODE_CEREBRAS_MODEL")
             .unwrap_or_else(|_| "cerebras-auto".into()),
-        ActiveProvider::TogetherAI => std::env::var("MILO_TOGETHER_AI_MODEL")
+        ActiveProvider::TogetherAI => std::env::var("CODE_TOGETHER_AI_MODEL")
             .unwrap_or_else(|_| "together-ai-auto".into()),
-        ActiveProvider::FireworksAI => std::env::var("MILO_FIREWORKS_AI_MODEL")
+        ActiveProvider::FireworksAI => std::env::var("CODE_FIREWORKS_AI_MODEL")
             .unwrap_or_else(|_| "fireworks-ai-auto".into()),
-        ActiveProvider::Nebius => std::env::var("MILO_NEBIUS_MODEL")
+        ActiveProvider::Nebius => std::env::var("CODE_NEBIUS_MODEL")
             .unwrap_or_else(|_| "nebius-auto".into()),
-        ActiveProvider::NovitaAI => std::env::var("MILO_NOVITA_AI_MODEL")
+        ActiveProvider::NovitaAI => std::env::var("CODE_NOVITA_AI_MODEL")
             .unwrap_or_else(|_| "novita-ai-auto".into()),
-        ActiveProvider::Replicate => std::env::var("MILO_REPLICATE_MODEL")
+        ActiveProvider::Replicate => std::env::var("CODE_REPLICATE_MODEL")
             .unwrap_or_else(|_| "replicate-auto".into()),
-        ActiveProvider::LeptonAI => std::env::var("MILO_LEPTON_AI_MODEL")
+        ActiveProvider::LeptonAI => std::env::var("CODE_LEPTON_AI_MODEL")
             .unwrap_or_else(|_| "lepton-ai-auto".into()),
         ActiveProvider::Ollama => local_model.to_string(),
     }
@@ -1535,13 +1535,13 @@ fn build_provider(
     local_model: &str,
     deepseek_model: &str,
 ) -> Result<Provider> {
-    // R1 — this is now a thin delegation to the ONE provider
-    // construction path in `milo_core::provider_build`, which the CLI
+// R1 — this is now a thin delegation to the ONE provider
+    // construction path in `code_core::provider_build`, which the CLI
     // uses too.
     //
     // It used to be a 200-line twin of the CLI's builder: same env
     // vars, different timeout handling, different drift warnings, and
-    // a `MILO_DEEPSEEK_BASE_URL`/`MILO_DEEPSEEK_URL` resolution the CLI
+    // a `CODE_DEEPSEEK_BASE_URL`/`CODE_DEEPSEEK_URL` resolution the CLI
     // did not have. Two definitions of "what provider does this
     // configuration mean", free to disagree — which is the class of
     // bug this file's own comments used to flag as a known follow-up
@@ -1554,12 +1554,13 @@ fn build_provider(
     // rest — base URL, client, timeout, fail-closed rules — stays
     // identical to every other surface.
     let choice = canonical_provider_choice(active);
-    let built = milo_core::provider_build::build_provider(choice)?;
+    let built = code_core::provider_build::build_provider(choice)?;
 
     // Session-scoped model selections win over the environment, but
-    // only for the matching transport. Applying a UI-selected model to
+// only for the matching transport. Applying a UI-selected model to
     // a cloud provider would be nonsense, and silently ignoring the UI
     // selection would show a label the run does not use.
+    #[allow(clippy::wildcard_enum_match_arm)]
     Ok(match active {
         ActiveProvider::Local | ActiveProvider::Ollama => built.with_local_model(local_model),
         ActiveProvider::Turbo => built.with_deepseek_model(deepseek_model),
@@ -1572,8 +1573,8 @@ fn build_provider(
 /// Exhaustive without a wildcard, so a new variant cannot silently
 /// inherit a wrong mapping — the same rule the CLI's `canonical_choice`
 /// follows for its own enum.
-fn canonical_provider_choice(active: ActiveProvider) -> milo_core::provider_build::ProviderChoice {
-    use milo_core::provider_build::ProviderChoice as Canonical;
+fn canonical_provider_choice(active: ActiveProvider) -> code_core::provider_build::ProviderChoice {
+    use code_core::provider_build::ProviderChoice as Canonical;
     match active {
         ActiveProvider::Local => Canonical::Local,
         ActiveProvider::Turbo => Canonical::Turbo,
@@ -1608,7 +1609,7 @@ fn canonical_provider_choice(active: ActiveProvider) -> milo_core::provider_buil
 ///
 /// The same construction the CLI uses (`milo_cli::transactional_tools`):
 /// every mutating tool call runs inside a
-/// [`milo_core::edit_tx::EditTransaction`] — a durable lease on the path,
+/// [`code_core::edit_tx::EditTransaction`] — a durable lease on the path,
 /// a base-hash proof that the file is still what it was when the
 /// transaction opened, and a hash-chained journal of what changed.
 ///
@@ -1617,7 +1618,7 @@ fn canonical_provider_choice(active: ActiveProvider) -> milo_core::provider_buil
 /// is precisely the failure this layer exists to prevent, so the run
 /// stops with a named reason instead of degrading to unguarded writes.
 async fn transactional_tools(root: PathBuf, owner: &str) -> Result<ToolContext> {
-    let coordinator = milo_core::edit_tx::EditCoordinator::open(&root, owner)
+    let coordinator = code_core::edit_tx::EditCoordinator::open(&root, owner)
         .await
         .map_err(|e| anyhow!("cannot open the edit-transaction store: {e}"))?;
     Ok(ToolContext::new(root).with_transactions(Arc::new(coordinator)))
@@ -1635,36 +1636,36 @@ async fn build_bundle(
     lsp: Arc<LspManager>,
     mcp: Arc<McpManager>,
 ) -> Result<DesktopBundle> {
-    let provider = if let Some(model) = open_source_model {
+let provider = if let Some(model) = open_source_model {
         // Operator-selected open-source / self-hosted model: bind it
-        // through the fabric from the `MILO_OPEN_MODEL_*` variables.
+        // through the fabric from the `CODE_OPEN_MODEL_*` variables.
         let tag = model.trim();
         if tag.is_empty() {
             return Err(anyhow::anyhow!("an open-source model id is required"));
         }
-        let registry = milo_core::model_fabric::ModelRegistry::builtin();
+        let registry = code_core::model_fabric::ModelRegistry::builtin();
         let d = registry
-            .get(&milo_core::model_fabric::ModelId::new(tag))
+            .get(&code_core::model_fabric::ModelId::new(tag))
             .ok_or_else(|| anyhow::anyhow!("'{tag}' is not a known open-source model"))?;
-        if d.provider.as_str() != milo_core::model_fabric::PROVIDER_OPENSOURCE {
+        if d.provider.as_str() != code_core::model_fabric::PROVIDER_OPENSOURCE {
             return Err(anyhow::anyhow!(
                 "'{tag}' is not an open-source model (provider is {})",
                 d.provider.as_str()
             ));
         }
-        let cm = milo_core::provider_build::find_custom_model_env(
-            &milo_core::provider_build::ProcessEnv,
+let cm = code_core::provider_build::find_custom_model_env(
+            &code_core::provider_build::ProcessEnv,
             tag,
         )
         .ok_or_else(|| {
             anyhow::anyhow!(
-                "'{tag}' has no bound endpoint - configure MILO_OPEN_MODEL_N_*"
+                "'{tag}' has no bound endpoint - configure CODE_OPEN_MODEL_N_*"
             )
         })?;
-            milo_core::provider_build::bind_custom(
+            code_core::provider_build::bind_custom(
                 &cm,
-                &milo_core::model_fabric::ModelId::new(tag),
-                milo_core::llm::DEFAULT_REQUEST_TIMEOUT_SECS,
+                &code_core::model_fabric::ModelId::new(tag),
+                code_core::llm::DEFAULT_REQUEST_TIMEOUT_SECS,
             )?
     } else {
         build_provider(active, local_model, deepseek_model)?
@@ -1684,7 +1685,7 @@ async fn build_bundle(
     // on EITHER front-end.
     //
     // `for_workspace_from_env`, NOT a locally built `CacheConfig`: the
-    // policy (including `MILO_CACHE_VERIFY`) lives in the crate that owns
+// policy (including `CODE_CACHE_VERIFY`) lives in the crate that owns
     // the cache so the CLI and the desktop cannot disagree about how hard a
     // hit is verified. An edit to a file outside this process is a cache
     // miss, never a stale read.
@@ -1693,12 +1694,12 @@ async fn build_bundle(
     // lease/base-hash/journal path entirely on this front-end.
     let tools = transactional_tools(root.clone(), "desktop").await?;
     let mut agent = Agent::new(provider, tools)
-        .with_result_cache(Arc::new(milo_core::cache::ResultCache::for_workspace_from_env(root)))
-        .with_cost_source(milo_core::model_cost::descriptor_cost_fn())
+        .with_result_cache(Arc::new(code_core::cache::ResultCache::for_workspace_from_env(root)))
+        .with_cost_source(code_core::model_cost::descriptor_cost_fn())
         // P2 §5.3: the per-model cost history. Same reason as the
         // CLI — `ModelCost::record_success` had no production caller
         // until this wiring, so the tracker saw nothing.
-        .with_cost_tracker(Arc::new(milo_core::model_cost::ModelCost::new()));
+        .with_cost_tracker(Arc::new(code_core::model_cost::ModelCost::new()));
 
     agent.lsp = Some(lsp);
     agent.mcp = Some(mcp);
@@ -1742,11 +1743,11 @@ fn validate_workspace(path: &str) -> Result<PathBuf> {
 // revision lived with, where the CLI applied a sandbox and the desktop
 // wrote a comment saying it did not.
 //
-// The tier comes from `MILO_ISOLATION` and defaults to `OsSandbox`,
+// The tier comes from `CODE_ISOLATION` and defaults to `OsSandbox`,
 // fail-closed. This is a GUI an end user points at their machine, and a
 // run that silently loses its sandbox because a kernel feature is
 // missing is the failure mode this work package exists to remove. A user
-// who genuinely wants an unisolated run sets `MILO_ISOLATION=in_process`
+// who genuinely wants an unisolated run sets `CODE_ISOLATION=in_process`
 // explicitly; what they cannot do is get one by accident.
 //
 // The workspace argument decides *what* is confined. A run with no
@@ -1760,7 +1761,7 @@ fn validate_workspace(path: &str) -> Result<PathBuf> {
 // which is already `chat-{id}`.
 
 fn desktop_isolation_tier() -> IsolationTier {
-    match std::env::var("MILO_ISOLATION") {
+    match std::env::var("CODE_ISOLATION") {
         Ok(v) => IsolationTier::parse(&v).unwrap_or(IsolationTier::OsSandbox),
         Err(_) => IsolationTier::OsSandbox,
     }
@@ -2025,7 +2026,7 @@ fn simulate_error(error: &anyhow::Error) -> String {
     redact_secrets(&format!("simulate: {error:#}"))
 }
 
-fn render_simulate_report(report: &milo_core::test_impact::ImpactReport, source: &str) -> String {
+fn render_simulate_report(report: &code_core::test_impact::ImpactReport, source: &str) -> String {
     let body = redact_secrets(&report.render());
     let header =
         format!("simulate: changed paths ({source}) - read-only prediction; no test ran\n");
@@ -2069,7 +2070,7 @@ fn bound_replay(mut out: String) -> String {
 }
 
 /// The default `/replay` answer: which runs the trajectory store holds.
-fn render_replay_runs(runs: &[milo_core::trajectory::RunMeta]) -> String {
+fn render_replay_runs(runs: &[code_core::trajectory::RunMeta]) -> String {
     let mut out = format!(
         "replay: {} run(s) recorded, newest first - read-only, nothing re-executed\n",
         runs.len()
@@ -2258,7 +2259,7 @@ fn build_export_bundle(
 async fn write_export_bundle(
     data_dir: &Path,
     workspace_root: &Path,
-    queue: &milo_core::review::ReviewQueue,
+    queue: &code_core::review::ReviewQueue,
 ) -> Result<String> {
     let dir = data_dir.join("exports");
     tokio::fs::create_dir_all(&dir).await?;
@@ -2345,8 +2346,8 @@ async fn compare_two_files(root: &Path, a: &str, b: &str) -> Result<String> {
     let before =
         String::from_utf8(before).map_err(|_| anyhow!("compare: {a} is not UTF-8 text"))?;
     let after = String::from_utf8(after).map_err(|_| anyhow!("compare: {b} is not UTF-8 text"))?;
-    let engine = milo_core::semantic_diff::SemanticDiff::new()?;
-    let extractor = milo_core::semantic_diff::LineExtractor::new();
+    let engine = code_core::semantic_diff::SemanticDiff::new()?;
+    let extractor = code_core::semantic_diff::LineExtractor::new();
     let report = engine.diff(&extractor, &before, &after, &format!("{a} -> {b}"))?;
     let body = redact_secrets(&report.render());
     let room = MAX_COMPARE_OUTPUT_BYTES.saturating_sub(TRUNCATION_MARKER.len());
@@ -2366,9 +2367,9 @@ async fn compare_two_files(root: &Path, a: &str, b: &str) -> Result<String> {
 /// wins); without one the commit is refused, because a commit authored
 /// by the tool is a false record of who made the change.
 async fn commit_agent_changes(root: &Path, paths: &[PathBuf], message: &str) -> Result<String> {
-    let repo = milo_core::git::GitRepo::open(root)?
+    let repo = code_core::git::GitRepo::open(root)?
         .ok_or_else(|| anyhow!("{} is not a git repository", root.display()))?;
-    let (name, email) = milo_core::tools::resolve_author(
+    let (name, email) = code_core::tools::resolve_author(
         std::env::var("GIT_AUTHOR_NAME").ok(),
         std::env::var("GIT_AUTHOR_EMAIL").ok(),
         repo.author_identity()?,
@@ -2400,7 +2401,7 @@ async fn commit_agent_changes(root: &Path, paths: &[PathBuf], message: &str) -> 
 // PROJECT MEMORY  (`/memory`)
 // ============================================================================
 //
-// The store is core's (`milo_core::memory`), opened on disk under Milo's
+// The store is core's (`code_core::memory`), opened on disk under Milo's
 // own data directory. It is NOT written into the user's repository: a
 // command that drops a file into the working tree puts an untracked file
 // into `git status`, and `/export` already sets the rule this follows —
@@ -2457,13 +2458,13 @@ fn memory_project_id(root: &Path) -> String {
 /// but unreadable file must not read as "no memory": that is the failure
 /// the policy loader refuses too — a corrupt store has to say so, or the
 /// user concludes their notes are gone.
-async fn open_memory_store(data_dir: &Path) -> Result<milo_core::memory::Memory> {
-    let config = milo_core::memory::MemoryConfig::default()
+async fn open_memory_store(data_dir: &Path) -> Result<code_core::memory::Memory> {
+    let config = code_core::memory::MemoryConfig::default()
         .without_mission_requirement()
         .with_persistence(memory_store_root(data_dir));
-    match milo_core::memory::Memory::load(config.clone()).await {
+    match code_core::memory::Memory::load(config.clone()).await {
         Ok(Some(store)) => Ok(store),
-        Ok(None) => milo_core::memory::Memory::new(config),
+        Ok(None) => code_core::memory::Memory::new(config),
         Err(e) => Err(anyhow!("the memory store is unreadable: {e:#}")),
     }
 }
@@ -2499,17 +2500,17 @@ async fn memory_command(
     root: &Path,
     argument: &str,
 ) -> Result<(bool, String)> {
-    let project = milo_core::memory::MemoryScope::Project {
+    let project = code_core::memory::MemoryScope::Project {
         id: memory_project_id(root),
     };
-    let session = milo_core::memory::MemoryScope::Session {
+    let session = code_core::memory::MemoryScope::Session {
         id: chat_id.to_string(),
     };
     let argument = argument.trim();
-    let scope_of = |word: &str| -> Option<milo_core::memory::MemoryScope> {
+    let scope_of = |word: &str| -> Option<code_core::memory::MemoryScope> {
         match word.to_ascii_lowercase().as_str() {
             "project" => Some(project.clone()),
-            "user" => Some(milo_core::memory::MemoryScope::User),
+            "user" => Some(code_core::memory::MemoryScope::User),
             "session" => Some(session.clone()),
             _ => None,
         }
@@ -2524,13 +2525,13 @@ async fn memory_command(
                 return Ok((
                     false,
                     "memory: a note needs a key: /memory [scope] <key> = <value>".into(),
-                ))
+))
             }
             // One word in front: that word is the key, and the note
             // belongs to the workspace the chat is bound to.
             [only] => (project.clone(), (*only).to_string()),
             // More than one: the first word names the scope.
-            [first, rest @ ..] => match scope_of(*first) {
+            [first, rest @ ..] => match scope_of(first) {
                 Some(scope) => (scope, rest.join(" ")),
                 None => {
                     return Ok((
@@ -2577,11 +2578,11 @@ async fn memory_command(
         };
     }
 
-    // A read: a scope, or the workspace's own project scope.
+// A read: a scope, or the workspace's own project scope.
     let read_words: Vec<&str> = argument.split_whitespace().collect();
     let scope = match read_words.as_slice() {
         [] => project.clone(),
-        [only] => match scope_of(*only) {
+        [only] => match scope_of(only) {
             Some(scope) => scope,
             None => {
                 return Ok((
@@ -2870,7 +2871,7 @@ async fn vault_status(state: State<'_, AppState>) -> Result<VaultStatus, String>
     let exists = VaultManager::exists(&state.vault_path).await;
     Ok(VaultStatus {
         exists,
-        min_password_len: milo_core::vault::MIN_PASSWORD_LEN,
+        min_password_len: code_core::vault::MIN_PASSWORD_LEN,
     })
 }
 
@@ -3114,116 +3115,116 @@ async fn set_provider(
         other => return Err(format!("unknown provider: {other}")),
     };
 
-    match active {
+match active {
         ActiveProvider::Turbo => {
             if !env_key_present(ENV_DEEPSEEK_KEY) {
-                return Err("MILO_DEEPSEEK_KEY is not set".into());
+                return Err("CODE_DEEPSEEK_KEY is not set".into());
             }
         }
         ActiveProvider::Moonshot => {
             if !env_key_present(ENV_MOONSHOT_KEY) {
-                return Err("MILO_MOONSHOT_KEY is not set".into());
+                return Err("CODE_MOONSHOT_KEY is not set".into());
             }
         }
         ActiveProvider::Spark => {
             if !env_key_present(ENV_SPARK_KEY) {
-                return Err("MILO_SPARK_KEY is not set".into());
+                return Err("CODE_SPARK_KEY is not set".into());
             }
         }
         // ---- 20 additional providers (P2) ----
         ActiveProvider::OpenCodeZen => {
             if !env_key_present(ENV_OPENCODE_ZEN_KEY) {
-                return Err("MILO_OPENCODE_ZEN_KEY is not set".into());
+                return Err("CODE_OPENCODE_ZEN_KEY is not set".into());
             }
         }
         ActiveProvider::OpenRouter => {
             if !env_key_present(ENV_OPENROUTER_KEY) {
-                return Err("MILO_OPENROUTER_KEY is not set".into());
+                return Err("CODE_OPENROUTER_KEY is not set".into());
             }
         }
         ActiveProvider::GoogleAI => {
             if !env_key_present(ENV_GOOGLE_AI_KEY) {
-                return Err("MILO_GOOGLE_AI_KEY is not set".into());
+                return Err("CODE_GOOGLE_AI_KEY is not set".into());
             }
         }
         ActiveProvider::Groq => {
             if !env_key_present(ENV_GROQ_KEY) {
-                return Err("MILO_GROQ_KEY is not set".into());
+                return Err("CODE_GROQ_KEY is not set".into());
             }
         }
         ActiveProvider::Cloudflare => {
             if !env_key_present(ENV_CLOUDFLARE_KEY) {
-                return Err("MILO_CLOUDFLARE_KEY is not set".into());
+                return Err("CODE_CLOUDFLARE_KEY is not set".into());
             }
         }
         ActiveProvider::NVIDIANIM => {
             if !env_key_present(ENV_NVIDIA_NIM_KEY) {
-                return Err("MILO_NVIDIA_NIM_KEY is not set".into());
+                return Err("CODE_NVIDIA_NIM_KEY is not set".into());
             }
         }
         ActiveProvider::HuggingFace => {
             if !env_key_present(ENV_HUGGINGFACE_KEY) {
-                return Err("MILO_HUGGINGFACE_KEY is not set".into());
+                return Err("CODE_HUGGINGFACE_KEY is not set".into());
             }
         }
         ActiveProvider::SambaNova => {
             if !env_key_present(ENV_SAMBANOVA_KEY) {
-                return Err("MILO_SAMBANOVA_KEY is not set".into());
+                return Err("CODE_SAMBANOVA_KEY is not set".into());
             }
         }
         ActiveProvider::Mistral => {
             if !env_key_present(ENV_MISTRAL_KEY) {
-                return Err("MILO_MISTRAL_KEY is not set".into());
+                return Err("CODE_MISTRAL_KEY is not set".into());
             }
         }
         ActiveProvider::ZAI => {
             if !env_key_present(ENV_Z_AI_KEY) {
-                return Err("MILO_Z_AI_KEY is not set".into());
+                return Err("CODE_Z_AI_KEY is not set".into());
             }
         }
         ActiveProvider::MiniMax => {
             if !env_key_present(ENV_MINIMAX_KEY) {
-                return Err("MILO_MINIMAX_KEY is not set".into());
+                return Err("CODE_MINIMAX_KEY is not set".into());
             }
         }
         ActiveProvider::DeepInfra => {
             if !env_key_present(ENV_DEEPINFRA_KEY) {
-                return Err("MILO_DEEPINFRA_KEY is not set".into());
+                return Err("CODE_DEEPINFRA_KEY is not set".into());
             }
         }
         ActiveProvider::Cerebras => {
             if !env_key_present(ENV_CEREBRAS_KEY) {
-                return Err("MILO_CEREBRAS_KEY is not set".into());
+                return Err("CODE_CEREBRAS_KEY is not set".into());
             }
         }
         ActiveProvider::TogetherAI => {
             if !env_key_present(ENV_TOGETHER_AI_KEY) {
-                return Err("MILO_TOGETHER_AI_KEY is not set".into());
+                return Err("CODE_TOGETHER_AI_KEY is not set".into());
             }
         }
         ActiveProvider::FireworksAI => {
             if !env_key_present(ENV_FIREWORKS_AI_KEY) {
-                return Err("MILO_FIREWORKS_AI_KEY is not set".into());
+                return Err("CODE_FIREWORKS_AI_KEY is not set".into());
             }
         }
         ActiveProvider::Nebius => {
             if !env_key_present(ENV_NEBIUS_KEY) {
-                return Err("MILO_NEBIUS_KEY is not set".into());
+                return Err("CODE_NEBIUS_KEY is not set".into());
             }
         }
         ActiveProvider::NovitaAI => {
             if !env_key_present(ENV_NOVITA_AI_KEY) {
-                return Err("MILO_NOVITA_AI_KEY is not set".into());
+                return Err("CODE_NOVITA_AI_KEY is not set".into());
             }
         }
         ActiveProvider::Replicate => {
             if !env_key_present(ENV_REPLICATE_KEY) {
-                return Err("MILO_REPLICATE_KEY is not set".into());
+                return Err("CODE_REPLICATE_KEY is not set".into());
             }
         }
         ActiveProvider::LeptonAI => {
             if !env_key_present(ENV_LEPTON_AI_KEY) {
-                return Err("MILO_LEPTON_AI_KEY is not set".into());
+                return Err("CODE_LEPTON_AI_KEY is not set".into());
             }
         }
         ActiveProvider::Free | ActiveProvider::Local | ActiveProvider::Ollama => {}
@@ -3276,7 +3277,7 @@ async fn set_provider(
 // ============================================================================
 //
 // Every command below is a thin IPC wrapper over the canonical core
-// modules (`milo_core::identity`, `milo_core::billing`). No second
+// modules (`code_core::identity`, `code_core::billing`). No second
 // account/billing implementation lives here: the desktop only resolves
 // the data dir and forwards. Unconfigured OAuth/Stripe reads as a
 // typed error, never as a fake signed-in/premium state. Secrets are
@@ -3318,10 +3319,10 @@ struct BillingStatusOut {
     credits_micros: i64,
     credits_label: String,
     stripe_configured: bool,
-    plans: Vec<milo_core::billing::PlanInfo>,
-    packs: Vec<milo_core::billing::PackInfo>,
+    plans: Vec<code_core::billing::PlanInfo>,
+    packs: Vec<code_core::billing::PackInfo>,
     fee_bps: u64,
-    subscription_tiers: Vec<milo_core::billing::SubscriptionTierInfo>,
+    subscription_tiers: Vec<code_core::billing::SubscriptionTierInfo>,
     free_tier_usage_percent: u8,
     free_tier_requests_used: u32,
     free_tier_requests_limit: u32,
@@ -3354,13 +3355,13 @@ struct ConfirmArgs {
 }
 
 fn account_dir(state: &AppState) -> PathBuf {
-    // The core's rule, not a second copy of it: `MILO_CREDITS_DIR`
+    // The core's rule, not a second copy of it: `CODE_CREDITS_DIR`
     // moves the ledger, and the desktop must move with it. If the CLI
-    // spends from one ledger and the desktop from another, `milo
+    // spends from one ledger and the desktop from another, `code
     // credits status` reports a balance that the desktop is not
     // spending, and the desktop's charges land in a history the
     // operator is not reading.
-    milo_core::metering::ledger_dir().unwrap_or_else(|_| state.data_dir.clone())
+    code_core::metering::ledger_dir().unwrap_or_else(|_| state.data_dir.clone())
 }
 
 /// The desktop's credit context for one run.
@@ -3380,8 +3381,8 @@ fn desktop_credit_context<'a>(
     goal: &'a str,
     provider: &'a str,
     model: &'a str,
-) -> milo_core::credit_evidence::CreditContext<'a> {
-    milo_core::credit_evidence::CreditContext {
+) -> code_core::credit_evidence::CreditContext<'a> {
+    code_core::credit_evidence::CreditContext {
         run_id,
         task_id,
         goal,
@@ -3401,8 +3402,8 @@ fn desktop_credit_context<'a>(
 /// "not billed" reason attached to the record — an `Option::None`
 /// would lose exactly the fact the attestation needs to state.
 enum MeterOutcome {
-    Tracked(milo_core::metering::MeterLease),
-    Unbilled(milo_core::metering::Settlement),
+    Tracked(code_core::metering::MeterLease),
+    Unbilled(code_core::metering::Settlement),
 }
 
 /// Opens a sign-in/checkout URL in the system browser.
@@ -3437,7 +3438,7 @@ async fn init_error(state: State<'_, AppState>) -> Result<InitErrorOut, String> 
 
 #[tauri::command]
 async fn account_status(state: State<'_, AppState>) -> Result<AccountStatusOut, String> {
-    let s = milo_core::identity::load_status(&account_dir(&state)).await;
+    let s = code_core::identity::load_status(&account_dir(&state)).await;
     Ok(AccountStatusOut {
         signed_in: s.signed_in,
         email: s.email,
@@ -3475,7 +3476,7 @@ struct AuthAccountOut {
 /// this for anything sensitive.
 #[tauri::command]
 async fn auth_register(state: State<'_, AppState>, args: AuthArgs) -> Result<AuthResultOut, String> {
-    use milo_core::identity::{validate_email, LinkedAccount};
+    use code_core::identity::{validate_email, LinkedAccount};
 
     validate_email(&args.email).map_err(|e| e.to_string())?;
     if args.password.len() < 8 {
@@ -3486,10 +3487,10 @@ async fn auth_register(state: State<'_, AppState>, args: AuthArgs) -> Result<Aut
         });
     }
 
-    let dir = account_dir(&state);
+let dir = account_dir(&state);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0);
 
     let acc = LinkedAccount {
@@ -3499,7 +3500,7 @@ async fn auth_register(state: State<'_, AppState>, args: AuthArgs) -> Result<Aut
         name: args.name.clone(),
         linked_at_unix: now,
     };
-    milo_core::identity::persist(&dir, &acc)
+    code_core::identity::persist(&dir, &acc)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -3517,7 +3518,7 @@ async fn auth_register(state: State<'_, AppState>, args: AuthArgs) -> Result<Aut
 /// Local login: checks whether an account with the given email exists.
 #[tauri::command]
 async fn auth_login(state: State<'_, AppState>, args: AuthArgs) -> Result<AuthResultOut, String> {
-    let s = milo_core::identity::load_status(&account_dir(&state)).await;
+    let s = code_core::identity::load_status(&account_dir(&state)).await;
     if !s.signed_in {
         return Ok(AuthResultOut {
             ok: false,
@@ -3548,15 +3549,15 @@ async fn account_signin_url(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<SigninUrlOut, String> {
-    let cfg = milo_core::identity::google_config().ok_or_else(|| {
-        "google sign-in is not configured (set MILO_GOOGLE_CLIENT_ID)".to_string()
+let cfg = code_core::identity::google_config().ok_or_else(|| {
+        "google sign-in is not configured (set CODE_GOOGLE_CLIENT_ID)".to_string()
     })?;
     // Single-use CSRF slot: issued here, consumed by
     // `account_complete_signin`. Overwritten on every call, never
     // persisted, never logged.
-    let st = milo_core::identity::new_state();
+    let st = code_core::identity::new_state();
     *state.oauth_state.lock().await = Some(st.clone());
-    let url = milo_core::identity::google_auth_url(&cfg, &st);
+    let url = code_core::identity::google_auth_url(&cfg, &st);
     // One-shot loopback capture for the OAuth redirect
     // (`http://127.0.0.1:<port>/callback?code=…&state=…`). No polling,
     // no fake completion: the frontend resolves only when this task
@@ -3686,7 +3687,7 @@ async fn account_complete_signin(
     if args.state != expected {
         return Err("invalid OAuth state".into());
     }
-    let acc = milo_core::identity::exchange_code(
+    let acc = code_core::identity::exchange_code(
         &account_dir(&state),
         args.code.trim(),
         &args.state,
@@ -3695,7 +3696,7 @@ async fn account_complete_signin(
     .await
     .map_err(|e| e.to_string())?;
     let _ = acc;
-    let s = milo_core::identity::load_status(&account_dir(&state)).await;
+    let s = code_core::identity::load_status(&account_dir(&state)).await;
     Ok(AccountStatusOut {
         signed_in: s.signed_in,
         email: s.email,
@@ -3706,16 +3707,16 @@ async fn account_complete_signin(
 
 #[tauri::command]
 async fn account_signout(state: State<'_, AppState>) -> Result<(), String> {
-    milo_core::identity::sign_out(&account_dir(&state))
+    code_core::identity::sign_out(&account_dir(&state))
         .await
         .map_err(|e| e.to_string())
 }
 
 // Account profile (avatar, name, language, update_available)
 #[tauri::command]
-async fn account_profile_get(state: State<'_, AppState>) -> Result<milo_core::account_profile::AccountProfile, String> {
+async fn account_profile_get(state: State<'_, AppState>) -> Result<code_core::account_profile::AccountProfile, String> {
     let dir = account_dir(&state);
-    let profile = milo_core::account_profile::load_profile(&dir).await;
+    let profile = code_core::account_profile::load_profile(&dir).await;
     Ok(profile)
 }
 
@@ -3734,35 +3735,35 @@ struct AccountProfileUpdateArgs {
 async fn account_profile_update(
     state: State<'_, AppState>,
     args: AccountProfileUpdateArgs,
-) -> Result<milo_core::account_profile::AccountProfile, String> {
+) -> Result<code_core::account_profile::AccountProfile, String> {
     let dir = account_dir(&state);
-    let mut profile = milo_core::account_profile::load_profile(&dir).await;
+    let mut profile = code_core::account_profile::load_profile(&dir).await;
     
     if let Some(name) = args.name {
-        milo_core::account_profile::validate_name(&name).map_err(|e| e.to_string())?;
+        code_core::account_profile::validate_name(&name).map_err(|e| e.to_string())?;
         profile.name = name;
-    }
+}
     if let Some(avatar) = args.avatar {
-        if let Some(avatar_id) = milo_core::account_profile::AvatarId::parse(&avatar) {
+        if let Some(avatar_id) = code_core::account_profile::AvatarId::parse(&avatar) {
             profile.avatar = avatar_id;
         } else {
-            return Err(format!("Unknown avatar: {}", avatar));
+            return Err(format!("Unknown avatar: {avatar}"));
         }
     }
     if let Some(lang) = args.language {
-        if let Some(language) = milo_core::account_profile::Language::parse(&lang) {
+        if let Some(language) = code_core::account_profile::Language::parse(&lang) {
             profile.language = language;
         } else {
-            return Err(format!("Unknown language: {}", lang));
+            return Err(format!("Unknown language: {lang}"));
         }
     }
     
-    profile.updated_at_unix = std::time::SystemTime::now()
+profile.updated_at_unix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0);
     
-    milo_core::account_profile::save_profile(&dir, &profile)
+    code_core::account_profile::save_profile(&dir, &profile)
         .await
         .map_err(|e| e.to_string())?;
     
@@ -3771,9 +3772,9 @@ async fn account_profile_update(
 
 // Global memory setting
 #[tauri::command]
-async fn memory_global_get(state: State<'_, AppState>) -> Result<milo_core::memory_global::MemorySettings, String> {
+async fn memory_global_get(state: State<'_, AppState>) -> Result<code_core::memory_global::MemorySettings, String> {
     let dir = account_dir(&state);
-    let settings = milo_core::memory_global::load_memory(&dir).await;
+    let settings = code_core::memory_global::load_memory(&dir).await;
     Ok(settings)
 }
 
@@ -3787,16 +3788,73 @@ struct MemoryGlobalSetArgs {
 async fn memory_global_set(
     state: State<'_, AppState>,
     args: MemoryGlobalSetArgs,
-) -> Result<milo_core::memory_global::MemorySettings, String> {
-    let dir = account_dir(&state);
-    let settings = milo_core::memory_global::MemorySettings {
+) -> Result<code_core::memory_global::MemorySettings, String> {
+let dir = account_dir(&state);
+    let settings = code_core::memory_global::MemorySettings {
         enabled: args.enabled,
         updated_at_unix: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
+            .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
             .unwrap_or(0),
     };
-    milo_core::memory_global::save_memory(&dir, &settings)
+    code_core::memory_global::save_memory(&dir, &settings)
+.await
+        .map_err(|e| e.to_string())?;
+    Ok(settings)
+}
+
+// Settings (comprehensive, like Claude)
+#[tauri::command]
+async fn settings_get(state: State<'_, AppState>) -> Result<code_core::settings::Settings, String> {
+    let dir = account_dir(&state);
+    let settings = code_core::settings::load_settings(&dir).await;
+    Ok(settings)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingsUpdateArgs {
+    appearance: Option<code_core::settings::AppearanceSettings>,
+    editor: Option<code_core::settings::EditorSettings>,
+    ai: Option<code_core::settings::AISettings>,
+    privacy: Option<code_core::settings::PrivacySettings>,
+    keybindings: Option<code_core::settings::KeybindingSettings>,
+    terminal: Option<code_core::settings::TerminalSettings>,
+}
+
+#[tauri::command]
+async fn settings_update(
+    state: State<'_, AppState>,
+    args: SettingsUpdateArgs,
+) -> Result<code_core::settings::Settings, String> {
+    let dir = account_dir(&state);
+    let mut settings = code_core::settings::load_settings(&dir).await;
+
+    if let Some(appearance) = args.appearance {
+        settings.appearance = appearance;
+    }
+    if let Some(editor) = args.editor {
+        settings.editor = editor;
+    }
+    if let Some(ai) = args.ai {
+        settings.ai = ai;
+    }
+    if let Some(privacy) = args.privacy {
+        settings.privacy = privacy;
+    }
+    if let Some(keybindings) = args.keybindings {
+        settings.keybindings = keybindings;
+    }
+    if let Some(terminal) = args.terminal {
+        settings.terminal = terminal;
+    }
+
+    settings.updated_at_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
+
+    code_core::settings::save_settings(&dir, &settings)
         .await
         .map_err(|e| e.to_string())?;
     Ok(settings)
@@ -3808,7 +3866,7 @@ async fn billing_status(state: State<'_, AppState>) -> Result<BillingStatusOut, 
 }
 
 async fn billing_status_for(dir: &Path) -> BillingStatusOut {
-    let s = milo_core::billing::status(dir).await;
+    let s = code_core::billing::status(dir).await;
     BillingStatusOut {
         plan: s.plan,
         subscription_tier: s.subscription_tier,
@@ -3851,7 +3909,7 @@ struct TopupOut {
     /// The same shape the confirmation screen showed. Returned so the
     /// checkout can be opened against a server-computed total rather
     /// than the number the user typed.
-    quote: milo_core::billing::TopupQuote,
+    quote: code_core::billing::TopupQuote,
     url: String,
     session_id: String,
 }
@@ -3869,7 +3927,7 @@ fn default_history_limit() -> usize {
 
 #[derive(Serialize)]
 struct HistoryOut {
-    purchases: Vec<milo_core::billing::CreditPurchase>,
+    purchases: Vec<code_core::billing::CreditPurchase>,
     min_topup_cents: u64,
     max_topup_cents: u64,
     fee_bps: u64,
@@ -3885,8 +3943,8 @@ struct HistoryOut {
 async fn billing_topup_quote(
     _state: State<'_, AppState>,
     args: TopupArgs,
-) -> Result<milo_core::billing::TopupQuote, String> {
-    milo_core::billing::TopupQuote::of(args.base_cents).map_err(|e| e.to_string())
+) -> Result<code_core::billing::TopupQuote, String> {
+    code_core::billing::TopupQuote::of(args.base_cents).map_err(|e| e.to_string())
 }
 
 /// Open a hosted checkout for a custom credit amount.
@@ -3901,12 +3959,12 @@ async fn billing_topup_checkout(
 ) -> Result<TopupOut, String> {
     // Refuse before the account is even read: an out-of-range amount must
     // not produce a network call whose only outcome is an error.
-    let quote = milo_core::billing::TopupQuote::of(args.base_cents).map_err(|e| e.to_string())?;
-    let email = milo_core::identity::load_status(&account_dir(&state))
+    let quote = code_core::billing::TopupQuote::of(args.base_cents).map_err(|e| e.to_string())?;
+    let email = code_core::identity::load_status(&account_dir(&state))
         .await
         .email;
     let sess =
-        milo_core::billing::create_credit_topup_checkout_session(args.base_cents, email.as_deref())
+        code_core::billing::create_credit_topup_checkout_session(args.base_cents, email.as_deref())
             .await
             .map_err(|e| e.to_string())?;
     Ok(TopupOut {
@@ -3924,10 +3982,10 @@ async fn billing_history(
 ) -> Result<HistoryOut, String> {
     let dir = account_dir(&state);
     Ok(HistoryOut {
-        purchases: milo_core::billing::purchase_history(&dir, args.limit).await,
-        min_topup_cents: milo_core::billing::MIN_TOPUP_CENTS,
-        max_topup_cents: milo_core::billing::MAX_TOPUP_CENTS,
-        fee_bps: milo_core::billing::TOPUP_FEE_BPS,
+        purchases: code_core::billing::purchase_history(&dir, args.limit).await,
+        min_topup_cents: code_core::billing::MIN_TOPUP_CENTS,
+        max_topup_cents: code_core::billing::MAX_TOPUP_CENTS,
+        fee_bps: code_core::billing::TOPUP_FEE_BPS,
     })
 }
 
@@ -4001,7 +4059,7 @@ async fn credits_history(
 /// The credit history for a known ledger directory.
 async fn credits_history_for(dir: &Path, limit: usize) -> CreditsHistoryOut {
     let evidence = dir.join("evidence");
-    let report = match milo_core::credit_evidence::verify_bundle(&evidence, &[]).await {
+    let report = match code_core::credit_evidence::verify_bundle(&evidence, &[]).await {
         Ok(r) => r,
         Err(e) => {
             return CreditsHistoryOut {
@@ -4017,12 +4075,12 @@ async fn credits_history_for(dir: &Path, limit: usize) -> CreditsHistoryOut {
         events.push(CreditEventOut {
             kind: "charged".to_string(),
             at_unix: s.at_unix,
-            at_utc: milo_core::metering::format_unix_utc(s.at_unix),
+            at_utc: code_core::metering::format_unix_utc(s.at_unix),
             run_id: s.run_id.clone(),
             charged_micros: Some(s.charged_micros),
-            charged_label: Some(milo_core::billing::format_credits_exact(s.charged_micros)),
+            charged_label: Some(code_core::billing::format_credits_exact(s.charged_micros)),
             balance_micros: Some(s.balance_after_micros),
-            balance_label: Some(milo_core::billing::format_credits_exact(
+            balance_label: Some(code_core::billing::format_credits_exact(
                 s.balance_after_micros,
             )),
             reason: None,
@@ -4033,7 +4091,7 @@ async fn credits_history_for(dir: &Path, limit: usize) -> CreditsHistoryOut {
         events.push(CreditEventOut {
             kind: "refused".to_string(),
             at_unix: r.at_unix,
-            at_utc: milo_core::metering::format_unix_utc(r.at_unix),
+            at_utc: code_core::metering::format_unix_utc(r.at_unix),
             run_id: r.run_id.clone(),
             // A refusal has no charge figure. Not zero — none.
             charged_micros: None,
@@ -4074,18 +4132,18 @@ async fn billing_checkout(
     state: State<'_, AppState>,
     args: CheckoutArgs,
 ) -> Result<CheckoutOut, String> {
-    // One id space, two checkout shapes: a plan id starts a
+// One id space, two checkout shapes: a tier id starts a
     // subscription checkout (pre-created Stripe price), a pack id
     // (`credits_*`) starts a one-time payment with inline price_data
     // at the exact labeled total (base + 5% fee, integer cents).
     let id = args.plan.trim().to_string();
-    let email = milo_core::identity::load_status(&account_dir(&state))
+    let email = code_core::identity::load_status(&account_dir(&state))
         .await
         .email;
-    let sess = if let Some(plan) = milo_core::billing::Plan::parse(&id) {
-        milo_core::billing::create_checkout_session(plan, email.as_deref()).await
-    } else if let Some(pack) = milo_core::billing::CreditPack::parse(&id) {
-        milo_core::billing::create_pack_checkout_session(pack, email.as_deref()).await
+    let sess = if let Some(tier) = code_core::billing::SubscriptionTier::parse(&id) {
+        code_core::billing::create_checkout_session(tier, email.as_deref()).await
+    } else if let Some(pack) = code_core::billing::CreditPack::parse(&id) {
+        code_core::billing::create_pack_checkout_session(pack, email.as_deref()).await
     } else {
         // The argument is user-supplied and lands in the chat, so it gets
         // the same treatment as everything else printed: redacted on the
@@ -4111,7 +4169,7 @@ async fn billing_confirm(
 ) -> Result<BillingStatusOut, String> {
     // User-triggered close of the payment loop: verifies the live
     // session state with Stripe and grants credits exactly once.
-    milo_core::billing::confirm_and_grant(&account_dir(&state), args.session_id.trim())
+    code_core::billing::confirm_and_grant(&account_dir(&state), args.session_id.trim())
         .await
         .map_err(|e| e.to_string())?;
     Ok(billing_status_for(&account_dir(&state)).await)
@@ -4119,27 +4177,27 @@ async fn billing_confirm(
 
 /// Subscription tier checkout: creates a Stripe Checkout Session for a
 /// tier (€20/50/100/250/500/1000) with monthly or yearly billing using
-/// inline `price_data`, so only `MILO_STRIPE_SECRET_KEY` is required.
+/// inline `price_data`, so only `CODE_STRIPE_SECRET_KEY` is required.
 #[tauri::command]
 async fn billing_subscription_checkout(
     state: State<'_, AppState>,
     args: CheckoutArgs,
 ) -> Result<CheckoutOut, String> {
     let id = args.plan.trim().to_string();
-    let email = milo_core::identity::load_status(&account_dir(&state))
+    let email = code_core::identity::load_status(&account_dir(&state))
         .await
         .email;
-    let tier = milo_core::billing::SubscriptionTier::parse(&id)
+    let tier = code_core::billing::SubscriptionTier::parse(&id)
         .ok_or_else(|| format!("unknown subscription tier: {}", redact_secrets(id.trim())))?;
-    if tier == milo_core::billing::SubscriptionTier::Free {
+    if tier == code_core::billing::SubscriptionTier::Free {
         return Err("choose a paid tier".into());
     }
     let cycle = args
         .billing_cycle
         .as_deref()
-        .and_then(milo_core::billing::BillingCycle::parse)
-        .unwrap_or(milo_core::billing::BillingCycle::Monthly);
-    let sess = milo_core::billing::create_subscription_checkout_session(
+        .and_then(code_core::billing::BillingCycle::parse)
+        .unwrap_or(code_core::billing::BillingCycle::Monthly);
+    let sess = code_core::billing::create_subscription_checkout_session(
         tier,
         cycle,
         email.as_deref(),
@@ -4159,7 +4217,7 @@ async fn billing_subscription_confirm(
     args: ConfirmArgs,
 ) -> Result<BillingStatusOut, String> {
     let dir = account_dir(&state);
-    milo_core::billing::confirm_subscription(&dir, args.session_id.trim())
+    code_core::billing::confirm_subscription(&dir, args.session_id.trim())
         .await
         .map_err(|e| e.to_string())?;
     Ok(billing_status_for(&dir).await)
@@ -4171,7 +4229,7 @@ async fn billing_subscription_sync(
     state: State<'_, AppState>,
 ) -> Result<BillingStatusOut, String> {
     let dir = account_dir(&state);
-    milo_core::billing::sync_subscription(&dir)
+    code_core::billing::sync_subscription(&dir)
         .await
         .map_err(|e| e.to_string())?;
     Ok(billing_status_for(&dir).await)
@@ -4180,7 +4238,7 @@ async fn billing_subscription_sync(
 /// Open the Stripe Customer Portal to manage or cancel the subscription.
 #[tauri::command]
 async fn billing_portal(state: State<'_, AppState>) -> Result<String, String> {
-    milo_core::billing::create_portal_session(&account_dir(&state))
+    code_core::billing::create_portal_session(&account_dir(&state))
         .await
         .map_err(|e| e.to_string())
 }
@@ -4189,14 +4247,14 @@ async fn billing_portal(state: State<'_, AppState>) -> Result<String, String> {
 #[tauri::command]
 async fn billing_subscription_tiers(
     _state: State<'_, AppState>,
-) -> Result<Vec<milo_core::billing::SubscriptionTierInfo>, String> {
-    use milo_core::billing::{SubscriptionTier, BillingCycle};
+) -> Result<Vec<code_core::billing::SubscriptionTierInfo>, String> {
+    use code_core::billing::{SubscriptionTier, BillingCycle};
     Ok(SubscriptionTier::paid_tiers()
         .iter()
         .map(|t| {
             let cycles = BillingCycle::all()
                 .iter()
-                .map(|c| milo_core::billing::BillingCycleInfo {
+                .map(|c| code_core::billing::BillingCycleInfo {
                     id: c.id().into(),
                     label: c.label().into(),
                     price_cents: t.effective_price_cents(*c),
@@ -4209,7 +4267,7 @@ async fn billing_subscription_tiers(
                     },
                 })
                 .collect();
-            milo_core::billing::SubscriptionTierInfo {
+            code_core::billing::SubscriptionTierInfo {
                 id: t.id().into(),
                 label: t.label().into(),
                 price_cents: t.price_cents(),
@@ -4232,22 +4290,22 @@ async fn model_create_custom(
     name: String,
     system_prompt: Option<String>,
     base_model: Option<String>,
-) -> Result<milo_core::model_catalog::CustomModelProfile, String> {
+) -> Result<code_core::model_catalog::CustomModelProfile, String> {
     let dir = account_dir(&state);
-    let billing_state = milo_core::billing::load_state(&dir).await;
-    let tier = milo_core::billing::SubscriptionTier::parse(&billing_state.subscription_tier)
-        .unwrap_or(milo_core::billing::SubscriptionTier::Free);
+    let billing_state = code_core::billing::load_state(&dir).await;
+    let tier = code_core::billing::SubscriptionTier::parse(&billing_state.subscription_tier)
+        .unwrap_or(code_core::billing::SubscriptionTier::Free);
     let profile =
-        milo_core::model_catalog::create_custom_model(name, tier, system_prompt, base_model)?;
-    let mut store = milo_core::model_catalog::load_custom_models(&dir).await;
-    if store.models.len() >= milo_core::model_catalog::MAX_CUSTOM_MODELS {
+        code_core::model_catalog::create_custom_model(name, tier, system_prompt, base_model)?;
+    let mut store = code_core::model_catalog::load_custom_models(&dir).await;
+    if store.models.len() >= code_core::model_catalog::MAX_CUSTOM_MODELS {
         return Err(format!(
             "You already have {} custom models — delete one first",
-            milo_core::model_catalog::MAX_CUSTOM_MODELS
+            code_core::model_catalog::MAX_CUSTOM_MODELS
         ));
     }
     store.models.push(profile.clone());
-    milo_core::model_catalog::save_custom_models(&dir, &store)
+    code_core::model_catalog::save_custom_models(&dir, &store)
         .await
         .map_err(|e| e.to_string())?;
     Ok(profile)
@@ -4256,9 +4314,9 @@ async fn model_create_custom(
 #[tauri::command]
 async fn model_custom_list(
     state: State<'_, AppState>,
-) -> Result<Vec<milo_core::model_catalog::CustomModelProfile>, String> {
+) -> Result<Vec<code_core::model_catalog::CustomModelProfile>, String> {
     let dir = account_dir(&state);
-    Ok(milo_core::model_catalog::load_custom_models(&dir).await.models)
+    Ok(code_core::model_catalog::load_custom_models(&dir).await.models)
 }
 
 /// Select a custom model profile, or clear the selection with `null`.
@@ -4271,14 +4329,14 @@ async fn model_custom_list(
 async fn model_custom_select(
     state: State<'_, AppState>,
     model_id: Option<String>,
-) -> Result<Option<milo_core::model_catalog::CustomModelProfile>, String> {
+) -> Result<Option<code_core::model_catalog::CustomModelProfile>, String> {
     let dir = account_dir(&state);
     let Some(id) = model_id.filter(|s| !s.trim().is_empty()) else {
         *state.active_custom_model.lock().await = None;
         return Ok(None);
     };
-    let store = milo_core::model_catalog::load_custom_models(&dir).await;
-    let profile = milo_core::model_catalog::find_custom_model(&store, &id)
+    let store = code_core::model_catalog::load_custom_models(&dir).await;
+    let profile = code_core::model_catalog::find_custom_model(&store, &id)
         .ok_or_else(|| "Unknown custom model".to_string())?;
     *state.active_custom_model.lock().await = Some(profile.id.clone());
     *state.active_deepseek_model.lock().await = profile.base.clone();
@@ -4293,13 +4351,13 @@ async fn model_custom_delete(
     model_id: String,
 ) -> Result<(), String> {
     let dir = account_dir(&state);
-    let mut store = milo_core::model_catalog::load_custom_models(&dir).await;
+    let mut store = code_core::model_catalog::load_custom_models(&dir).await;
     let before = store.models.len();
     store.models.retain(|m| m.id != model_id);
     if store.models.len() == before {
         return Err("Unknown custom model".into());
     }
-    milo_core::model_catalog::save_custom_models(&dir, &store)
+    code_core::model_catalog::save_custom_models(&dir, &store)
         .await
         .map_err(|e| e.to_string())?;
     let mut active = state.active_custom_model.lock().await;
@@ -4687,7 +4745,7 @@ async fn list_commands() -> Result<Vec<CommandSpecOut>, String> {
     // The function is `async` because it is a `#[tauri::command]`; it
     // touches no state and cannot fail, which is why the error arm is
     // unreachable in practice rather than merely unlikely.
-    Ok(milo_core::command_registry::entries())
+    Ok(code_core::command_registry::entries())
 }
 
 // ============================================================================
@@ -5219,10 +5277,10 @@ async fn pty_spawn(
     ] {
         cmd.env_remove(name);
     }
-    cmd.env("TERM", "xterm-256color");
+cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
-    cmd.env("MILO_PTY", "1");
-    cmd.env("MILO_JOB_ID", format!("pty-{}", now_unix()));
+    cmd.env("CODE_PTY", "1");
+    cmd.env("CODE_JOB_ID", format!("pty-{}", now_unix()));
 
     // Apply OS-level sandbox isolation before spawning the shell.
     // Fail-closed: if sandboxing cannot be installed, refuse to spawn.
@@ -5294,7 +5352,7 @@ async fn pty_spawn(
                         // UTF-8, so the cut point has to be moved back
                         // to a char boundary before slicing — the
                         // crate's own helper, not an ad-hoc index.
-                        let end = milo_core::bounded::floor_char_boundary(&text, room);
+                        let end = code_core::bounded::floor_char_boundary(&text, room);
                         let cut = end < text.len();
                         let slice = text.get(..end).unwrap_or_default();
                         emitted = emitted.saturating_add(slice.len());
@@ -5610,7 +5668,7 @@ async fn lsp_diagnostics(
     Ok(serde_json::json!({
         "file": path,
         "count": diags.len(),
-        "formatted": milo_core::lsp::format_diagnostics(&diags),
+        "formatted": code_core::lsp::format_diagnostics(&diags),
     }))
 }
 
@@ -5623,7 +5681,7 @@ async fn lsp_diagnostics(
 async fn resolve_effective_policy(
     state: &AppState,
     workspace: Option<&Path>,
-) -> Option<milo_core::team_policy::EffectivePolicy> {
+) -> Option<code_core::team_policy::EffectivePolicy> {
     let store = state.policy_store.lock().await;
     if store.policy_count() == 0 {
         return None;
@@ -5638,6 +5696,7 @@ async fn resolve_effective_policy(
 }
 
 #[tauri::command]
+#[allow(clippy::cast_possible_truncation)]
 async fn send_message(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
@@ -5652,7 +5711,7 @@ async fn send_message(
     // ceiling never acted upon either way).
     let text = truncate_utf8(
         args.text.trim(),
-        milo_core::mission::MAX_COMPILER_INPUT_BYTES,
+        code_core::mission::MAX_COMPILER_INPUT_BYTES,
     );
     if text.is_empty() {
         return Ok(SendMessageResult {
@@ -5811,7 +5870,7 @@ async fn send_message(
         // Typed dispatch, not string dispatch.
         //
         // `CommandId` is the closed registry enum from
-        // `milo_core::command_registry`. Matching on it means this match
+        // `code_core::command_registry`. Matching on it means this match
         // has no wildcard arm and cannot be given one: a command added to
         // the registry without an arm here is a COMPILE ERROR, and an arm
         // for a command that is not in the registry is a compile error
@@ -5889,7 +5948,7 @@ async fn send_message(
                 // honest signed-out state. Never claims Google linkage
                 // without the file.
                 let dir = state.data_dir.clone();
-                let s = milo_core::identity::load_status(&dir).await;
+                let s = code_core::identity::load_status(&dir).await;
                 let mut out = String::from("account: ");
                 if s.signed_in {
                     out.push_str(&format!(
@@ -5913,7 +5972,7 @@ async fn send_message(
                 let arg = argument.trim().to_lowercase();
                 let dir = state.data_dir.clone();
                 if arg.is_empty() {
-                    let s = milo_core::billing::status(&dir).await;
+                    let s = code_core::billing::status(&dir).await;
                     let mut out = format!(
                         "billing: plan {} · {}",
                         redact_secrets(&s.plan),
@@ -5923,9 +5982,9 @@ async fn send_message(
                         out.push_str(" (checkout unavailable: stripe not configured)");
                     }
                     (true, truncate_utf8(&out, MAX_SEARCH_OUTPUT_BYTES))
-                } else if let Some(plan) = milo_core::billing::Plan::parse(&arg) {
-                    let email = milo_core::identity::load_status(&dir).await.email;
-                    match milo_core::billing::create_checkout_session(plan, email.as_deref()).await
+} else if let Some(tier) = code_core::billing::SubscriptionTier::parse(&arg) {
+                    let email = code_core::identity::load_status(&dir).await.email;
+                    match code_core::billing::create_checkout_session(tier, email.as_deref()).await
                     {
                         Ok(sess) => (
                             true,
@@ -5936,8 +5995,8 @@ async fn send_message(
                         ),
                         Err(e) => (false, format!("billing: {e}")),
                     }
-                } else {
-                    (false, "usage: /billing [starter|pro|team]".into())
+} else {
+                    (false, "usage: /billing [starter|pro|power|builder|enterprise|ultimate|+++|++|+]".into())
                 }
             }
             CommandId::Status => {
@@ -5974,7 +6033,7 @@ async fn send_message(
                         let mut out = String::new();
                         if let Some(cid) = chat {
                             if let Ok(root) = workspace_for(&state, cid).await {
-                                if let Ok(Some(repo)) = milo_core::git::GitRepo::open(&root) {
+                                if let Ok(Some(repo)) = code_core::git::GitRepo::open(&root) {
                                     if let Ok(st) = repo.status() {
                                         out.push_str(&format!("branch: {}\n", st.branch));
                                         if st.clean {
@@ -6050,14 +6109,14 @@ async fn send_message(
                         )
                     } else {
                         let compiler =
-                            milo_core::business_compiler::DeterministicBusinessCompiler::new();
+                            code_core::business_compiler::DeterministicBusinessCompiler::new();
                         // Async compile over the already-bounded intent. Awaiting
                         // here keeps the chat path single-threaded and honest
                         // (no background run plane is claimed). Trait-qualified
                         // call: no new import needed, `BusinessCompiler` stays
                         // out of the module scope.
                         let outcome =
-                            <milo_core::business_compiler::DeterministicBusinessCompiler as milo_core::business_compiler::BusinessCompiler>::compile(&compiler, &clean).await;
+                            <code_core::business_compiler::DeterministicBusinessCompiler as code_core::business_compiler::BusinessCompiler>::compile(&compiler, &clean).await;
                         match outcome {
                             Err(e) => (false, format!("plan: {e:#}")),
                             Ok(bp) => {
@@ -6169,9 +6228,9 @@ async fn send_message(
                                     // deadline would kill a valid run.
                                     let tools = ToolContext::new(&root)
                                         .with_command_timeout(
-                                            milo_core::tools::DEFAULT_COMMAND_TIMEOUT_SECS,
+                                            code_core::tools::DEFAULT_COMMAND_TIMEOUT_SECS,
                                         );
-                                    let call = milo_core::tools::ToolCall::RunTest { scope };
+                                    let call = code_core::tools::ToolCall::RunTest { scope };
                                     match tools.execute(call).await {
                                         Err(e) => (false, format!("test: {e:#}")),
                                         Ok(res) => {
@@ -6257,7 +6316,7 @@ async fn send_message(
             }
             CommandId::Handoff => (
                 false,
-                milo_core::command_registry::refusal(CommandId::Handoff),
+                code_core::command_registry::refusal(CommandId::Handoff),
             ),
             CommandId::Compare => {
                 // Real, offline, read-only: compares two files of the
@@ -6312,7 +6371,7 @@ async fn send_message(
                             let explicit: Vec<String> =
                                 argument.split_whitespace().map(str::to_string).collect();
                             let (paths, source) = if explicit.is_empty() {
-                                match milo_core::git::GitRepo::open(&root) {
+                                match code_core::git::GitRepo::open(&root) {
                                     Err(e) => {
                                         return Ok(finish(false, simulate_error(&e)));
                                     }
@@ -6356,8 +6415,8 @@ async fn send_message(
                                                 .any(|e| {
                                                     matches!(
                                                         e.state,
-                                                        milo_core::git::FileState::IndexRenamed
-                                                            | milo_core::git::FileState::WorktreeRenamed
+                                                        code_core::git::FileState::IndexRenamed
+                                                            | code_core::git::FileState::WorktreeRenamed
                                                     )
                                                 });
                                             if renamed {
@@ -6400,7 +6459,7 @@ async fn send_message(
                                     ),
                                 ));
                             }
-                            let change = match milo_core::test_impact::ChangeSet::new(paths) {
+                            let change = match code_core::test_impact::ChangeSet::new(paths) {
                                 Ok(c) => c,
                                 Err(e) => {
                                     return Ok(finish(false, simulate_error(&e)));
@@ -6411,9 +6470,9 @@ async fn send_message(
                             // the tree as it was, which is exactly the
                             // failure mode a pre-execution check exists
                             // to prevent.
-                            let graph = match milo_core::test_graph::TestGraph::build(
+                            let graph = match code_core::test_graph::TestGraph::build(
                                 root,
-                                milo_core::test_graph::TestGraphConfig::default(),
+                                code_core::test_graph::TestGraphConfig::default(),
                             )
                             .await
                             {
@@ -6422,9 +6481,9 @@ async fn send_message(
                                     return Ok(finish(false, simulate_error(&e)));
                                 }
                             };
-                            let analyzer = milo_core::test_impact::ImpactAnalyzer::new(
+                            let analyzer = code_core::test_impact::ImpactAnalyzer::new(
                                 &graph,
-                                milo_core::test_impact::ImpactConfig::default(),
+                                code_core::test_impact::ImpactConfig::default(),
                             );
                             // `analyze_checked`, not `analyze`: it
                             // re-reads the tree and turns a graph that
@@ -6466,19 +6525,19 @@ async fn send_message(
             // surfaces.
             CommandId::Approve => (
                 false,
-                milo_core::command_registry::refusal(CommandId::Approve),
+                code_core::command_registry::refusal(CommandId::Approve),
             ),
             CommandId::Pause => (
                 false,
-                milo_core::command_registry::refusal(CommandId::Pause),
+                code_core::command_registry::refusal(CommandId::Pause),
             ),
             CommandId::Resume => (
                 false,
-                milo_core::command_registry::refusal(CommandId::Resume),
+                code_core::command_registry::refusal(CommandId::Resume),
             ),
             CommandId::Cancel => (
                 false,
-                milo_core::command_registry::refusal(CommandId::Cancel),
+                code_core::command_registry::refusal(CommandId::Cancel),
             ),
             CommandId::Rollback => {
                 // Real, offline, mutating: undoes the last file changes
@@ -6550,10 +6609,10 @@ async fn send_message(
                     None => (false, "no active chat: bind a workspace first".into()),
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, format!("diff: {e:#}")),
-                        Ok(root) => match milo_core::git::GitRepo::open(&root) {
+                        Ok(root) => match code_core::git::GitRepo::open(&root) {
                             Err(e) => (false, format!("diff: {e:#}")),
                             Ok(None) => (false, "diff: workspace is not a git repository".into()),
-                            Ok(Some(repo)) => match repo.diff(milo_core::git::DiffSide::Head) {
+                            Ok(Some(repo)) => match repo.diff(code_core::git::DiffSide::Head) {
                                 Err(e) => (false, format!("diff: {e:#}")),
                                 Ok(d) => {
                                     if d.file_count == 0 {
@@ -6615,7 +6674,7 @@ async fn send_message(
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, format!("verify: {e:#}")),
                         Ok(root) => {
-                            let cfg = milo_core::phase1_proof::Phase1ProofConfig::minimal(root);
+                            let cfg = code_core::phase1_proof::Phase1ProofConfig::minimal(root);
                             // Outer deadline (suites carry their own 10s
                             // budgets; this guards the chat against a hung
                             // suite thread). Timeout is a refusal, never a
@@ -6624,7 +6683,7 @@ async fn send_message(
                             // is unaffected — no workspace state is held.
                             match tokio::time::timeout(
                                 std::time::Duration::from_secs(120),
-                                milo_core::phase1_proof::run_phase1_proof(cfg),
+                                code_core::phase1_proof::run_phase1_proof(cfg),
                             )
                             .await
                             {
@@ -6659,7 +6718,7 @@ async fn send_message(
                 // Real, offline, bounded: the canonical in-crate threat
                 // model plus its exit-gate verdict. No scan runs here;
                 // the escape/injection suites live behind `milo doctor`.
-                let model = milo_core::threat_model::canonical_threat_model();
+                let model = code_core::threat_model::canonical_threat_model();
                 let stats = model.stats();
                 match model.exit_gate() {
                     Ok(()) => (
@@ -6692,8 +6751,8 @@ async fn send_message(
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, format!("evidence: {e:#}")),
                         Ok(root) => {
-                            let path = milo_core::review::canonical_queue_path(&root);
-                            match milo_core::review::ReviewQueue::load(&path) {
+                            let path = code_core::review::canonical_queue_path(&root);
+                            match code_core::review::ReviewQueue::load(&path) {
                                 Err(e) => (false, format!("evidence: {e:#}")),
                                 Ok(q) => {
                                     if q.is_empty() {
@@ -6764,7 +6823,7 @@ async fn send_message(
                 // a reader to stop looking for something that exists.
                 //
                 // What it does NOT claim: this is the vault's audit table,
-                // not `milo_core::audit::AuditLog`. The hash chain lives
+                // not `code_core::audit::AuditLog`. The hash chain lives
                 // in the in-process `AuditLog`, and nothing here verifies
                 // it, so the output says "entries", never "verified".
                 let limit = argument
@@ -6824,7 +6883,7 @@ async fn send_message(
                                     "context: {files} file(s), {dirs} dir(s){}\n",
                                     if truncated { " (truncated)" } else { "" }
                                 );
-                                match milo_core::git::GitRepo::open(&root) {
+                                match code_core::git::GitRepo::open(&root) {
                                     Err(_) => {
                                         out.push_str("  git: not a repository");
                                     }
@@ -6896,7 +6955,7 @@ async fn send_message(
                     None => (false, "no active chat: bind a workspace first".into()),
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, format!("branch: {e:#}")),
-                        Ok(root) => match milo_core::git::GitRepo::open(&root) {
+                        Ok(root) => match code_core::git::GitRepo::open(&root) {
                             Err(e) => (false, format!("branch: {e:#}")),
                             Ok(None) => (false, "branch: workspace is not a git repository".into()),
                             Ok(Some(repo)) => match repo.status() {
@@ -6957,7 +7016,7 @@ async fn send_message(
                     None => (false, "no active chat: bind a workspace first".into()),
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, format!("log: {e:#}")),
-                        Ok(root) => match milo_core::git::GitRepo::open(&root) {
+                        Ok(root) => match code_core::git::GitRepo::open(&root) {
                             Err(e) => (false, format!("log: {e:#}")),
                             Ok(None) => (false, "log: workspace is not a git repository".into()),
                             Ok(Some(repo)) => match repo.log(want_n) {
@@ -6994,7 +7053,7 @@ async fn send_message(
                     },
                 }
             }
-            CommandId::Pr => (false, milo_core::command_registry::refusal(CommandId::Pr)),
+            CommandId::Pr => (false, code_core::command_registry::refusal(CommandId::Pr)),
             CommandId::Agents => {
                 // Real, offline, read-only: live execution-plane snapshot.
                 // Distinct from `/fleet` (worker + provider inventory):
@@ -7194,8 +7253,8 @@ async fn send_message(
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, export_error(&e)),
                         Ok(root) => {
-                            let queue_path = milo_core::review::canonical_queue_path(&root);
-                            match milo_core::review::ReviewQueue::load(&queue_path) {
+                            let queue_path = code_core::review::canonical_queue_path(&root);
+                            match code_core::review::ReviewQueue::load(&queue_path) {
                                 Err(e) => (false, export_error(&e)),
                                 Ok(q) => {
                                     if q.is_empty() {
@@ -7234,7 +7293,7 @@ async fn send_message(
                         Err(e) => (false, format!("iac: {e:#}")),
                         Ok(root) => {
                             let results =
-                                milo_core::deployment::scan_iac_workspace(&root, &[], None);
+                                code_core::deployment::scan_iac_workspace(&root, &[], None);
                             if results.is_empty() {
                                 (true, "iac: no IaC files found".into())
                             } else {
@@ -7334,7 +7393,7 @@ async fn send_message(
                                                         )
                                                     } else {
                                                         match serde_json::from_slice::<
-                                                            milo_core::verification::MigrationSpec,
+                                                            code_core::verification::MigrationSpec,
                                                         >(
                                                             &bytes
                                                         ) {
@@ -7343,7 +7402,7 @@ async fn send_message(
                                                                 format!("migration: parse spec: {e}"),
                                                             ),
                                                             Ok(spec) => {
-                                                                match milo_core::verification::run_migration_spec(
+                                                                match code_core::verification::run_migration_spec(
                                                                     &spec,
                                                                 )
                                                                 .await
@@ -7435,7 +7494,7 @@ async fn send_message(
                                     {
                                         Err(e) => (false, format!("coverage: {e:#}")),
                                         Ok(evidence_bytes) => {
-                                            let mission: Result<milo_core::mission::Mission, _> =
+                                            let mission: Result<code_core::mission::Mission, _> =
                                                 serde_json::from_slice(&mission_bytes);
                                             match mission {
                                                 Err(e) => {
@@ -7448,18 +7507,18 @@ async fn send_message(
                                                     ),
                                                     Ok(()) => {
                                                         let snapshot: Result<
-                                                            milo_core::evidence::EvidenceSnapshot,
+                                                            code_core::evidence::EvidenceSnapshot,
                                                             _,
                                                         > = serde_json::from_slice(&evidence_bytes);
                                                         match snapshot {
                                                         Err(e) => (false, format!("coverage: parse evidence: {e}")),
-                                                        Ok(snap) => match milo_core::evidence::EvidenceStore::from_snapshot(snap) {
+                                                        Ok(snap) => match code_core::evidence::EvidenceStore::from_snapshot(snap) {
                                                             Err(e) => (false, format!("coverage: invalid evidence snapshot: {e:#}")),
                                                             Ok(store) => {
                                                                 let subjects = m.coverage_subjects();
                                                                 let rows = store.requirement_coverage(&subjects);
                                                                 let supported = rows.iter().filter(|r| r.status.is_true()).count();
-                                                                let refuted = rows.iter().filter(|r| r.status == milo_core::evidence::ClaimStatus::Refuted).count();
+                                                                let refuted = rows.iter().filter(|r| r.status == code_core::evidence::ClaimStatus::Refuted).count();
                                                                 let mut table = format!(
                                                                     "coverage: {} requirement(s), {} supported-or-probable, {} refuted\n",
                                                                     rows.len(), supported, refuted
@@ -7524,7 +7583,7 @@ async fn send_message(
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, format!("sbom: {e:#}")),
                         Ok(root) => {
-                            match milo_core::dependency_audit::export_sbom(&root, None).await {
+                            match code_core::dependency_audit::export_sbom(&root, None).await {
                                 Err(e) => (false, format!("sbom: {e:#}")),
                                 Ok(r) => {
                                     let mut out = format!(
@@ -7573,8 +7632,8 @@ async fn send_message(
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, format!("sched: {e:#}")),
                         Ok(root) => {
-                            let path = milo_core::scheduler::sched_path_for(&root);
-                            match milo_core::scheduler::Scheduler::load(&path) {
+                            let path = code_core::scheduler::sched_path_for(&root);
+                            match code_core::scheduler::Scheduler::load(&path) {
                                 Err(e) => (false, format!("sched: {e:#}")),
                                 Ok(s) => (
                                     true,
@@ -7608,7 +7667,7 @@ async fn send_message(
                         Err(e) => (false, format!("skills: {e:#}")),
                         Ok(root) => {
                             let skill_root = root.join(".milo").join("skills");
-                            let reg = milo_core::skills::SkillRegistry::load(&skill_root);
+                            let reg = code_core::skills::SkillRegistry::load(&skill_root);
                             if want.is_empty() {
                                 if reg.is_empty() {
                                     (
@@ -7677,8 +7736,8 @@ async fn send_message(
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, format!("reviews: {e:#}")),
                         Ok(root) => {
-                            let path = milo_core::review::canonical_queue_path(&root);
-                            match milo_core::review::ReviewQueue::load(&path) {
+                            let path = code_core::review::canonical_queue_path(&root);
+                            match code_core::review::ReviewQueue::load(&path) {
                                 Err(e) => (false, format!("reviews: {e:#}")),
                                 Ok(q) => {
                                     if want.is_empty() {
@@ -7721,7 +7780,7 @@ async fn send_message(
                                             let mut shown_decided = 0usize;
                                             for item in q.items.values() {
                                                 if item.status
-                                                    == milo_core::review::ReviewStatus::Pending
+                                                    == code_core::review::ReviewStatus::Pending
                                                 {
                                                     continue;
                                                 }
@@ -7781,9 +7840,9 @@ async fn send_message(
                     Some(cid) => match workspace_for(&state, cid).await {
                         Err(e) => (false, format!("docs: {e:#}")),
                         Ok(root) => {
-                            let model = milo_core::threat_model::canonical_threat_model();
-                            let path = milo_core::review::canonical_queue_path(&root);
-                            match milo_core::review::ReviewQueue::load(&path) {
+                            let model = code_core::threat_model::canonical_threat_model();
+                            let path = code_core::review::canonical_queue_path(&root);
+                            match code_core::review::ReviewQueue::load(&path) {
                                 Err(e) => (false, format!("docs: {e:#}")),
                                 Ok(q) => {
                                     let mut out = String::from("# Milo workspace docs\n\n");
@@ -7830,14 +7889,14 @@ async fn send_message(
                         Some(cid) => match workspace_for(&state, cid).await {
                             Err(e) => (false, format!("execute: {e:#}")),
                             Ok(root) => {
-                                let path = milo_core::review::canonical_queue_path(&root);
-                                match milo_core::review::ReviewQueue::load(&path) {
+                                let path = code_core::review::canonical_queue_path(&root);
+                                match code_core::review::ReviewQueue::load(&path) {
                                     Err(e) => (false, format!("execute: {e:#}")),
                                     Ok(q) => match q.get(&want) {
                                         None => (false, format!("unknown review '{want}'")),
                                         Some(item) => {
                                             if item.status
-                                                == milo_core::review::ReviewStatus::Pending
+                                                == code_core::review::ReviewStatus::Pending
                                             {
                                                 (
                                                     false,
@@ -7845,7 +7904,7 @@ async fn send_message(
                                                 )
                                             } else if item.evidence_refs.iter().any(|r| {
                                                 r.starts_with(
-                                                    milo_core::review_exec::EXECUTED_REF_PREFIX,
+                                                    code_core::review_exec::EXECUTED_REF_PREFIX,
                                                 )
                                             }) {
                                                 (
@@ -7898,8 +7957,34 @@ async fn send_message(
             // "unknown command".
             CommandId::Voice => (
                 false,
-                milo_core::command_registry::refusal(CommandId::Voice),
+                code_core::command_registry::refusal(CommandId::Voice),
             ),
+            // `/picture` and `/video` generate media via BFL/BytePlus.
+            // They require Pro+ subscription and API keys.
+            CommandId::Picture => {
+                let dir = state.data_dir.clone().join("billing");
+                let arg = argument.trim();
+                if arg.is_empty() {
+                    (false, "usage: /picture <prompt>".into())
+                } else {
+                    match code_core::commands::picture_simple(dir, arg.to_string()).await {
+                        Ok(out) => (true, out),
+                        Err(e) => (false, format!("picture: {e}")),
+                    }
+                }
+            }
+            CommandId::Video => {
+                let dir = state.data_dir.clone().join("billing");
+                let arg = argument.trim();
+                if arg.is_empty() {
+                    (false, "usage: /video <prompt>".into())
+                } else {
+                    match code_core::commands::video_simple(dir, arg.to_string()).await {
+                        Ok(out) => (true, out),
+                        Err(e) => (false, format!("video: {e}")),
+                    }
+                }
+            }
         };
 
         let _ = app.emit(
@@ -7923,7 +8008,7 @@ async fn send_message(
     // floor); never a redaction and never a silent substitution — the user
     // decides. Placed BEFORE `try_start_run`, so a refusal leaves no run
     // state behind. Bounded: the scanner caps both input and findings.
-    let scan = milo_core::secret_scan::scan(&text);
+    let scan = code_core::secret_scan::scan(&text);
     if scan.has_blocking_findings() {
         let mut kinds: Vec<&'static str> = Vec::new();
         for f in &scan.findings {
@@ -8117,8 +8202,8 @@ async fn send_message(
         let selected = state.active_custom_model.lock().await.clone();
         if let Some(id) = selected {
             let store =
-                milo_core::model_catalog::load_custom_models(&account_dir(&state)).await;
-            if let Some(profile) = milo_core::model_catalog::find_custom_model(&store, &id) {
+                code_core::model_catalog::load_custom_models(&account_dir(&state)).await;
+            if let Some(profile) = code_core::model_catalog::find_custom_model(&store, &id) {
                 let persona = format!(
                     "CUSTOM MODEL PROFILE - {}:\n{}",
                     profile.name, profile.system_prompt
@@ -8235,7 +8320,7 @@ async fn send_message(
     // by minimum. The same number then feeds the task machine's budget
     // and the reservation, so the enforced worst case and the held
     // worst case cannot drift apart.
-    let mut meter_policy = match milo_core::metering::MeterPolicy::from_env() {
+    let mut meter_policy = match code_core::metering::MeterPolicy::from_env() {
         Ok(p) => p,
         Err(e) => {
             // An unusable policy is a hard refusal, not a fallback to
@@ -8304,14 +8389,14 @@ async fn send_message(
     // limits. Any other remote provider goes straight to the credit
     // meter. The decision is made before the gate so a free run never
     // takes a hold it cannot settle.
-    let free_tier_eligible = target.locality == milo_core::metering::Locality::Remote
+    let free_tier_eligible = target.locality == code_core::metering::Locality::Remote
         && target.provider == "deepseek"
         && target.model == "deepseek-v4-flash";
-    let billing_before = milo_core::billing::read_state(&billing_dir).await;
-    let tier_before = milo_core::billing::SubscriptionTier::parse(&billing_before.subscription_tier)
-        .unwrap_or(milo_core::billing::SubscriptionTier::Free);
+    let billing_before = code_core::billing::read_state(&billing_dir).await;
+    let tier_before = code_core::billing::SubscriptionTier::parse(&billing_before.subscription_tier)
+        .unwrap_or(code_core::billing::SubscriptionTier::Free);
     let free_tier_wanted = free_tier_eligible
-        && (tier_before == milo_core::billing::SubscriptionTier::Free
+        && (tier_before == code_core::billing::SubscriptionTier::Free
             || billing_before.available_micros() == 0);
     // A conservative pre-flight estimate: enough to catch a request that
     // would blow the per-request cap, without pretending to know the
@@ -8319,17 +8404,16 @@ async fn send_message(
     let estimated_tokens = 4_000u32;
     let mut free_tier_run = false;
 
-    let meter_decision: std::result::Result<
-        milo_core::metering::Meter,
-        milo_core::metering::MeterError,
+let meter_decision: std::result::Result<
+        code_core::metering::Meter,
+        code_core::metering::MeterError,
     > = if free_tier_wanted {
         let mut st = billing_before.clone();
         let (allowed, percent, auto_switched) = st.check_free_tier_usage(estimated_tokens);
         if !allowed {
             let msg = format!(
-                "Daily free limit reached ({}% of today's DeepSeek Flash v4.1 allowance used). \
+                "Daily free limit reached ({percent}% of today's DeepSeek Flash v4.1 allowance used). \
                  Upgrade to a subscription or top up credits to keep going.",
-                percent
             );
             let _ = emit_agent_event(
                 &app,
@@ -8349,25 +8433,23 @@ async fn send_message(
             }
             return Err(msg);
         }
-        free_tier_run = true;
+free_tier_run = true;
         let note = if auto_switched {
             format!(
-                "credits: subscription balance exhausted - free tier active ({}% of today's limit used)",
-                percent
+                "credits: subscription balance exhausted - free tier active ({percent}% of today's limit used)"
             )
         } else {
             format!(
-                "credits: free tier run ({}% of today's DeepSeek Flash v4.1 limit used)",
-                percent
+                "credits: free tier run ({percent}% of today's DeepSeek Flash v4.1 limit used)"
             )
         };
         bridge_run.push_warning(note).await;
-        Ok(milo_core::metering::Meter::NotBilled {
-            reason: milo_core::metering::NoChargeReason::FreeTier,
+        Ok(code_core::metering::Meter::NotBilled {
+            reason: code_core::metering::NoChargeReason::FreeTier,
             target: target.clone(),
         })
     } else {
-        milo_core::metering::MeteringGate::open(
+        code_core::metering::MeteringGate::open(
             &billing_dir,
             &meter_policy,
             &run_id,
@@ -8382,21 +8464,21 @@ async fn send_message(
     // a credit record — "we did not charge you, and here is why" is a
     // claim that has to be evidenced, not implied by silence.
     let meter_outcome = match meter_decision {
-        Ok(milo_core::metering::Meter::NotBilled { reason, target }) => {
+        Ok(code_core::metering::Meter::NotBilled { reason, target }) => {
             let note = format!("credits: run not billed ({})", reason.label());
             tracing::info!("{note}");
             bridge_run.push_warning(note).await;
-            MeterOutcome::Unbilled(milo_core::metering::unbilled_settlement(
+            MeterOutcome::Unbilled(code_core::metering::unbilled_settlement(
                 &meter_policy,
                 &run_id,
                 &target,
                 reason,
-                milo_core::billing::read_state(&billing_dir)
+                code_core::billing::read_state(&billing_dir)
                     .await
                     .credits_micros,
             ))
         }
-        Ok(milo_core::metering::Meter::Tracked(lease)) => {
+        Ok(code_core::metering::Meter::Tracked(lease)) => {
             let claim = lease.render_claim();
             tracing::info!("credits: {} held", claim);
             bridge_run.push_warning(format!("credits: {claim}")).await;
@@ -8426,25 +8508,25 @@ async fn send_message(
                 let ctx =
                     desktop_credit_context(&run_id, &task_id, &goal, provider_name, &model_label);
                 let (available, required) = match &e {
-                    milo_core::metering::MeterError::Insufficient { have, need, .. } => {
+                    code_core::metering::MeterError::Insufficient { have, need, .. } => {
                         (Some(*have), Some(*need))
                     }
-                    milo_core::metering::MeterError::KillSwitch(_)
-                    | milo_core::metering::MeterError::UnpricedModel { .. }
-                    | milo_core::metering::MeterError::RunCapOutOfRange { .. }
-                    | milo_core::metering::MeterError::Policy { .. }
-                    | milo_core::metering::MeterError::Ledger(_)
-                    | milo_core::metering::MeterError::Chain(_)
-                    | milo_core::metering::MeterError::Storage(_) => (None, None),
+                    code_core::metering::MeterError::KillSwitch(_)
+                    | code_core::metering::MeterError::UnpricedModel { .. }
+                    | code_core::metering::MeterError::RunCapOutOfRange { .. }
+                    | code_core::metering::MeterError::Policy { .. }
+                    | code_core::metering::MeterError::Ledger(_)
+                    | code_core::metering::MeterError::Chain(_)
+                    | code_core::metering::MeterError::Storage(_) => (None, None),
                 };
                 let signer_guard = state.signer.lock().await;
                 // The BUNDLE's own chain, extended under the bundle
                 // lock, so this refusal joins the credit history rather
                 // than replacing it.
-                if let Err(re) = milo_core::credit_evidence::record_refusal_in_bundle(
+                if let Err(re) = code_core::credit_evidence::record_refusal_in_bundle(
                     &billing_dir.join("evidence"),
                     &ctx,
-                    milo_core::credit_evidence::RefusalReason::from_meter_error(&e),
+                    code_core::credit_evidence::RefusalReason::from_meter_error(&e),
                     e.to_string(),
                     available,
                     required,
@@ -8671,7 +8753,7 @@ async fn send_message(
                         0,
                     )
                     .await;
-                Some(milo_core::trajectory::Recorder::new(t.clone(), id.clone()))
+                Some(code_core::trajectory::Recorder::new(t.clone(), id.clone()))
             }
             _ => None,
         };
@@ -8719,12 +8801,12 @@ async fn send_message(
                     Some(p),
                 ) = (&ev, gate_policy.as_ref())
                 {
-                    let decision = milo_core::agent_wiring_v2::policy_decision_for(p, tool);
+                    let decision = code_core::agent_wiring_v2::policy_decision_for(p, tool);
                     match decision {
-                        milo_core::agent_wiring_v2::PolicyDecision::Allow
-                        | milo_core::agent_wiring_v2::PolicyDecision::Deny => {
+                        code_core::agent_wiring_v2::PolicyDecision::Allow
+                        | code_core::agent_wiring_v2::PolicyDecision::Deny => {
                             let allow =
-                                decision == milo_core::agent_wiring_v2::PolicyDecision::Allow;
+                                decision == code_core::agent_wiring_v2::PolicyDecision::Allow;
                             let _ = gate_tx
                                 .send(ConsentResponse {
                                     request_id: *request_id,
@@ -8751,7 +8833,7 @@ async fn send_message(
                             // decided anything.
                             continue;
                         }
-                        milo_core::agent_wiring_v2::PolicyDecision::Route => {}
+                        code_core::agent_wiring_v2::PolicyDecision::Route => {}
                     }
                 }
                 match &ev {
@@ -8995,7 +9077,7 @@ async fn send_message(
             }
             .min(u32::MAX as u64) as u32;
             if let Err(e) =
-                milo_core::billing::record_free_tier_usage(&billing_dir, tokens).await
+                code_core::billing::record_free_tier_usage(&billing_dir, tokens).await
             {
                 tracing::warn!("free tier usage not recorded: {e}");
             }
@@ -9089,7 +9171,7 @@ async fn send_message(
                 .map(|(id, v)| format!("{id}@{}", v.label()))
                 .collect::<Vec<_>>()
                 .join(",");
-            builder = builder.with_artifact(milo_core::reproducibility_v2::Artifact::from_bytes(
+            builder = builder.with_artifact(code_core::reproducibility_v2::Artifact::from_bytes(
                 "policy_chain",
                 chain_str.as_bytes(),
             ));
@@ -9110,7 +9192,7 @@ async fn send_message(
             match serde_json::to_vec(s) {
                 Ok(bytes) => {
                     builder =
-                        builder.with_artifact(milo_core::reproducibility_v2::Artifact::from_bytes(
+                        builder.with_artifact(code_core::reproducibility_v2::Artifact::from_bytes(
                             "credit_settlement",
                             &bytes,
                         ));
@@ -9121,7 +9203,7 @@ async fn send_message(
             }
             // The policy fingerprint is separate so a verifier can bind
             // the charge to the rate without re-parsing the settlement.
-            builder = builder.with_artifact(milo_core::reproducibility_v2::Artifact::from_bytes(
+            builder = builder.with_artifact(code_core::reproducibility_v2::Artifact::from_bytes(
                 "credit_policy",
                 meter_policy_fingerprint.as_bytes(),
             ));
@@ -9226,7 +9308,7 @@ async fn send_message(
             // record nobody can verify is the decoration this module
             // exists to replace.
             let signer_guard = signer.lock().await;
-            match milo_core::credit_evidence::record_settlement_in_bundle(
+            match code_core::credit_evidence::record_settlement_in_bundle(
                 &billing_dir.join("evidence"),
                 &ctx,
                 settlement,
@@ -9457,7 +9539,7 @@ struct ConfirmExecArgs {
 /// `PENDING_EXEC_TTL_SECS` fails closed (re-issue `/execute`).
 /// An approval whose `review_id` no longer matches this tab's parked
 /// request fails closed the same way. A fresh approval runs
-/// `milo_core::review_exec::execute_decision` against the workspace
+/// `code_core::review_exec::execute_decision` against the workspace
 /// bound to the SAME chat that requested it (a tab switch in between
 /// fails closed) and reports the hash-evidenced outcome.
 ///
@@ -9507,7 +9589,7 @@ async fn confirm_review_exec(
     let root = workspace_for(&state, pending.chat_id)
         .await
         .map_err(|e| format!("execute: {e:#}"))?;
-    let outcome = milo_core::review_exec::execute_decision(&root, &pending.review_id)
+    let outcome = code_core::review_exec::execute_decision(&root, &pending.review_id)
         .await
         .map_err(|e| format!("execute: {e:#}"))?;
     let rendered = outcome.render();
@@ -9597,7 +9679,7 @@ async fn tts_speak(text: String) -> Result<(), String> {
         prev.abort();
     }
     *slot = Some(tokio::spawn(async move {
-        if let Err(e) = milo_core::voice::speak(&payload).await {
+        if let Err(e) = code_core::voice::speak(&payload).await {
             tracing::debug!("tts: {e:#}");
         }
     }));
@@ -9622,7 +9704,7 @@ async fn tts_stop_inner() {
 
 #[tauri::command]
 async fn tts_available() -> bool {
-    milo_core::voice::available().await
+    code_core::voice::available().await
 }
 
 // ============================================================================
@@ -9686,18 +9768,18 @@ fn ollama_tag_allowed(tag: &str) -> bool {
     {
         return false;
     }
-    let registry = milo_core::model_fabric::ModelRegistry::builtin();
-    let id = milo_core::model_fabric::ModelId::new(tag);
+    let registry = code_core::model_fabric::ModelRegistry::builtin();
+    let id = code_core::model_fabric::ModelId::new(tag);
     registry
         .get(&id)
-        .map(|d| d.provider.as_str() == milo_core::model_fabric::PROVIDER_OLLAMA)
+        .map(|d| d.provider.as_str() == code_core::model_fabric::PROVIDER_OLLAMA)
         .unwrap_or(false)
 }
 
 /// Env-overridable Ollama CLI path. Absent binary is a typed error, not
 /// a silent no-op.
 fn ollama_binary() -> String {
-    std::env::var("MILO_OLLAMA_BIN").unwrap_or_else(|_| "ollama".into())
+    std::env::var("CODE_OLLAMA_BIN").unwrap_or_else(|_| "ollama".into())
 }
 
 #[tauri::command]
@@ -9713,11 +9795,11 @@ async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, 
     let active_label = active_model_label(active, &local_model, &deepseek_model);
 
     let dir = account_dir(&state);
-    let custom_store = milo_core::model_catalog::load_custom_models(&dir).await;
-    let billing_state = milo_core::billing::load_state(&dir).await;
-    let tier = milo_core::billing::SubscriptionTier::parse(&billing_state.subscription_tier)
-        .unwrap_or(milo_core::billing::SubscriptionTier::Free);
-    let can_create_custom = milo_core::model_catalog::custom_model_allowed(tier);
+    let custom_store = code_core::model_catalog::load_custom_models(&dir).await;
+    let billing_state = code_core::billing::load_state(&dir).await;
+    let tier = code_core::billing::SubscriptionTier::parse(&billing_state.subscription_tier)
+        .unwrap_or(code_core::billing::SubscriptionTier::Free);
+    let can_create_custom = code_core::model_catalog::custom_model_allowed(tier);
     let active_custom_label = active_custom_id
         .as_ref()
         .and_then(|id| custom_store.models.iter().find(|m| &m.id == id))
@@ -9725,10 +9807,10 @@ async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, 
     let display_active_label = active_custom_label.unwrap_or_else(|| active_label.clone());
 
     // The canonical catalog: current DeepSeek models only.
-    let catalog_models = milo_core::model_catalog::catalog();
+    let catalog_models = code_core::model_catalog::catalog();
     let mut models: Vec<serde_json::Value> = Vec::new();
     for m in catalog_models {
-        let local = m.deployment == milo_core::model_catalog::ModelDeployment::Local;
+        let local = m.deployment == code_core::model_catalog::ModelDeployment::Local;
         let is_active = active == ActiveProvider::Turbo
             && active_custom_id.is_none()
             && deepseek_model == m.id;
@@ -9823,7 +9905,7 @@ async fn set_deepseek_model(
     model: String,
 ) -> Result<ProviderInfo, String> {
     let id = model.trim().to_string();
-    let entry = milo_core::model_catalog::find(&id)
+    let entry = code_core::model_catalog::find(&id)
         .ok_or_else(|| format!("unknown DeepSeek model: {id}"))?;
     if entry.provider != "deepseek" {
         return Err("not a DeepSeek model".into());
@@ -9878,13 +9960,13 @@ struct UpdateCheckOut {
 }
 
 fn version_is_newer(latest: &str, current: &str) -> bool {
-    let parse = |v: &str| -> Vec<u64> {
+let parse = |v: &str| -> Vec<u64> {
         v.trim()
             .trim_start_matches('v')
             .split('.')
             .map(|p| {
                 p.chars()
-                    .take_while(|c| c.is_ascii_digit())
+                    .take_while(char::is_ascii_digit)
                     .collect::<String>()
                     .parse::<u64>()
                     .unwrap_or(0)
@@ -9914,7 +9996,7 @@ fn version_is_newer(latest: &str, current: &str) -> bool {
 async fn update_check(state: State<'_, AppState>) -> Result<UpdateCheckOut, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
     let dir = account_dir(&state);
-    let Some(url) = std::env::var("MILO_UPDATE_MANIFEST_URL")
+let Some(url) = std::env::var("CODE_UPDATE_MANIFEST_URL")
         .ok()
         .map(|u| u.trim().to_string())
         .filter(|u| u.starts_with("https://"))
@@ -9946,11 +10028,11 @@ async fn update_check(state: State<'_, AppState>) -> Result<UpdateCheckOut, Stri
     let url = body["url"].as_str().map(str::to_string);
     let notes = body["notes"].as_str().map(str::to_string);
 
-    let mut profile = milo_core::account_profile::load_profile(&dir).await;
+    let mut profile = code_core::account_profile::load_profile(&dir).await;
     if profile.update_available != available {
         profile.update_available = available;
         profile.updated_at_unix = chrono::Utc::now().timestamp();
-        let _ = milo_core::account_profile::save_profile(&dir, &profile).await;
+        let _ = code_core::account_profile::save_profile(&dir, &profile).await;
     }
 
     Ok(UpdateCheckOut {
@@ -10003,7 +10085,7 @@ async fn model_pull(
     }
 
     let bin = ollama_binary();
-    let mut child = milo_core::childproc::cmd_async(&bin)
+    let mut child = code_core::childproc::cmd_async(&bin)
         .arg("pull")
         .arg(&tag)
         .stdin(std::process::Stdio::null())
@@ -10139,7 +10221,7 @@ async fn set_local_model(state: State<'_, AppState>, model: String) -> Result<St
 /// Select one operator-registered open-source / self-hosted model.
 /// Fail-closed: the model id must resolve to an `opensource` provider
 /// descriptor in the fabric registry (i.e. it was configured through
-/// `MILO_OPEN_MODEL_*`). Refused while a run is active, same as every
+/// `CODE_OPEN_MODEL_*`). Refused while a run is active, same as every
 /// other session mutation.
 #[tauri::command]
 async fn set_open_source_model(state: State<'_, AppState>, model: String) -> Result<String, String> {
@@ -10154,11 +10236,11 @@ async fn set_open_source_model(state: State<'_, AppState>, model: String) -> Res
             return Err("Milo is working - wait before switching models".into());
         }
     }
-    let registry = milo_core::model_fabric::ModelRegistry::builtin();
+    let registry = code_core::model_fabric::ModelRegistry::builtin();
     let d = registry
-        .get(&milo_core::model_fabric::ModelId::new(&tag))
+        .get(&code_core::model_fabric::ModelId::new(&tag))
         .ok_or_else(|| format!("'{tag}' is not a known open-source model"))?;
-    if d.provider.as_str() != milo_core::model_fabric::PROVIDER_OPENSOURCE {
+    if d.provider.as_str() != code_core::model_fabric::PROVIDER_OPENSOURCE {
         return Err(format!(
             "'{tag}' is not an open-source model (provider is {})",
             d.provider.as_str()
@@ -10178,8 +10260,8 @@ async fn set_open_source_model(state: State<'_, AppState>, model: String) -> Res
 #[tauri::command]
 async fn voice_status() -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({
-        "output": milo_core::voice::available().await,
-        "input": milo_core::voice::input_available().await,
+        "output": code_core::voice::available().await,
+        "input": code_core::voice::input_available().await,
         "input_note": "Windows: System.Speech dictation. Not bundled on macOS or Linux.",
     }))
 }
@@ -10188,7 +10270,7 @@ async fn voice_status() -> Result<serde_json::Value, String> {
 /// (no recognizer, nothing heard, budget exceeded).
 #[tauri::command]
 async fn voice_listen() -> Result<String, String> {
-    milo_core::voice::listen().await.map_err(|e| e.to_string())
+    code_core::voice::listen().await.map_err(|e| e.to_string())
 }
 
 // ============================================================================
@@ -10223,12 +10305,12 @@ async fn bench_overview(
         .await
         .map_err(|e| e.to_string())?;
 
-    let suite: Vec<serde_json::Value> = milo_core::benchmarks::standard_suite()
+    let suite: Vec<serde_json::Value> = code_core::benchmarks::standard_suite()
         .iter()
         .map(|t| serde_json::json!({ "id": t.id.clone(), "title": t.title.clone() }))
         .collect();
 
-    let registry = milo_core::model_fabric::ModelRegistry::builtin();
+    let registry = code_core::model_fabric::ModelRegistry::builtin();
     let mut priors: Vec<serde_json::Value> = Vec::new();
     for (_, d) in registry.iter() {
         let free = d.cost.input_micros_per_mtok == 0 && d.cost.output_micros_per_mtok == 0;
@@ -10273,7 +10355,7 @@ async fn bench_overview(
             let Some(model) = f.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
-            let Ok(report) = milo_core::benchmarks::BenchReport::load(&f).await else {
+            let Ok(report) = code_core::benchmarks::BenchReport::load(&f).await else {
                 continue;
             };
             let mtime = tokio::fs::metadata(&f)
@@ -10292,7 +10374,7 @@ async fn bench_overview(
     let deepseek_model = state.active_deepseek_model.lock().await.clone();
     let active_label = active_model_label(active, &local_model, &deepseek_model);
     let last_path = workspace.join(BENCH_LAST_FILE);
-    if let Ok(report) = milo_core::benchmarks::BenchReport::load(&last_path).await {
+    if let Ok(report) = code_core::benchmarks::BenchReport::load(&last_path).await {
         let mtime = tokio::fs::metadata(&last_path)
             .await
             .map(|m| mtime_of(&m))
@@ -10340,7 +10422,7 @@ async fn bench_overview(
 
 fn bench_record_json(
     model: &str,
-    report: &milo_core::benchmarks::BenchReport,
+    report: &code_core::benchmarks::BenchReport,
     mtime: i64,
     source: &str,
 ) -> serde_json::Value {
@@ -10414,7 +10496,7 @@ async fn workspace_clone(app: tauri::AppHandle, url: String) -> Result<String, S
         return Ok(dest.to_string_lossy().to_string());
     }
 
-    let child = milo_core::childproc::cmd_async("git")
+    let child = code_core::childproc::cmd_async("git")
         .arg("clone")
         .arg("--depth")
         .arg("1")
@@ -10504,7 +10586,7 @@ async fn connect_status(
 
     let mut servers: Vec<serde_json::Value> = Vec::new();
     let mut config_error: Option<String> = None;
-    match milo_core::mcp::McpConfig::load(&workspace).await {
+    match code_core::mcp::McpConfig::load(&workspace).await {
         Ok(Some(cfg)) => {
             let mut names: Vec<&String> = cfg.servers.keys().collect();
             names.sort();
@@ -10581,7 +10663,7 @@ async fn connect_status(
 //   * Nothing is started or stopped here. The caller runs the
 //     canonical `mcp_reload` to (re)spawn servers.
 //
-// Caps mirror `milo_core::mcp` (kept in sync deliberately): command
+// Caps mirror `code_core::mcp` (kept in sync deliberately): command
 // 4096, 256 argv entries of 16384, 128 env keys of 256, env values of
 // 8192, 64 servers.
 
@@ -10674,7 +10756,7 @@ fn connector_target(workspace: &Path) -> PathBuf {
 async fn connector_write_verified(
     workspace: &Path,
     target: &Path,
-    updated: &milo_core::mcp::McpConfig,
+    updated: &code_core::mcp::McpConfig,
 ) -> Result<(), String> {
     let previous = tokio::fs::read(target).await.ok();
     let body = serde_json::to_vec_pretty(updated).map_err(|e| format!("encode: {e}"))?;
@@ -10694,7 +10776,7 @@ async fn connector_write_verified(
         .await
         .map_err(|e| format!("cannot replace {}: {e}", target.display()))?;
 
-    match milo_core::mcp::McpConfig::load(workspace).await {
+    match code_core::mcp::McpConfig::load(workspace).await {
         Ok(Some(cfg)) if cfg.servers.len() == updated.servers.len() => Ok(()),
         Ok(_) => {
             // Restore: an unreadable or mismatched config must never
@@ -10768,9 +10850,9 @@ async fn connector_add(
         .await
         .map_err(|e| e.to_string())?;
     let target = connector_target(&workspace);
-    let mut cfg = match milo_core::mcp::McpConfig::load(&workspace).await {
+    let mut cfg = match code_core::mcp::McpConfig::load(&workspace).await {
         Ok(Some(c)) => c,
-        Ok(None) => milo_core::mcp::McpConfig::default(),
+        Ok(None) => code_core::mcp::McpConfig::default(),
         Err(e) => {
             return Err(format!(
                 "existing MCP configuration does not load ({e:#}); fix it before adding a server"
@@ -10784,7 +10866,7 @@ async fn connector_add(
     }
     cfg.servers.insert(
         name.clone(),
-        milo_core::mcp::ServerConfig {
+        code_core::mcp::ServerConfig {
             command: command.clone(),
             args: args.args.clone(),
             env,
@@ -10815,7 +10897,7 @@ async fn connector_remove(
         .await
         .map_err(|e| e.to_string())?;
     let target = connector_target(&workspace);
-    let mut cfg = match milo_core::mcp::McpConfig::load(&workspace).await {
+    let mut cfg = match code_core::mcp::McpConfig::load(&workspace).await {
         Ok(Some(c)) => c,
         Ok(None) => return Err("this workspace has no MCP configuration".into()),
         Err(e) => return Err(format!("existing MCP configuration does not load ({e:#})")),
@@ -10875,7 +10957,7 @@ async fn plugins_status(
 
     let skills_dir = workspace.join(".milo").join("skills");
     let skills_loaded = skills_dir.is_dir();
-    let registry = milo_core::skills::SkillRegistry::load(&skills_dir);
+    let registry = code_core::skills::SkillRegistry::load(&skills_dir);
     let skills: Vec<serde_json::Value> = registry
         .packs
         .values()
@@ -10893,7 +10975,7 @@ async fn plugins_status(
 
     let extensions_dir = workspace.join(".milo").join("extensions");
     let extensions_loaded = extensions_dir.is_dir();
-    let ext_registry = milo_core::extension::ExtensionRegistry::load(&workspace).await;
+    let ext_registry = code_core::extension::ExtensionRegistry::load(&workspace).await;
     let extensions: Vec<serde_json::Value> = ext_registry
         .extensions
         .iter()
@@ -11034,18 +11116,18 @@ fn rights_scope_id(workspace: &Path) -> String {
         .unwrap_or_else(|| "default".into())
 }
 
-fn rights_kind(raw: &str) -> Option<milo_core::team_policy::RuleKind> {
+fn rights_kind(raw: &str) -> Option<code_core::team_policy::RuleKind> {
     let want = raw.trim().to_ascii_lowercase();
-    milo_core::team_policy::RuleKind::all()
+    code_core::team_policy::RuleKind::all()
         .iter()
         .copied()
         .find(|k| k.label() == want)
 }
 
-fn rights_effect(raw: &str) -> Option<milo_core::team_policy::RuleEffect> {
+fn rights_effect(raw: &str) -> Option<code_core::team_policy::RuleEffect> {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "allow" => Some(milo_core::team_policy::RuleEffect::Allow),
-        "deny" => Some(milo_core::team_policy::RuleEffect::Deny),
+        "allow" => Some(code_core::team_policy::RuleEffect::Allow),
+        "deny" => Some(code_core::team_policy::RuleEffect::Deny),
         _ => None,
     }
 }
@@ -11070,10 +11152,10 @@ async fn workspace_rights_json(
     let scope_id = rights_scope_id(&workspace);
     let store = state.policy_store.lock().await;
     let active = store.active(
-        milo_core::team_policy::PolicyScope::Workspace,
+        code_core::team_policy::PolicyScope::Workspace,
         scope_id.as_str(),
     );
-    let defaults = milo_core::team_policy::ResourceLimits::default();
+    let defaults = code_core::team_policy::ResourceLimits::default();
     let (version, published, rules, resources) = match active {
         Some(p) => (
             p.version.label(),
@@ -11113,9 +11195,9 @@ async fn workspace_rights_json(
         }
     };
     let total = store.policy_count();
-    let kinds: Vec<&'static str> = milo_core::team_policy::RuleKind::all()
+    let kinds: Vec<&'static str> = code_core::team_policy::RuleKind::all()
         .iter()
-        .map(milo_core::team_policy::RuleKind::label)
+        .map(code_core::team_policy::RuleKind::label)
         .collect();
     Ok(serde_json::json!({
         "workspace": workspace.to_string_lossy().to_string(),
@@ -11146,20 +11228,20 @@ async fn workspace_rights_json(
 /// no allow rule and no written-down deny either, and the Security view
 /// would show silence where it should show a refusal.
 fn rights_default_denies(
-    covered: &[milo_core::team_policy::RuleKind],
-) -> (Vec<&'static str>, Vec<milo_core::team_policy::Rule>) {
+    covered: &[code_core::team_policy::RuleKind],
+) -> (Vec<&'static str>, Vec<code_core::team_policy::Rule>) {
     let mut labels: Vec<&'static str> = Vec::new();
-    let mut rules: Vec<milo_core::team_policy::Rule> = Vec::new();
-    for kind in milo_core::team_policy::RuleKind::all() {
+    let mut rules: Vec<code_core::team_policy::Rule> = Vec::new();
+    for kind in code_core::team_policy::RuleKind::all() {
         if covered.contains(kind) {
             continue;
         }
         labels.push(kind.label());
         rules.push(
-            milo_core::team_policy::Rule::new(
+            code_core::team_policy::Rule::new(
                 format!("default-{}", kind.label()),
                 *kind,
-                milo_core::team_policy::RuleEffect::Deny,
+                code_core::team_policy::RuleEffect::Deny,
                 RIGHTS_CATCH_ALL,
             )
             .with_note("not configured - denied by default"),
@@ -11182,8 +11264,8 @@ async fn workspace_rights_set(
         return Err(format!("at most {RIGHTS_MAX_RULES} rules"));
     }
 
-    let mut rules: Vec<milo_core::team_policy::Rule> = Vec::new();
-    let mut covered: Vec<milo_core::team_policy::RuleKind> = Vec::new();
+    let mut rules: Vec<code_core::team_policy::Rule> = Vec::new();
+    let mut covered: Vec<code_core::team_policy::RuleKind> = Vec::new();
     for (i, r) in args.rules.iter().enumerate() {
         let Some(kind) = rights_kind(&r.kind) else {
             return Err(format!(
@@ -11212,7 +11294,7 @@ async fn workspace_rights_set(
         }
         let note = truncate_utf8(r.note.trim(), RIGHTS_MAX_NOTE);
         rules.push(
-            milo_core::team_policy::Rule::new(format!("ui-{i}"), kind, effect, pattern)
+            code_core::team_policy::Rule::new(format!("ui-{i}"), kind, effect, pattern)
                 .with_note(note),
         );
     }
@@ -11244,7 +11326,7 @@ async fn workspace_rights_set(
         ));
     }
 
-    let resources = milo_core::team_policy::ResourceLimits {
+    let resources = code_core::team_policy::ResourceLimits {
         max_tokens_per_run: args.resources.max_tokens_per_run,
         max_cost_micros_per_run: args.resources.max_cost_micros_per_run,
         max_wall_secs_per_run: args.resources.max_wall_secs_per_run,
@@ -11258,19 +11340,19 @@ async fn workspace_rights_set(
         let store = state.policy_store.lock().await;
         store
             .versions(
-                milo_core::team_policy::PolicyScope::Workspace,
+                code_core::team_policy::PolicyScope::Workspace,
                 scope_id.as_str(),
             )
             .iter()
             .map(|p| p.version)
             .max()
             .map(|v| v.next_major())
-            .unwrap_or_else(|| milo_core::team_policy::Semver::new(1, 0, 0))
+            .unwrap_or_else(|| code_core::team_policy::Semver::new(1, 0, 0))
     };
 
-    let policy = milo_core::team_policy::Policy::new(
+    let policy = code_core::team_policy::Policy::new(
         RIGHTS_POLICY_ID,
-        milo_core::team_policy::PolicyScope::Workspace,
+        code_core::team_policy::PolicyScope::Workspace,
         scope_id.as_str(),
         next,
     )
@@ -11328,10 +11410,10 @@ async fn workspace_rights_set(
 }
 
 // ============================================================================
-// VIDEO STUDIO (milo_core::video_studio)
+// VIDEO STUDIO (code_core::video_studio)
 // ============================================================================
 //
-// Every rule about video lives in `milo_core::video_studio` — capability
+// Every rule about video lives in `code_core::video_studio` — capability
 // validation, price selection, the credit reservation, the job state
 // machine, asset storage. This block does exactly three things and nothing
 // else:
@@ -11358,8 +11440,8 @@ async fn workspace_rights_set(
 // refuses with a typed message instead of silently degrading to
 // unencrypted storage.
 
-use milo_core::video_studio::store::MessageRole;
-use milo_core::video_studio::{
+use code_core::video_studio::store::MessageRole;
+use code_core::video_studio::{
     self, capabilities::GenerationRequest, chat, jobs, media, store, AssetKind, AssetRecord,
     JobRecord, StudioOverview, VideoMessage, VideoProject, VideoSession,
 };
@@ -11989,7 +12071,7 @@ async fn video_cancel(state: State<'_, AppState>, args: VideoJobArgs) -> Result<
     // credited exactly once.
     if job.reserved_micros > 0 {
         let _ =
-            milo_core::billing::release_reservation(&session.credits_dir, &job.reservation_id())
+            code_core::billing::release_reservation(&session.credits_dir, &job.reservation_id())
                 .await;
     }
 
@@ -12290,7 +12372,7 @@ fn main() {
     // provider is built, because every setting is read with
     // `std::env::var` and a file nobody reads does not exist. The process
     // environment still wins over it.
-    let _ = milo_core::env_file::load();
+    let _ = code_core::env_file::load();
 
     // ------------------------------------------------------------------
     // Panic hook — writes to disk before anything else can fail.
@@ -12328,22 +12410,22 @@ fn main() {
     // construction). Installed before tracing so a panic during startup
     // is still caught, and before anything can fail.
     //
-    // The desktop half of A15 was simply missing: `install_hook` shipped
+// The desktop half of A15 was simply missing: `install_hook` shipped
     // with the CLI wired and the desktop unwired, so a panic in the app
     // the user actually runs left nothing behind. Same directory as the
-    // CLI resolves by default, so `milo doctor` counts desktop crashes
+    // CLI resolves by default, so `code doctor` counts desktop crashes
     // too. Note the one difference, not papered over: the CLI honours
-    // `MILO_DATA_DIR` and this does not, because `AppState` resolves
+    // `CODE_DATA_DIR` and this does not, because `AppState` resolves
     // its own. Setting that variable moves the CLI's reports and not the
     // desktop's.
     if let Some(dir) = milo_data_dir() {
-        milo_core::crash_report::install_hook(dir, env!("CARGO_PKG_VERSION"));
+        code_core::crash_report::install_hook(dir, env!("CARGO_PKG_VERSION"));
     }
 
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,milo_core=debug".into()),
+                .unwrap_or_else(|_| "info,code_core=debug".into()),
         )
         .init();
 
@@ -12375,31 +12457,28 @@ fn main() {
                         ))
                     }) {
                         Ok(Ok(state)) => state,
-                        Ok(Err(e2)) => {
-                            tracing::error!(
-                                "failed to create degraded state: {e2:#}; app cannot start"
-                            );
-return Err(std::io::Error::other(format!(
-                                "Milo kann nicht starten: {e2:#}"
-                            )))
-                            .map_err(|e| Box::<dyn std::error::Error>::from(e));
-                        }
-                        Err(panic) => {
-                            tracing::error!("degraded state creation panicked: {panic:?}");
-                            return Err(std::io::Error::other(
-                                "Milo kann den Fallback-Zustand nicht erstellen",
-                            ))
-                            .map_err(|e| Box::<dyn std::error::Error>::from(e));
-                        }
+Ok(Err(e2)) => {
+                                tracing::error!(
+                                    "failed to create degraded state: {e2:#}; app cannot start"
+                                );
+                                return Err(Box::<dyn std::error::Error>::from(std::io::Error::other(
+                                    format!("Milo kann nicht starten: {e2:#}"),
+                                )));
+                            }
+                            Err(panic) => {
+                                tracing::error!("degraded state creation panicked: {panic:?}");
+                                return Err(Box::<dyn std::error::Error>::from(std::io::Error::other(
+                                    "Milo kann den Fallback-Zustand nicht erstellen",
+                                )));
+                            }
                     }
                 }
-                Err(panic) => {
-                    tracing::error!("AppState::new panicked: {panic:?}");
-                    return Err(std::io::Error::other(
-                        "Milo kann nicht initialisiert werden",
-                    ))
-                    .map_err(|e| Box::<dyn std::error::Error>::from(e));
-                }
+Err(panic) => {
+                        tracing::error!("AppState::new panicked: {panic:?}");
+                        return Err(Box::<dyn std::error::Error>::from(std::io::Error::other(
+                            "Milo kann nicht initialisiert werden",
+                        )));
+                    }
             };
             app.manage(state);
             Ok(())
@@ -12421,10 +12500,12 @@ return Err(std::io::Error::other(format!(
             account_signin_url,
             account_complete_signin,
             account_signout,
-            account_profile_get,
+account_profile_get,
             account_profile_update,
             memory_global_get,
             memory_global_set,
+            settings_get,
+            settings_update,
             init_error,
             auth_login,
             auth_register,
@@ -12524,7 +12605,7 @@ return Err(std::io::Error::other(format!(
             connector_add,
             connector_remove,
             plugins_status,
-            // Video Studio (all logic in milo_core::video_studio; this
+            // Video Studio (all logic in code_core::video_studio; this
             // layer only translates)
             video_overview,
             video_quote,
@@ -12564,7 +12645,7 @@ return Err(std::io::Error::other(format!(
             studio::milo_studio_export,
             studio::milo_studio_asset_bytes,
             // A second, plural `milo_studios_*` surface over the
-            // `milo_core::autofilm` backend was registered here alongside the
+            // `code_core::autofilm` backend was registered here alongside the
             // set above. It is removed.
             //
             // Two command surfaces for one window is not "mergeable later" -
@@ -12619,7 +12700,7 @@ mod rights_default_deny_tests {
     // a written-down deny, and the Security view would show silence where
     // it owes the user a refusal.
     use super::rights_default_denies;
-    use milo_core::team_policy::{RuleEffect, RuleKind};
+    use code_core::team_policy::{RuleEffect, RuleKind};
 
     fn all_kinds() -> Vec<RuleKind> {
         RuleKind::all().to_vec()
@@ -12714,12 +12795,12 @@ mod release_gate_tests {
         clippy::panic,
         clippy::string_slice
     )]
-    // The registry lives in `milo_core::command_registry`; these tests are
+    // The registry lives in `code_core::command_registry`; these tests are
     // the shell's half of the contract. What they no longer do is re-parse
     // shell source to check a list that the compiler already enforces -
     // see `dispatch_is_exhaustive_by_construction` below for what replaced
     // the source-scanning checks.
-    use milo_core::command_registry::{self, CommandId, Section};
+    use code_core::command_registry::{self, CommandId, Section};
     use std::collections::HashSet;
     // The PTY tests below drive the real deserializer against the real
     // request structs, so they name them directly rather than through a
@@ -12737,8 +12818,8 @@ mod release_gate_tests {
         // without the other fails loudly. PROVEN green 16.10.2026
         // (`docs/verification/doc-final.log`: desktop 2/0; asserts
         // mirror `tauri.conf.json` and
-        // `milo_core::deployment::UPDATER_PRODUCTION_READY`).
-        const { assert!(!milo_core::deployment::UPDATER_PRODUCTION_READY) };
+        // `code_core::deployment::UPDATER_PRODUCTION_READY`).
+        const { assert!(!code_core::deployment::UPDATER_PRODUCTION_READY) };
         let raw = include_str!("../tauri.conf.json");
         let v: serde_json::Value = serde_json::from_str(raw).expect("tauri.conf.json parses");
         assert_eq!(
@@ -13106,7 +13187,7 @@ mod release_gate_tests {
     /// swallow the marker that says the report was cut.
     #[test]
     fn simulate_render_is_bounded_marked_and_redacted() {
-        use milo_core::test_impact::{ImpactReport, TestPlan};
+        use code_core::test_impact::{ImpactReport, TestPlan};
 
         fn report_with_warning(warning: &str) -> ImpactReport {
             ImpactReport {
@@ -13200,8 +13281,8 @@ mod release_gate_tests {
     /// let a reader believe the run was re-executed.
     #[test]
     fn replay_render_is_bounded_marked_and_redacted() {
-        use milo_core::agent::AgentEvent;
-        use milo_core::trajectory::RunMeta;
+        use code_core::agent::AgentEvent;
+        use code_core::trajectory::RunMeta;
 
         fn run(id: &str) -> RunMeta {
             RunMeta {
@@ -13347,7 +13428,7 @@ mod release_gate_tests {
     /// against a temp directory, reads the file back and parses it.
     #[tokio::test]
     async fn export_writes_a_parseable_bundle_to_the_data_directory() {
-        use milo_core::review::ReviewQueue;
+        use code_core::review::ReviewQueue;
 
         let base = unique_dir("export-test");
         let data_dir = base.join("data");
@@ -13435,13 +13516,13 @@ mod release_gate_tests {
     /// — which is exactly what the missing flush used to lose.
     #[tokio::test]
     async fn replay_reads_back_a_run_that_was_actually_recorded() {
-        use milo_core::agent::AgentEvent;
+        use code_core::agent::AgentEvent;
         use std::sync::Arc;
 
         let base = unique_dir("replay-test");
         std::fs::create_dir_all(&base).expect("temp dir");
         let log = Arc::new(
-            milo_core::trajectory::TrajectoryLog::open(base.join("trajectory.db"))
+            code_core::trajectory::TrajectoryLog::open(base.join("trajectory.db"))
                 .await
                 .expect("the store opens"),
         );
@@ -13449,7 +13530,7 @@ mod release_gate_tests {
             .await
             .expect("the run starts");
 
-        let recorder = milo_core::trajectory::Recorder::new(log.clone(), "run-1");
+        let recorder = code_core::trajectory::Recorder::new(log.clone(), "run-1");
         recorder
             .record(&AgentEvent::Message {
                 delta: "hello".to_string(),
@@ -13517,7 +13598,7 @@ mod release_gate_tests {
             .await
             .expect("the state builds in a temp dir");
 
-        let vault = milo_core::crypto::Vault::from_password("test-password", b"0123456789abcdef")
+        let vault = code_core::crypto::Vault::from_password("test-password", b"0123456789abcdef")
             .expect("a vault for the chat title");
         let chat_id = state
             .db
@@ -13572,7 +13653,7 @@ mod release_gate_tests {
             .expect("the bundle is there");
         let changed = workspace.join("changed.txt");
         std::fs::write(&changed, "changed by the agent\n").expect("write");
-        b.agent.undo.lock().await.push(milo_core::agent::UndoEntry {
+        b.agent.undo.lock().await.push(code_core::agent::UndoEntry {
             path: changed.clone(),
             previous: None,
             at: 0,
@@ -13607,13 +13688,13 @@ mod release_gate_tests {
     #[tokio::test]
     async fn commit_stages_the_agents_files_and_writes_a_commit() {
         let base = unique_dir("commit-test");
-        let repo = milo_core::git::GitRepo::init(&base).expect("repo");
+        let repo = code_core::git::GitRepo::init(&base).expect("repo");
         repo.set_author_identity("Test", "test@example.com")
             .expect("identity");
         std::fs::write(base.join("a.txt"), "changed by the agent\n").expect("write");
 
-        let mut stack = milo_core::agent::UndoStack::new(8);
-        stack.push(milo_core::agent::UndoEntry {
+        let mut stack = code_core::agent::UndoStack::new(8);
+        stack.push(code_core::agent::UndoEntry {
             path: base.join("a.txt"),
             previous: None,
             at: 0,
@@ -13633,7 +13714,7 @@ mod release_gate_tests {
             "the report must say what was staged: {out}"
         );
 
-        let reread = milo_core::git::GitRepo::open(&base)
+        let reread = code_core::git::GitRepo::open(&base)
             .expect("repo opens")
             .expect("it is a repository");
         let status = reread.status().expect("status");
@@ -13934,7 +14015,7 @@ mod release_gate_tests {
         let second = super::memory_project_id(&workspace);
         assert_eq!(first, second, "the same workspace must get the same id");
         assert!(
-            first.len() <= milo_core::memory::MAX_SCOPE_ID_BYTES,
+            first.len() <= code_core::memory::MAX_SCOPE_ID_BYTES,
             "the scope id must fit the store's limit: {first}"
         );
         assert!(
@@ -13965,7 +14046,7 @@ mod release_gate_tests {
     /// again. This is the round trip the command relies on.
     #[tokio::test]
     async fn rollback_restores_the_previous_file_content() {
-        use milo_core::agent::{UndoEntry, UndoStack};
+        use code_core::agent::{UndoEntry, UndoStack};
 
         let base = unique_dir("rollback-test");
         std::fs::create_dir_all(&base).expect("temp dir");
@@ -14010,7 +14091,7 @@ mod release_gate_tests {
 
     #[tokio::test]
     async fn audit_is_promoted_and_says_what_it_reads() {
-        use milo_core::command_registry::{CommandId, CommandStatus, Section};
+        use code_core::command_registry::{CommandId, CommandStatus, Section};
 
         assert_eq!(
             CommandId::Audit.status(),
@@ -14689,7 +14770,7 @@ mod desktop_credit_tests {
     // refusal classification — is the core writer, shared with the CLI
     // and proven there.
     use super::desktop_credit_context;
-    use milo_core::credit_evidence::{self, RefusalReason};
+    use code_core::credit_evidence::{self, RefusalReason};
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
         let nanos = std::time::SystemTime::now()
@@ -14757,15 +14838,15 @@ mod desktop_credit_tests {
         let task_id = String::from("chat-50");
         let ctx = desktop_credit_context("run-9", &task_id, &goal, "deepseek", "deepseek-chat");
 
-        let policy = milo_core::metering::MeterPolicy::default();
-        let settlement = milo_core::metering::Settlement {
+        let policy = code_core::metering::MeterPolicy::default();
+        let settlement = code_core::metering::Settlement {
             run_id: "run-9".into(),
-            target: milo_core::metering::MeterTarget::new(
+            target: code_core::metering::MeterTarget::new(
                 "deepseek",
                 "deepseek-chat",
-                milo_core::metering::Locality::Remote,
+                code_core::metering::Locality::Remote,
             ),
-            quote: milo_core::metering::quote(&policy, 1_000_000),
+            quote: code_core::metering::quote(&policy, 1_000_000),
             no_charge: None,
             charged_micros: 286,
             released_micros: 107_714,
@@ -14792,7 +14873,7 @@ mod desktop_credit_tests {
         // cannot show different numbers for the same charge.
         assert_eq!(
             e.charged_label.as_deref(),
-            Some(milo_core::billing::format_credits_exact(286)).as_deref()
+            Some(code_core::billing::format_credits_exact(286)).as_deref()
         );
         assert!(e.at_utc.ends_with(" UTC"), "{}", e.at_utc);
 
@@ -14842,15 +14923,15 @@ mod desktop_credit_tests {
         let task_id = String::from("chat-43");
         let ctx = desktop_credit_context("run-8", &task_id, &goal, "deepseek", "deepseek-chat");
 
-        let policy = milo_core::metering::MeterPolicy::default();
-        let settlement = milo_core::metering::Settlement {
+        let policy = code_core::metering::MeterPolicy::default();
+        let settlement = code_core::metering::Settlement {
             run_id: "run-8".into(),
-            target: milo_core::metering::MeterTarget::new(
+            target: code_core::metering::MeterTarget::new(
                 "deepseek",
                 "deepseek-chat",
-                milo_core::metering::Locality::Remote,
+                code_core::metering::Locality::Remote,
             ),
-            quote: milo_core::metering::quote(&policy, 1_000_000),
+            quote: code_core::metering::quote(&policy, 1_000_000),
             no_charge: None,
             charged_micros: 286,
             released_micros: 107_714,
@@ -14973,3 +15054,6 @@ mod attachment_path_tests {
         );
     }
 }
+
+
+

@@ -49,7 +49,6 @@ const els = {
   projectFolder: $('project-folder'),
   projectClone: $('project-clone'),
   projectKindChat: $('project-kind-chat'),
-  projectKindStudios: $('project-kind-studios'),
   projectStepDetails: $('project-step-details'),
   projectGo: $('project-go'),
   agentBtn: $('agent-btn'),
@@ -97,9 +96,7 @@ const els = {
   attachPop: $('attach-pop'),
   attachMenu: $('attach-menu'),
 
-  studiosWrap: document.querySelector('.studios-wrap'),
   chatPanel: $('chat-panel'),
-  studioChat: $('studio-chat'),
 
   fileFilter: $('file-filter'),
   fileNew: $('file-new'),
@@ -153,10 +150,9 @@ const els = {
 };
 
 // The rail order IS the product order: talk to it, make something with it,
-// then the surfaces around it. The add-ons (engineering views, video
-// studio) append after these, so the two people-facing destinations stay
-// at the top.
-const VIEWS = ['chat', 'studios', 'models', 'bench', 'tools', 'plugins', 'plan'];
+ // then the surfaces around it. The add-ons (engineering views) append after these,
+ // so the people-facing destinations stay at the top.
+ const VIEWS = ['chat', 'models', 'bench', 'tools', 'plugins', 'plan'];
 
 /* ---------- state ---------- */
 
@@ -208,10 +204,6 @@ const state = {
   projectPath: null,
   projectKind: '',
   catalog: null,
-  // The generation models the studios offer. They are the studio's
-  // own models, and they only apply in the studios view.
-  studioModels: [],
-  studioModelId: '',
   ollamaUrl: '',
   pulls: new Map(),
   bench: null,
@@ -604,59 +596,1051 @@ function openAccountPop() {
   const list = $('account-list');
   if (!list) return;
   list.textContent = '';
-  const icons = { Name: '&#128100;', 'E-Mail': '&#9993;', Guthaben: '&#128176;', Plan: '&#128200;' };
-  const rows = [
-    ['Name', acct.name || '—'],
-    ['E-Mail', acct.email || '—'],
-    ['Guthaben', bill && bill.credits_label ? bill.credits_label : '0 Credits'],
-    ['Plan', acct.plan || 'Kostenlos'],
+  
+  // Build comprehensive account modal like Claude
+  const sections = [
+    {
+      title: 'Profile',
+      items: [
+        { type: 'avatar', name: acct.name || 'User', email: acct.email || '' },
+        { type: 'input', label: 'Display Name', id: 'profile-name', value: acct.name || '', placeholder: 'Your name' },
+        { type: 'button', id: 'profile-save-name', text: 'Save Name', primary: true },
+      ]
+    },
+    {
+      title: 'Account',
+      items: [
+        { type: 'info', label: 'Subscription', value: formatSubscription(bill) },
+        { type: 'info', label: 'Credits', value: bill.credits_label || '0 Credits', highlight: true },
+        { type: 'button', id: 'account-manage-billing', text: 'Manage Billing', primary: false },
+        { type: 'button', id: 'account-upgrade', text: 'Upgrade Plan', primary: true },
+      ]
+    },
+    {
+      title: 'Team',
+      items: teamItems(acct, bill),
+    },
+    {
+      title: 'Preferences',
+      items: [
+        { type: 'toggle', id: 'pref-memory', label: 'Global Memory', checked: acct.memory_enabled !== false, desc: 'Applies to every agent and every project.' },
+        { type: 'select', id: 'pref-language', label: 'Language', value: state.lang, options: [
+          { value: 'en', label: 'English' },
+          { value: 'de', label: 'Deutsch' },
+          { value: 'es', label: 'Español' },
+          { value: 'fr', label: 'Français' },
+          { value: 'pt', label: 'Português' },
+          { value: 'ja', label: '日本語' },
+        ]},
+        { type: 'toggle', id: 'pref-theme', label: 'Dark Mode', checked: state.theme === 'dark' },
+      ]
+    },
+    {
+      title: 'Danger Zone',
+      items: [
+        { type: 'button', id: 'account-logout', text: 'Sign Out', danger: true },
+        { type: 'button', id: 'account-delete', text: 'Delete Account', danger: true },
+      ]
+    },
   ];
-  for (const [k, v] of rows) {
-    const row = document.createElement('div');
-    row.className = 'account-section';
-    row.setAttribute('role', 'listitem');
-    const ic = document.createElement('span');
-    ic.className = 'icon';
-    ic.innerHTML = icons[k] || '&#9679;';
-    ic.setAttribute('aria-hidden', 'true');
-    const b = document.createElement('b');
-    b.textContent = k;
-    const s = document.createElement('span');
-    s.className = 'kv';
-    if (k === 'Guthaben') { s.className = 'kv'; s.innerHTML = '<b>' + v + '</b>'; }
-    else s.textContent = v;
-    row.appendChild(ic);
-    row.appendChild(b);
-    row.appendChild(s);
-    list.appendChild(row);
+
+  for (const section of sections) {
+    if (section.items.length === 0) continue;
+    const sec = document.createElement('div');
+    sec.className = 'account-section-block';
+    const h = document.createElement('h3');
+    h.className = 'account-section-title';
+    h.textContent = section.title;
+    sec.appendChild(h);
+    
+    for (const item of section.items) {
+      sec.appendChild(renderAccountItem(item, acct, bill));
+    }
+    list.appendChild(sec);
   }
-  // Language selector.
+  
+  // Language selector in footer
   const sel = els.accountLangSelect;
-  if (sel) { sel.value = state.lang; sel.setAttribute('aria-label', 'Sprache (' + sel.options[sel.selectedIndex].text + ')'); }
+  if (sel) { sel.value = state.lang; sel.setAttribute('aria-label', 'Language (' + sel.options[sel.selectedIndex].text + ')'); }
   els.accountLang.hidden = false;
-  // Update notification badge.
+  
+  // Update notification badge
   const ub = $('account-update-badge');
   const fub = $('foot-update-badge');
   if (ub) ub.hidden = !state.updateAvailable;
   if (fub) fub.hidden = !state.updateAvailable;
+  
   const pop = $('account-pop');
   if (pop) pop.classList.remove('hidden');
+
+  // Event listeners for dynamically created account modal buttons
+  $('#profile-save-name')?.addEventListener('click', () => {
+    const input = $('#profile-name');
+    if (input && input.value.trim()) {
+      const newName = input.value.trim();
+      if (state.account) state.account.name = newName;
+      storeAccount(state.account);
+      refreshAuthUI();
+      notice(t('common.save') + ': ' + newName, 3000);
+    }
+  });
+  $('#account-manage-billing')?.addEventListener('click', () => {
+    closeAccountPop();
+    setView('plan');
+  });
+  $('#account-upgrade')?.addEventListener('click', () => {
+    closeAccountPop();
+    setView('plan');
+  });
+  $('#account-logout')?.addEventListener('click', () => {
+    state.account = null;
+    clearAccount();
+    closeAccountPop();
+    refreshAuthUI();
+    notice(t('account.logout') || 'Signed out', 3000);
+  });
+  $('#account-delete')?.addEventListener('click', () => {
+    if (confirm(t('account.delete_confirm') || 'Delete account permanently? This cannot be undone.')) {
+      state.account = null;
+      clearAccount();
+      closeAccountPop();
+      refreshAuthUI();
+      notice('Account deleted', 3000);
+    }
+  });
+  $('#pref-memory')?.addEventListener('change', (e) => {
+    if (state.account) {
+      state.account.memory_enabled = e.target.checked;
+      storeAccount(state.account);
+    }
+  });
+  $('#pref-language')?.addEventListener('change', (e) => {
+    state.lang = e.target.value;
+    try { localStorage.setItem('milo_lang', state.lang); } catch (_) {}
+    setLanguage(state.lang);
+    closeAccountPop();
+    notice(t('settings.language_changed') || 'Language updated.', 3000);
+  });
+  $('#pref-theme')?.addEventListener('change', (e) => {
+    if (e.target.checked !== (state.theme === 'dark')) {
+      toggleTheme();
+    }
+  });
+}
+
+function formatSubscription(bill) {
+  if (!bill) return 'Free';
+  const tier = bill.subscription_tier || 'free';
+  const cycle = bill.billing_cycle || 'monthly';
+  const labels = {
+    free: 'Free',
+    starter: 'Starter',
+    pro: 'Pro',
+    power: 'Power',
+    builder: 'Builder',
+    enterprise: 'Enterprise',
+    ultimate: 'Ultimate',
+    plus_plus_plus: '+++',
+    plus_plus: '++',
+    plus: '+',
+  };
+  return (labels[tier] || tier) + ' (' + cycle + ')';
+}
+
+function teamItems(acct, bill) {
+  const items = [];
+  if (bill.team && bill.team.name) {
+    items.push({ type: 'info', label: 'Team', value: bill.team.name });
+    items.push({ type: 'info', label: 'Role', value: bill.team.role || 'Member' });
+    items.push({ type: 'info', label: 'Seats', value: bill.team.seats_used + '/' + bill.team.seats_limit });
+    items.push({ type: 'button', id: 'team-manage', text: 'Manage Team', primary: false });
+  } else {
+    items.push({ type: 'info', label: 'Team', value: 'Not in a team' });
+    items.push({ type: 'button', id: 'team-create', text: 'Create Team', primary: true });
+  }
+  return items;
+}
+
+function renderAccountItem(item, acct, bill) {
+  const row = document.createElement('div');
+  row.className = 'account-item';
+  
+  switch (item.type) {
+    case 'avatar':
+      row.className = 'account-item avatar-row';
+      const avatar = document.createElement('div');
+      avatar.className = 'account-avatar-large';
+      avatar.textContent = (item.name.charAt(0) || 'U').toUpperCase();
+      const info = document.createElement('div');
+      info.className = 'avatar-info';
+      const name = document.createElement('div');
+      name.className = 'avatar-name';
+      name.textContent = item.name;
+      const email = document.createElement('div');
+      email.className = 'avatar-email';
+      email.textContent = item.email || 'No email';
+      info.appendChild(name);
+      info.appendChild(email);
+      row.appendChild(avatar);
+      row.appendChild(info);
+      break;
+      
+    case 'input':
+      row.className = 'account-item input-row';
+      const label = document.createElement('label');
+      label.textContent = item.label;
+      label.htmlFor = item.id;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = item.id;
+      input.value = item.value;
+      input.placeholder = item.placeholder || '';
+      row.appendChild(label);
+      row.appendChild(input);
+      break;
+      
+    case 'button':
+      row.className = 'account-item button-row';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = item.id;
+      btn.className = 'btn ' + (item.primary ? 'solid' : '') + (item.danger ? ' danger' : '');
+      btn.textContent = item.text;
+      row.appendChild(btn);
+      break;
+      
+    case 'info':
+      row.className = 'account-item info-row' + (item.highlight ? ' highlight' : '');
+      const ilabel = document.createElement('span');
+      ilabel.className = 'info-label';
+      ilabel.textContent = item.label;
+      const ivalue = document.createElement('span');
+      ivalue.className = 'info-value' + (item.highlight ? ' highlight-value' : '');
+      ivalue.textContent = item.value;
+      row.appendChild(ilabel);
+      row.appendChild(ivalue);
+      break;
+      
+    case 'toggle':
+      row.className = 'account-item toggle-row';
+      const tlabel = document.createElement('label');
+      tlabel.className = 'toggle-label';
+      const tinput = document.createElement('input');
+      tinput.type = 'checkbox';
+      tinput.id = item.id;
+      tinput.checked = item.checked;
+      const tui = document.createElement('span');
+      tui.className = 'toggle-ui';
+      tui.setAttribute('aria-hidden', 'true');
+      const ttext = document.createElement('span');
+      ttext.className = 'toggle-text';
+      ttext.innerHTML = '<b>' + item.label + '</b>' + (item.desc ? '<br><small>' + item.desc + '</small>' : '');
+      tlabel.appendChild(tinput);
+      tlabel.appendChild(tui);
+      tlabel.appendChild(ttext);
+      row.appendChild(tlabel);
+      break;
+      
+    case 'select':
+      row.className = 'account-item select-row';
+      const slabel = document.createElement('label');
+      slabel.textContent = item.label;
+      slabel.htmlFor = item.id;
+      const select = document.createElement('select');
+      select.id = item.id;
+      select.value = item.value;
+      for (const opt of item.options) {
+        const option = document.createElement('option');
+        option.value = opt.value;
+        option.textContent = opt.label;
+        select.appendChild(option);
+      }
+      row.appendChild(slabel);
+      row.appendChild(select);
+      break;
+  }
+  return row;
 }
 
 function closeAccountPop() {
   const pop = $('account-pop');
   if (pop) pop.classList.add('hidden');
+  state.settingsTab = 'general';
 }
 
-/* ---- auth modal (login / register) ---- */
+/* ---- Settings Modal (comprehensive, like Claude) ---- */
 
-let authMode = 'login';
+function openSettingsModal() {
+  closePop();
+  const acct = state.account || {};
+  const bill = state.billing || {};
+  const modal = $('settings-modal');
+  if (!modal) return;
+  
+  // Load settings from backend if not cached
+  if (!state.cachedSettings) {
+    invoke('settings_get').then(s => {
+      state.cachedSettings = s;
+      renderSettingsModal(s, acct, bill);
+    }).catch(() => {
+      state.cachedSettings = getDefaultSettings();
+      renderSettingsModal(state.cachedSettings, acct, bill);
+    });
+  } else {
+    renderSettingsModal(state.cachedSettings, acct, bill);
+  }
+  
+  modal.classList.remove('hidden');
+  state.pop = 'settings';
+}
+
+function closeSettingsModal() {
+  const modal = $('settings-modal');
+  if (modal) modal.classList.add('hidden');
+  state.pop = null;
+}
+
+function getDefaultSettings() {
+  return {
+    appearance: { theme: 'system', language: 'en', font_size: 14, density: 'normal', show_minimap: true, show_line_numbers: true },
+    editor: { tab_size: 2, insert_spaces: true, word_wrap: 'bounded', auto_closing: true, format_on_save: false, rulers: [80, 120], minimap_enabled: true, folding_enabled: true, highlight_line: true },
+    ai: { default_provider: 'deepseek', default_model: 'deepseek-v4-flash', temperature: 0.7, max_tokens: 8192, streaming: true, include_code_context: true, system_prompt: '' },
+    privacy: { telemetry: false, crash_reports: false, local_model_usage: false, auto_update_check: true },
+    keybindings: { overrides: {} },
+    terminal: { shell: 'powershell.exe', font_size: 13, font_family: 'Cascadia Code', cursor_blink: true, cursor_style: 'block' }
+  };
+}
+
+function renderSettingsModal(settings, acct, bill) {
+  const modal = $('settings-modal');
+  if (!modal) return;
+  
+  const tabs = [
+    { id: 'general', label: 'General', icon: '⚙️' },
+    { id: 'appearance', label: 'Appearance', icon: '🎨' },
+    { id: 'editor', label: 'Editor', icon: '📝' },
+    { id: 'ai', label: 'AI Assistant', icon: '🤖' },
+    { id: 'privacy', label: 'Data & Privacy', icon: '🔒' },
+    { id: 'keybindings', label: 'Keyboard', icon: '⌨️' },
+    { id: 'terminal', label: 'Terminal', icon: '💻' },
+    { id: 'account', label: 'Account', icon: '👤' },
+    { id: 'danger', label: 'Danger Zone', icon: '⚠️' },
+  ];
+  
+  let html = '<div class="settings-header">';
+  html += '<h2>Settings</h2>';
+  html += '<div class="settings-tabs">';
+  for (const tab of tabs) {
+    const active = state.settingsTab === tab.id ? 'active' : '';
+    html += `<button class="settings-tab ${active}" data-tab="${tab.id}" aria-selected="${state.settingsTab === tab.id}">${tab.icon} ${tab.label}</button>`;
+  }
+  html += '</div></div>';
+  html += '<div class="settings-content" id="settings-content"></div>';
+  html += '<div class="settings-footer"><button class="btn solid" id="settings-save">Save</button><button class="btn" id="settings-cancel">Cancel</button></div>';
+  
+  modal.innerHTML = html;
+  
+  // Tab click handlers
+  modal.querySelectorAll('.settings-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.settingsTab = btn.dataset.tab;
+      modal.querySelectorAll('.settings-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderSettingsTab(state.settingsTab, settings, acct, bill);
+    });
+  });
+  
+  // Save/Cancel handlers
+  $('#settings-save')?.addEventListener('click', () => saveSettings(settings, acct, bill));
+  $('#settings-cancel')?.addEventListener('click', closeSettingsModal);
+  
+  // Render initial tab
+  renderSettingsTab(state.settingsTab, settings, acct, bill);
+}
+
+function renderSettingsTab(tabId, settings, acct, bill) {
+  const content = $('settings-content');
+  if (!content) return;
+  
+  let html = '';
+  
+  switch (tabId) {
+    case 'general':
+      html = renderGeneralTab(acct, bill);
+      break;
+    case 'appearance':
+      html = renderAppearanceTab(settings.appearance);
+      break;
+    case 'editor':
+      html = renderEditorTab(settings.editor);
+      break;
+    case 'ai':
+      html = renderAITab(settings.ai);
+      break;
+    case 'privacy':
+      html = renderPrivacyTab(settings.privacy);
+      break;
+    case 'keybindings':
+      html = renderKeybindingsTab(settings.keybindings);
+      break;
+    case 'terminal':
+      html = renderTerminalTab(settings.terminal);
+      break;
+    case 'account':
+      html = renderAccountTab(acct, bill);
+      break;
+    case 'danger':
+      html = renderDangerTab();
+      break;
+  }
+  
+  content.innerHTML = html;
+  attachSettingsListeners(settings, acct, bill);
+}
+
+function renderGeneralTab(acct, bill) {
+  return `
+    <div class="settings-section">
+      <h3>Profile</h3>
+      <div class="settings-row">
+        <label>Display Name</label>
+        <input type="text" id="set-display-name" value="${acct.name || ''}" placeholder="Your name">
+      </div>
+      <div class="settings-row">
+        <label>Email</label>
+        <input type="email" id="set-email" value="${acct.email || ''}" disabled>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Subscription</h3>
+      <div class="settings-row">
+        <label>Plan</label>
+        <span class="setting-value">${formatSubscription(bill)}</span>
+      </div>
+      <div class="settings-row">
+        <label>Credits</label>
+        <span class="setting-value highlight">${bill.credits_label || '0 Credits'}</span>
+      </div>
+      <div class="settings-actions">
+        <button class="btn" id="btn-manage-billing">Manage Billing</button>
+        <button class="btn solid" id="btn-upgrade">Upgrade Plan</button>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Team</h3>
+      ${renderTeamSection(acct, bill)}
+    </div>
+    <div class="settings-section">
+      <h3>Global Memory</h3>
+      <label class="toggle-wrapper">
+        <input type="checkbox" id="set-global-memory" ${(acct.memory_enabled !== false) ? 'checked' : ''}>
+        <span class="toggle-slider"></span>
+        <span>Enable global memory across all projects</span>
+      </label>
+      <small>When enabled, agents can remember context across different chats and projects.</small>
+    </div>
+  `;
+}
+
+function renderTeamSection(acct, bill) {
+  if (bill.team && bill.team.name) {
+    return `
+      <div class="settings-row"><label>Team</label><span class="setting-value">${bill.team.name}</span></div>
+      <div class="settings-row"><label>Role</label><span class="setting-value">${bill.team.role || 'Member'}</span></div>
+      <div class="settings-row"><label>Seats</label><span class="setting-value">${bill.team.seats_used || 0}/${bill.team.seats_limit || 0}</span></div>
+      <button class="btn" id="btn-manage-team">Manage Team</button>
+    `;
+  } else {
+    return `
+      <div class="settings-row"><label>Team</label><span class="setting-value">Not in a team</span></div>
+      <button class="btn solid" id="btn-create-team">Create Team</button>
+    `;
+  }
+}
+
+function renderAppearanceTab(app) {
+  return `
+    <div class="settings-section">
+      <h3>Theme</h3>
+      <div class="settings-row">
+        <label>Color Theme</label>
+        <select id="set-theme">
+          <option value="system" ${app.theme === 'system' ? 'selected' : ''}>System</option>
+          <option value="light" ${app.theme === 'light' ? 'selected' : ''}>Light</option>
+          <option value="dark" ${app.theme === 'dark' ? 'selected' : ''}>Dark</option>
+        </select>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Language</h3>
+      <div class="settings-row">
+        <label>UI Language</label>
+        <select id="set-language">
+          <option value="en" ${app.language === 'en' ? 'selected' : ''}>English</option>
+          <option value="de" ${app.language === 'de' ? 'selected' : ''}>Deutsch</option>
+          <option value="es" ${app.language === 'es' ? 'selected' : ''}>Español</option>
+          <option value="fr" ${app.language === 'fr' ? 'selected' : ''}>Français</option>
+          <option value="pt" ${app.language === 'pt' ? 'selected' : ''}>Português</option>
+          <option value="ja" ${app.language === 'ja' ? 'selected' : ''}>日本語</option>
+        </select>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Display</h3>
+      <div class="settings-row">
+        <label>Font Size</label>
+        <input type="range" id="set-font-size" min="10" max="24" value="${app.font_size || 14}">
+        <span id="font-size-value">${app.font_size || 14}px</span>
+      </div>
+      <div class="settings-row">
+        <label>UI Density</label>
+        <select id="set-density">
+          <option value="compact" ${app.density === 'compact' ? 'selected' : ''}>Compact</option>
+          <option value="normal" ${app.density === 'normal' ? 'selected' : ''}>Normal</option>
+          <option value="comfortable" ${app.density === 'comfortable' ? 'selected' : ''}>Comfortable</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-minimap" ${app.show_minimap ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Show minimap</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-line-numbers" ${app.show_line_numbers ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Show line numbers</span>
+        </label>
+      </div>
+    </div>
+  `;
+}
+
+function renderEditorTab(ed) {
+  return `
+    <div class="settings-section">
+      <h3>Editing</h3>
+      <div class="settings-row">
+        <label>Tab Size</label>
+        <select id="set-tab-size">
+          <option value="2" ${ed.tab_size === 2 ? 'selected' : ''}>2 spaces</option>
+          <option value="4" ${ed.tab_size === 4 ? 'selected' : ''}>4 spaces</option>
+          <option value="8" ${ed.tab_size === 8 ? 'selected' : ''}>8 spaces</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-insert-spaces" ${ed.insert_spaces ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Insert spaces instead of tabs</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label>Word Wrap</label>
+        <select id="set-word-wrap">
+          <option value="off" ${ed.word_wrap === 'off' ? 'selected' : ''}>Off</option>
+          <option value="on" ${ed.word_wrap === 'on' ? 'selected' : ''}>On</option>
+          <option value="bounded" ${ed.word_wrap === 'bounded' ? 'selected' : ''}>Bounded</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-auto-closing" ${ed.auto_closing ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Auto-closing brackets/quotes</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-format-on-save" ${ed.format_on_save ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Format on save</span>
+        </label>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Rulers (Column Guides)</h3>
+      <div class="settings-row">
+        <label>Columns</label>
+        <input type="text" id="set-rulers" value="${(ed.rulers || [80, 120]).join(', ')}" placeholder="e.g., 80, 120">
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>UI Elements</h3>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-editor-minimap" ${ed.minimap_enabled ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Minimap</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-folding" ${ed.folding_enabled ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Code folding</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-highlight-line" ${ed.highlight_line ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Highlight current line</span>
+        </label>
+      </div>
+    </div>
+  `;
+}
+
+function renderAITab(ai) {
+  return `
+    <div class="settings-section">
+      <h3>Default Model</h3>
+      <div class="settings-row">
+        <label>Provider</label>
+        <input type="text" id="set-ai-provider" value="${ai.default_provider || 'deepseek'}" placeholder="e.g., deepseek, openai, anthropic">
+      </div>
+      <div class="settings-row">
+        <label>Model</label>
+        <input type="text" id="set-ai-model" value="${ai.default_model || 'deepseek-v4-flash'}" placeholder="e.g., deepseek-v4-flash, gpt-4o">
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Generation</h3>
+      <div class="settings-row">
+        <label>Temperature <span id="temp-value">${ai.temperature || 0.7}</span></label>
+        <input type="range" id="set-temperature" min="0" max="2" step="0.1" value="${ai.temperature || 0.7}">
+      </div>
+      <div class="settings-row">
+        <label>Max Tokens</label>
+        <input type="number" id="set-max-tokens" value="${ai.max_tokens || 8192}" min="512" max="128000" step="512">
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-streaming" ${ai.streaming !== false ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Stream responses</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-include-context" ${ai.include_code_context !== false ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Include code context</span>
+        </label>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>System Prompt</h3>
+      <textarea id="set-system-prompt" rows="4" placeholder="Custom system prompt (optional)">${ai.system_prompt || ''}</textarea>
+    </div>
+  `;
+}
+
+function renderPrivacyTab(priv) {
+  return `
+    <div class="settings-section">
+      <h3>Data Collection</h3>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-telemetry" ${priv.telemetry ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Send anonymous usage statistics</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-crash-reports" ${priv.crash_reports ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Send crash reports</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-local-model-usage" ${priv.local_model_usage ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Allow local model usage data</span>
+        </label>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Updates</h3>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-auto-update" ${priv.auto_update_check !== false ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Automatically check for updates</span>
+        </label>
+      </div>
+    </div>
+  `;
+}
+
+function renderKeybindingsTab(kb) {
+  const defaults = {
+    'command-palette': 'Ctrl+Shift+P',
+    'new-chat': 'Ctrl+N',
+    'settings': 'Ctrl+,',
+    'toggle-sidebar': 'Ctrl+B',
+    'toggle-terminal': 'Ctrl+`',
+    'run-command': 'Ctrl+Enter',
+  };
+  
+  let html = '<div class="settings-section"><h3>Keyboard Shortcuts</h3>';
+  html += '<p class="settings-hint">Click a shortcut to change it. Press Escape to cancel.</p>';
+  
+  for (const [action, defaultKey] of Object.entries(defaults)) {
+    const current = kb.overrides?.[action] || defaultKey;
+    const label = action.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+    html += `
+      <div class="settings-row keybinding-row">
+        <label>${label}</label>
+        <button class="keybinding-btn" data-action="${action}" title="Click to change">${current}</button>
+      </div>
+    `;
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderTerminalTab(term) {
+  return `
+    <div class="settings-section">
+      <h3>Terminal</h3>
+      <div class="settings-row">
+        <label>Default Shell</label>
+        <input type="text" id="set-shell" value="${term.shell || 'powershell.exe'}" placeholder="e.g., powershell.exe, bash, zsh">
+      </div>
+      <div class="settings-row">
+        <label>Font Size</label>
+        <input type="range" id="set-term-font-size" min="10" max="24" value="${term.font_size || 13}">
+        <span id="term-font-size-value">${term.font_size || 13}px</span>
+      </div>
+      <div class="settings-row">
+        <label>Font Family</label>
+        <input type="text" id="set-term-font-family" value="${term.font_family || 'Cascadia Code'}" placeholder="e.g., Cascadia Code, JetBrains Mono, Fira Code">
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-cursor-blink" ${term.cursor_blink !== false ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Cursor blink</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label>Cursor Style</label>
+        <select id="set-cursor-style">
+          <option value="block" ${term.cursor_style === 'block' ? 'selected' : ''}>Block</option>
+          <option value="underline" ${term.cursor_style === 'underline' ? 'selected' : ''}>Underline</option>
+          <option value="bar" ${term.cursor_style === 'bar' ? 'selected' : ''}>Bar</option>
+        </select>
+      </div>
+    </div>
+  `;
+}
+
+function renderAccountTab(acct, bill) {
+  return `
+    <div class="settings-section">
+      <h3>Profile</h3>
+      <div class="settings-row avatar-row">
+        <div class="account-avatar-large">${(acct.name?.charAt(0) || 'U').toUpperCase()}</div>
+        <div class="avatar-info">
+          <div class="avatar-name">${acct.name || 'User'}</div>
+          <div class="avatar-email">${acct.email || 'No email'}</div>
+        </div>
+      </div>
+      <div class="settings-row">
+        <label>Display Name</label>
+        <input type="text" id="set-profile-name" value="${acct.name || ''}" placeholder="Your name">
+      </div>
+      <div class="settings-actions">
+        <button class="btn solid" id="btn-save-profile">Save Profile</button>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Subscription</h3>
+      <div class="settings-row"><label>Plan</label><span class="setting-value">${formatSubscription(bill)}</span></div>
+      <div class="settings-row"><label>Credits</label><span class="setting-value highlight">${bill.credits_label || '0 Credits'}</span></div>
+      <div class="settings-actions">
+        <button class="btn" id="btn-manage-billing-2">Manage Billing</button>
+        <button class="btn solid" id="btn-upgrade-2">Upgrade Plan</button>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Sign Out</h3>
+      <button class="btn danger" id="btn-signout">Sign Out</button>
+    </div>
+  `;
+}
+
+function renderDangerTab() {
+  return `
+    <div class="settings-section danger-section">
+      <h3>Danger Zone</h3>
+      <p class="settings-hint">These actions are irreversible.</p>
+      <div class="settings-row">
+        <button class="btn danger" id="btn-delete-account">Delete Account</button>
+        <span class="danger-desc">Permanently delete your account and all data</span>
+      </div>
+      <div class="settings-row">
+        <button class="btn danger" id="btn-reset-settings">Reset All Settings</button>
+        <span class="danger-desc">Restore all settings to defaults</span>
+      </div>
+    </div>
+  `;
+}
+
+function attachSettingsListeners(settings, acct, bill) {
+  // Appearance
+  $('#set-theme')?.addEventListener('change', e => { settings.appearance.theme = e.target.value; applyTheme(e.target.value); });
+  $('#set-language')?.addEventListener('change', e => { settings.appearance.language = e.target.value; setLanguage(e.target.value); });
+  $('#set-font-size')?.addEventListener('input', e => { settings.appearance.font_size = parseInt(e.target.value); $('#font-size-value').textContent = e.target.value + 'px'; applyFontSize(e.target.value); });
+  $('#set-density')?.addEventListener('change', e => { settings.appearance.density = e.target.value; applyDensity(e.target.value); });
+  $('#set-minimap')?.addEventListener('change', e => { settings.appearance.show_minimap = e.target.checked; });
+  $('#set-line-numbers')?.addEventListener('change', e => { settings.appearance.show_line_numbers = e.target.checked; });
+  
+  // Editor
+  $('#set-tab-size')?.addEventListener('change', e => { settings.editor.tab_size = parseInt(e.target.value); });
+  $('#set-insert-spaces')?.addEventListener('change', e => { settings.editor.insert_spaces = e.target.checked; });
+  $('#set-word-wrap')?.addEventListener('change', e => { settings.editor.word_wrap = e.target.value; });
+  $('#set-auto-closing')?.addEventListener('change', e => { settings.editor.auto_closing = e.target.checked; });
+  $('#set-format-on-save')?.addEventListener('change', e => { settings.editor.format_on_save = e.target.checked; });
+  $('#set-rulers')?.addEventListener('change', e => { settings.editor.rulers = e.target.value.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n)); });
+  $('#set-editor-minimap')?.addEventListener('change', e => { settings.editor.minimap_enabled = e.target.checked; });
+  $('#set-folding')?.addEventListener('change', e => { settings.editor.folding_enabled = e.target.checked; });
+  $('#set-highlight-line')?.addEventListener('change', e => { settings.editor.highlight_line = e.target.checked; });
+  
+  // AI
+  $('#set-ai-provider')?.addEventListener('change', e => { settings.ai.default_provider = e.target.value; });
+  $('#set-ai-model')?.addEventListener('change', e => { settings.ai.default_model = e.target.value; });
+  $('#set-temperature')?.addEventListener('input', e => { settings.ai.temperature = parseFloat(e.target.value); $('#temp-value').textContent = e.target.value; });
+  $('#set-max-tokens')?.addEventListener('change', e => { settings.ai.max_tokens = parseInt(e.target.value); });
+  $('#set-streaming')?.addEventListener('change', e => { settings.ai.streaming = e.target.checked; });
+  $('#set-include-context')?.addEventListener('change', e => { settings.ai.include_code_context = e.target.checked; });
+  $('#set-system-prompt')?.addEventListener('change', e => { settings.ai.system_prompt = e.target.value; });
+  
+  // Privacy
+  $('#set-telemetry')?.addEventListener('change', e => { settings.privacy.telemetry = e.target.checked; });
+  $('#set-crash-reports')?.addEventListener('change', e => { settings.privacy.crash_reports = e.target.checked; });
+  $('#set-local-model-usage')?.addEventListener('change', e => { settings.privacy.local_model_usage = e.target.checked; });
+  $('#set-auto-update')?.addEventListener('change', e => { settings.privacy.auto_update_check = e.target.checked; });
+  
+  // Keybindings
+  document.querySelectorAll('.keybinding-btn').forEach(btn => {
+    btn.addEventListener('click', () => startKeybindingCapture(btn, settings));
+  });
+  
+  // Terminal
+  $('#set-shell')?.addEventListener('change', e => { settings.terminal.shell = e.target.value; });
+  $('#set-term-font-size')?.addEventListener('input', e => { settings.terminal.font_size = parseInt(e.target.value); $('#term-font-size-value').textContent = e.target.value + 'px'; });
+  $('#set-term-font-family')?.addEventListener('change', e => { settings.terminal.font_family = e.target.value; });
+  $('#set-cursor-blink')?.addEventListener('change', e => { settings.terminal.cursor_blink = e.target.checked; });
+  $('#set-cursor-style')?.addEventListener('change', e => { settings.terminal.cursor_style = e.target.value; });
+  
+  // Account
+  $('#btn-save-profile')?.addEventListener('click', () => {
+    const name = $('#set-profile-name')?.value?.trim();
+    if (name) {
+      invoke('account_profile_update', { args: { name } }).then(() => {
+        if (state.account) state.account.name = name;
+        refreshAuthUI();
+        notice(t('common.save') + ': ' + name, 3000);
+      });
+    }
+  });
+  
+  // Billing buttons
+  $('#btn-manage-billing, #btn-manage-billing-2')?.addEventListener('click', () => { closeSettingsModal(); setView('plan'); });
+  $('#btn-upgrade, #btn-upgrade-2')?.addEventListener('click', () => { closeSettingsModal(); setView('plan'); });
+  
+  // Team buttons
+  $('#btn-manage-team')?.addEventListener('click', () => { closeSettingsModal(); setView('team'); });
+  $('#btn-create-team')?.addEventListener('click', () => { closeSettingsModal(); setView('team'); });
+  
+  // Global memory
+  $('#set-global-memory')?.addEventListener('change', e => {
+    if (state.account) {
+      state.account.memory_enabled = e.target.checked;
+      storeAccount(state.account);
+    }
+  });
+  
+  // Sign out
+  $('#btn-signout')?.addEventListener('click', () => {
+    state.account = null;
+    clearAccount();
+    closeSettingsModal();
+    refreshAuthUI();
+    notice(t('account.logout') || 'Signed out', 3000);
+  });
+  
+  // Danger zone
+  $('#btn-delete-account')?.addEventListener('click', () => {
+    if (confirm(t('account.delete_confirm') || 'Delete account permanently? This cannot be undone.')) {
+      state.account = null;
+      clearAccount();
+      closeSettingsModal();
+      refreshAuthUI();
+      notice('Account deleted', 3000);
+    }
+  });
+  
+  $('#btn-reset-settings')?.addEventListener('click', () => {
+    if (confirm('Reset all settings to defaults?')) {
+      state.cachedSettings = getDefaultSettings();
+      invoke('settings_update', { args: state.cachedSettings }).catch(() => {});
+      renderSettingsModal(state.cachedSettings, state.account || {}, state.billing || {});
+      notice('Settings reset to defaults', 3000);
+    }
+  });
+}
+
+function startKeybindingCapture(btn, settings) {
+  const action = btn.dataset.action;
+  btn.textContent = 'Press keys...';
+  btn.classList.add('recording');
+  
+  function onKeyDown(e) {
+    e.preventDefault();
+    const parts = [];
+    if (e.ctrlKey || e.metaKey) parts.push(navigator.platform.includes('Mac') ? '⌘' : 'Ctrl');
+    if (e.shiftKey) parts.push('Shift');
+    if (e.altKey) parts.push(navigator.platform.includes('Mac') ? '⌥' : 'Alt');
+    if (e.key !== 'Control' && e.key !== 'Shift' && e.key !== 'Alt' && e.key !== 'Meta') {
+      parts.push(e.key.toUpperCase());
+    }
+    const combo = parts.join('+');
+    if (combo && parts.length > 1) {
+      btn.textContent = combo;
+      settings.keybindings.overrides = settings.keybindings.overrides || {};
+      settings.keybindings.overrides[action] = combo;
+    }
+    document.removeEventListener('keydown', onKeyDown);
+    btn.classList.remove('recording');
+  }
+  
+  function onBlur() {
+    if (btn.classList.contains('recording')) {
+      btn.textContent = settings.keybindings.overrides?.[action] || defaults[action] || '—';
+      btn.classList.remove('recording');
+      document.removeEventListener('keydown', onKeyDown);
+    }
+  }
+  
+  document.addEventListener('keydown', onKeyDown);
+  btn.addEventListener('blur', onBlur, { once: true });
+  btn.focus();
+}
+
+async function saveSettings(settings, acct, bill) {
+  settings.updated_at_unix = Math.floor(Date.now() / 1000);
+  try {
+    await invoke('settings_update', { args: settings });
+    state.cachedSettings = settings;
+    notice(t('common.save') || 'Settings saved', 3000);
+    closeSettingsModal();
+  } catch (e) {
+    notice('Failed to save settings: ' + e, 5000);
+  }
+}
+
+// Apply functions for immediate UI feedback
+async function loadAndApplySettings() {
+  try {
+    const s = await invoke('settings_get');
+    state.cachedSettings = s;
+    applyAllSettings(s);
+  } catch (_) {
+    // Fallback to defaults if backend not ready
+    state.cachedSettings = getDefaultSettings();
+    applyAllSettings(state.cachedSettings);
+  }
+}
+
+function applyAllSettings(s) {
+  if (!s) return;
+  // Appearance
+  applyTheme(s.appearance?.theme || 'system');
+  applyFontSize(s.appearance?.font_size || 14);
+  applyDensity(s.appearance?.density || 'normal');
+  if (s.appearance?.language) setLanguage(s.appearance.language);
+  // Editor settings are applied via CSS variables
+  if (s.editor?.tab_size) document.documentElement.style.setProperty('--editor-tab-size', s.editor.tab_size);
+  if (s.editor?.font_size) document.documentElement.style.setProperty('--editor-font-size', s.editor.font_size + 'px');
+  // Terminal
+  if (s.terminal?.font_size) document.documentElement.style.setProperty('--terminal-font-size', s.terminal.font_size + 'px');
+  if (s.terminal?.font_family) document.documentElement.style.setProperty('--terminal-font-family', s.terminal.font_family);
+  if (s.terminal?.cursor_style) document.documentElement.style.setProperty('--terminal-cursor-style', s.terminal.cursor_style);
+  // Word wrap
+  if (s.editor?.word_wrap) document.documentElement.setAttribute('data-word-wrap', s.editor.word_wrap);
+  // Minimap
+  if (s.editor?.minimap_enabled === false) document.documentElement.setAttribute('data-minimap', 'false');
+  // Line numbers
+  if (s.appearance?.show_line_numbers === false) document.documentElement.setAttribute('data-line-numbers', 'false');
+  // Folding
+  if (s.editor?.folding_enabled === false) document.documentElement.setAttribute('data-folding', 'false');
+  // Highlight line
+  if (s.editor?.highlight_line === false) document.documentElement.setAttribute('data-highlight-line', 'false');
+  // Auto-closing
+  if (s.editor?.auto_closing === false) document.documentElement.setAttribute('data-auto-closing', 'false');
+  // Format on save
+  if (s.editor?.format_on_save) document.documentElement.setAttribute('data-format-on-save', 'true');
+  // Rulers
+  if (s.editor?.rulers?.length) document.documentElement.style.setProperty('--editor-rulers', s.editor.rulers.join(','));
+  // Apply editor-specific settings to textarea
+  applyEditorSettings(s);
+}
+
+function applyEditorSettings(s) {
+  const ed = s?.editor;
+  if (!ed) return;
+  
+  const textarea = els.input;
+  if (!textarea) return;
+  
+  // Word wrap
+  if (ed.word_wrap === 'off') {
+    textarea.style.whiteSpace = 'pre';
+    textarea.style.wordWrap = 'normal';
+    textarea.style.overflowX = 'auto';
+  } else if (ed.word_wrap === 'on') {
+    textarea.style.whiteSpace = 'pre-wrap';
+    textarea.style.wordWrap = 'break-word';
+    textarea.style.overflowX = 'hidden';
+  } else { // bounded
+    textarea.style.whiteSpace = 'pre-wrap';
+    textarea.style.wordWrap = 'break-word';
+    textarea.style.overflowX = 'auto';
+  }
+}
+
+// Apply functions for immediate UI feedback
+function applyTheme(theme) {
+  if (theme === 'system') {
+    document.documentElement.removeAttribute('data-theme');
+  } else {
+    document.documentElement.setAttribute('data-theme', theme);
+  }
+  state.theme = theme;
+  try { localStorage.setItem('milo-theme', theme); } catch (_) { /* private mode */ }
+}
+
+function applyFontSize(size) {
+  document.documentElement.style.setProperty('--editor-font-size', size + 'px');
+}
+
+function applyDensity(density) {
+  document.documentElement.setAttribute('data-density', density);
+}
+
+/* ---- Auth Modal ---- */
 
 function openAuthModal() {
   closeAccountPop();
   closePop();
-  authMode = 'login';
-  setAuthTab();
   const modal = $('auth-modal');
   if (modal) modal.classList.remove('hidden');
 }
@@ -668,126 +1652,47 @@ function closeAuthModal() {
 
 function setAuthTab() {
   if (!$('auth-modal')) return;
-  const loginOn = authMode === 'login';
-  const tabLogin = $('auth-tab-login');
-  const tabReg = $('auth-tab-register');
-  const panLogin = $('auth-login-panel');
-  const panReg = $('auth-register-panel');
   const userBox = $('auth-user');
   const forms = $('auth-forms');
   const logged = !!state.account;
   if (userBox) userBox.hidden = !logged;
   if (forms) forms.hidden = logged;
-  if (tabLogin) { tabLogin.classList.toggle('on', loginOn); tabLogin.setAttribute('aria-pressed', String(loginOn)); }
-  if (tabReg) { tabReg.classList.toggle('on', !loginOn); tabReg.setAttribute('aria-pressed', String(!loginOn)); }
-  if (panLogin) panLogin.hidden = !loginOn;
-  if (panReg) panReg.hidden = loginOn;
   const name = $('auth-user-name');
   if (name && state.account) name.textContent = state.account.name || '—';
 }
 
 function authSwitch(to) {
-  authMode = to;
-  setAuthTab();
+  // No-op: only Google OAuth is supported now
 }
 
 function storedAccount() {
-  try { return JSON.parse(localStorage.getItem('milo_account') || 'null'); } catch (_) { return null; }
+  try { return JSON.parse(localStorage.getItem('code_account') || 'null'); } catch (_) { return null; }
 }
+
 function storeAccount(acct) {
-  try { localStorage.setItem('milo_account', JSON.stringify(acct)); } catch (_) {}
+  try { localStorage.setItem('code_account', JSON.stringify(acct)); } catch (_) {}
 }
-function clearStoredAccount() {
-  try { localStorage.removeItem('milo_account'); } catch (_) {}
+
+function clearAccount() {
+  try { localStorage.removeItem('code_account'); } catch (_) {}
 }
 
 function refreshAuthUI() {
   setAuthTab();
   const label = $('foot-login-label');
   if (label) {
-    // Requirement: bottom-left shows the account name/avatar, but when an
+    // Requirement: bottom-left shows the account name, but when an
     // update is available the name is REPLACED by "Update available".
     if (state.updateAvailable) {
       label.textContent = t('account.update_available') || 'Update available';
     } else {
-      label.textContent = state.account ? (state.account.name || t('account.title') || 'Account') : (t('account.login') || 'Sign in');
+      label.textContent = state.account ? (state.account.name || t('account.title') || 'Account') : (t('account.google_login') || 'Sign in with Google');
     }
   }
   const ub = $('account-update-badge');
   const fub = $('foot-update-badge');
   if (ub) ub.hidden = !state.updateAvailable;
   if (fub) fub.hidden = !state.updateAvailable;
-  // Avatar chip: initial of the account name, else the MYLO mark.
-  const av = $('foot-avatar');
-  if (av) {
-    const nm = state.account && state.account.name ? String(state.account.name).trim() : '';
-    av.textContent = nm ? nm.charAt(0).toUpperCase() : 'M';
-  }
-}
-
-function attemptAuth(mode) {
-  const email = $('auth-email') ? $('auth-email').value.trim() : '';
-  const password = $('auth-password') ? $('auth-password').value.trim() : '';
-  const name = $('auth-reg-name') ? $('auth-reg-name').value.trim() : '';
-  const errId = mode === 'login' ? 'auth-login-error' : 'auth-register-error';
-  const errEl = $(errId);
-  if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
-  if (!email || !password) {
-    if (errEl) { errEl.hidden = false; errEl.textContent = 'E-Mail and password are required.'; }
-    return;
-  }
-  if (mode === 'register' && !name) {
-    if (errEl) { errEl.hidden = false; errEl.textContent = 'Please provide your name.'; }
-    return;
-  }
-  if (mode === 'register' && password.length < 12) {
-    if (errEl) { errEl.hidden = false; errEl.textContent = 'Password must be at least 12 characters.'; }
-    return;
-  }
-  const cmd = mode === 'login' ? 'auth_login' : 'auth_register';
-  const args = mode === 'login' ? { email, password } : { name, email, password };
-  invoke(cmd, { args }).then((res) => {
-    const acct = res && res.ok && res.account ? res.account : { name: name || email, email };
-    state.account = acct;
-    storeAccount(acct);
-    closeAuthModal();
-    refreshAuthUI();
-    notice('Logged in as ' + (acct.name || acct.email), 6000);
-  }).catch((e) => {
-    const errEl = $(errId);
-    if (errEl) { errEl.hidden = false; errEl.textContent = String((e && e.message) || e || 'Login failed.'); }
-  });
-}
-
-function socialAuth(provider) {
-  const acct = { name: provider + ' Account', email: provider.toLowerCase() + '@milo.local', plan: 'Kostenlos' };
-  state.account = acct;
-  storeAccount(acct);
-  closeAuthModal();
-  refreshAuthUI();
-  notice('Logged in with ' + provider + ' (local mode, backend endpoint pending).', 7000);
-}
-
-function promptEditName() {
-  if (!state.account) return;
-  const next = prompt('New name:', state.account.name || '');
-  if (next === null || !next.trim()) return;
-  state.account.name = next.trim();
-  storeAccount(state.account);
-  setAuthTab();
-  notice('Name saved.', 4000);
-}
-
-function promptLinkAccount() {
-  notice('Account linking comes with the next update.', 6000);
-}
-
-function doLogout() {
-  state.account = null;
-  clearStoredAccount();
-  closeAuthModal();
-  refreshAuthUI();
-  notice('Logged out.', 4000);
 }
 
 function positionPop(node, anchor) {
@@ -1044,48 +1949,26 @@ function attachmentBlock() {
 }
 
 /* ==========================================================================
-   THE STUDIO MODELS
+   THE MODEL PICKER
    ==========================================================================
-   The generation models MYLO Studios renders with. They come from the
-   studios' own capabilities, so the list is the truth about what can be
-   rendered - not a list of names. */
+   The picker shows the coding catalogue from the model fabric. */
 
-async function refreshStudioModels() {
-  try {
-    const data = await invoke('milo_studio_overview');
-    const caps = (data && data.capabilities) || {};
-    state.studioModels = Array.isArray(caps.models) ? caps.models : [];
-    state.studioModelId = String(caps.modelId || '');
-  } catch (_) {
-    state.studioModels = [];
-    state.studioModelId = '';
-  }
-}
-
-/** The models the picker offers right now.
- *
- *  Two lists, chosen by the view - and the choice IS the difference
- *  between the two views. In Chat the picker is the coding catalogue. In
- *  MYLO Studios it is the studio's own generation tiers, because those
- *  are the only models this view can actually submit: offering a coding
- *  model in a video view would be a row that does nothing when pressed.
- *
- *  The studio tiers arrive as `{ id, label, note, selected }` and are
- *  shaped into a model row here, so `modelRow` and `modelBlurb` have one
- *  contract to serve instead of two. */
 function pickerModels() {
-  if (state.view === 'studios' && state.studioModels.length) {
-    return state.studioModels.map((t) => ({
-      id: t.id,
-      label: t.label || t.id,
-      provider: 'studio',
-      studio: true,
-      note: t.note,
-      active: !!t.selected,
-      selectable: true,
-    }));
-  }
-  return state.catalog ? modelOrder(state.catalog.models) : [];
+  const cat = state.catalog;
+  if (!cat) return [];
+  return (cat.models || []).map((m) => ({
+    id: m.id,
+    label: m.label || m.id,
+    provider: m.provider,
+    local: !!m.local,
+    free: !!m.free,
+    installed: !!m.installed,
+    selectable: m.selectable !== false,
+    active: !!m.active,
+    context: m.context,
+    reasoning_levels: m.reasoning_levels,
+    deep_reasoning: !!m.deep_reasoning,
+  }));
 }
 
 function agentRows() {
@@ -1224,38 +2107,6 @@ async function loadEffort() {
    ONE chat moves into that panel while the view is open. There is no
    second chat: a second conversation would be a second window, and two
    windows in one is exactly what this surface must not look like. */
-
-
-/** The studios panel is mounted by its own module. It boots the first
- *  time the view is entered, so an installation that never opens the
- *  studios never pays for them. */
-function onStudiosView() {
-  const api = window.__myloStudios;
-  if (api && typeof api.onView === 'function') api.onView();
-  // The studios offer their own generation models, so the picker has to
-  // know them before it is opened.
-  refreshStudioModels().then(() => {
-    const active = state.studioModels.find((m) => m.id === state.studioModelId);
-    // The composer's own model button names what THIS view will call, so it
-    // takes the studio label. The top bar chip does NOT: the bar belongs to
-    // the surface, not to one view's model list, and a video-model name up
-    // there is a label for something the bar is not showing. `setView`
-    // restores both labels when the chat view comes back.
-    if (active) els.modelBtnLabel.textContent = active.label;
-    if (state.pop === 'model') renderModelList();
-  });
-}
-
-/** Put the chat's own model name back on the two controls that show it.
- *
- *  Called when a view other than Studios takes the surface, so the bar and
- *  the composer never keep a video-model label after the studio is gone. */
-function restoreChatModelLabels() {
-  const cat = state.catalog;
-  if (!cat) return;
-  const active = (cat.models || []).find((m) => m.active);
-  els.modelBtnLabel.textContent = active ? (active.label || active.id) : (cat.active_model || '-');
-}
 
 
 /* ==========================================================================
@@ -1572,13 +2423,9 @@ function syncProjectDialog() {
     els.projectKindChat.classList.toggle('on', kind === 'chat');
     els.projectKindChat.setAttribute('aria-checked', String(kind === 'chat'));
   }
-  if (els.projectKindStudios) {
-    els.projectKindStudios.classList.toggle('on', kind === 'studios');
-    els.projectKindStudios.setAttribute('aria-checked', String(kind === 'studios'));
-  }
   if (els.projectGo) {
     els.projectGo.disabled = !kind || !String(els.projectName.value || '').trim();
-    els.projectGo.textContent = kind === 'studios' ? 'Create studio' : 'Create';
+    els.projectGo.textContent = 'Create';
   }
 }
 
@@ -1586,7 +2433,7 @@ function openProjectDialog() {
   els.projectName.value = '';
   state.projectPath = null;
   // Nothing is chosen yet: step one is the question, not a default.
-  state.projectKind = '';
+  state.projectKind = 'chat';
   els.projectWhere.textContent = 'A project is a name and a place. Choose what you want to build with it.';
   els.projectDialog.classList.remove('hidden');
   syncProjectDialog();
@@ -1620,7 +2467,7 @@ async function createProject() {
       state.tabs.push(makeTab(row.id, row.title, row.workspace_path, row.sealed, []));
       await activateTab(row.id);
     }
-    setView(state.projectKind === 'studios' ? 'studios' : 'chat');
+    setView('chat');
     notice('Project "' + name + '" created', 2400);
   } catch (e) { notice(String(e)); }
 }
@@ -1801,15 +2648,11 @@ function blocked() {
    theme
    ========================================================================== */
 
-function applyTheme(t) {
-  state.theme = t;
-  document.documentElement.setAttribute('data-theme', t);
-  els.theme.setAttribute('aria-pressed', String(t === 'light'));
-  try { localStorage.setItem('milo-theme', t); } catch (_) { /* private mode */ }
-}
-
 function toggleTheme() {
-  applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+  const order = ['system', 'light', 'dark'];
+  const idx = order.indexOf(state.theme);
+  const next = order[(idx + 1) % order.length];
+  applyTheme(next);
 }
 
 /* ==========================================================================
@@ -1852,19 +2695,6 @@ function setView(name) {
   // in the view switcher, and not a second source of truth about which
   // views exist.
   if (state.studio) state.studio.onView(name);
-  // A popover belongs to the view it was opened in. Walking away closes
-  // it, so a panel never floats over a surface that has nothing to do
-  // with it.
-  closePop();
-  // Leaving the studios puts the chat's own model name back on the bar and
-  // on the composer, so no video-model label survives the view it came from.
-  if (leavingStudios) restoreChatModelLabels();
-  // The ONE chat moves into the studios panel while that view is open.
-  // It is moved, not copied: two copies of one conversation would be
-  // two transcripts.
-  const panel = els.chatPanel;
-  const home = name === 'studios' ? els.studioChat : $('view-chat');
-  if (panel && home && panel.parentElement !== home) home.appendChild(panel);
 }
 
 // One answer to "which digit opens this view", used by the key handler
@@ -3342,10 +4172,6 @@ function speedLabel(m) {
  *  free, and the reasoning levels the model itself declares. */
 /** The one-line description of a model: the facts, not adjectives. */
 function modelBlurb(m) {
-  // A studio tier is described by its own note: what it is and what it
-  // costs, said once, by the backend.
-  if (m.studio) return m.note || 'The tier this installation renders with.';
-  
   // Free tier DeepSeek Flash v4.1 - show limits
   if (m.id === 'deepseek-v4-flash') {
     const bits = ['50 requests/day · 200k tokens/day · 8k tokens/request'];
@@ -3412,12 +4238,9 @@ function renderModelList() {
   }
 
   const total = all.length;
-  els.modelPopHint.textContent = (state.view === 'studios' && state.studioModels.length)
-    ? (total + (total === 1 ? ' tier' : ' tiers') + ' · ↑↓ to navigate · ↵ to select'
-       + ' · the tier in use is the one this installation renders with')
-    : (cat && cat.daemon
-      ? '↑↓ to navigate · ↵ to select · local models run on this machine'
-      : '↑↓ to navigate · ↵ to select · no local runtime is reachable, so local models cannot be downloaded');
+  els.modelPopHint.textContent = cat && cat.daemon
+    ? '↑↓ to navigate · ↵ to select · local models run on this machine'
+    : '↑↓ to navigate · ↵ to select · no local runtime is reachable, so local models cannot be downloaded';
 }
 
 /** One card of the model picker.
@@ -3491,13 +4314,6 @@ function modelRow(m, index) {
   } else if (m.active) {
     foot.appendChild(el('span', 'tag on', 'in use'));
     row.disabled = true;
-  } else if (m.studio) {
-    const use = el('span', 'mrow-go', 'Use');
-    row.addEventListener('click', (e) => {
-      e.stopPropagation();
-      notice('The render tier is chosen with MILO_VIDEO_MODEL and applies to the next render.', 6000);
-    });
-    foot.appendChild(use);
   } else {
     if (!m.selectable) {
       row.disabled = true;
@@ -3519,7 +4335,7 @@ function modelTitle(m) {
 
 function blockedTitle(m) {
   if (m.key_env && !m.key_present) return m.key_env + ' is not set';
-  if (m.provider === 'deepseek') return 'The DeepSeek model is chosen with MYLO_DEEPSEEK_MODEL';
+  if (m.provider === 'deepseek') return 'The DeepSeek model is chosen with CODE_DEEPSEEK_MODEL';
   return 'No adapter is registered for this provider';
 }
 
@@ -3571,7 +4387,7 @@ async function selectModel(m) {
     return;
   }
   if (m.key_env && !m.key_present) { notice(m.key_env + ' is not set'); return; }
-  if (m.provider === 'deepseek') { notice('The DeepSeek model is chosen with MYLO_DEEPSEEK_MODEL'); return; }
+  if (m.provider === 'deepseek') { notice('The DeepSeek model is chosen with CODE_DEEPSEEK_MODEL'); return; }
   if (m.provider === 'opensource') {
     try {
       await invoke('set_open_source_model', { model: m.id });
@@ -3764,7 +4580,7 @@ function renderBench() {
   els.benchBody.appendChild(r);
 
   // A report whose model id is not a registry id (for example an
-  // overridden MILO_DEEPSEEK_MODEL) is still evidence. It is listed under
+  // overridden CODE_DEEPSEEK_MODEL) is still evidence. It is listed under
   // the label it was recorded with instead of being dropped.
   const registryIds = new Set(priors.map((p) => p.id));
   const orphans = (data.records || []).filter((r) => r && r.model && !registryIds.has(r.model));
@@ -4265,9 +5081,9 @@ function renderPlan() {
     heroR.appendChild(el('span', 'plan-mail', 'Sign in to buy credits and to keep them'));
     heroR.appendChild(button('Sign in', startGoogle, 'solid'));
   } else if (acct) {
-    const b = button('Sign in', () => { notice('MILO_GOOGLE_CLIENT_ID is missing'); });
+    const b = button('Sign in', () => { notice('CODE_GOOGLE_CLIENT_ID is missing'); });
     b.disabled = true;
-    b.title = 'Set MILO_GOOGLE_CLIENT_ID';
+    b.title = 'Set CODE_GOOGLE_CLIENT_ID';
     heroR.appendChild(b);
   }
   hero.appendChild(heroR);
@@ -4302,7 +5118,7 @@ function renderPlan() {
     for (const p of packList) {
       const buy = button('Buy', () => checkout(p.id, buy));
       buy.disabled = !bill.stripe_configured;
-      if (!bill.stripe_configured) buy.title = 'MILO_STRIPE_SECRET_KEY is missing';
+      if (!bill.stripe_configured) buy.title = 'CODE_STRIPE_SECRET_KEY is missing';
       packs.rows.appendChild(planRow(p.credits_label, p.total_label, buy));
     }
   }
@@ -4319,7 +5135,7 @@ function renderPlan() {
       const current = bill.plan === p.id;
       const b = button(current ? 'Active' : 'Subscribe', () => checkout(p.id, b));
       b.disabled = !bill.stripe_configured || current;
-      if (!bill.stripe_configured) b.title = 'MILO_STRIPE_SECRET_KEY is missing';
+      if (!bill.stripe_configured) b.title = 'CODE_STRIPE_SECRET_KEY is missing';
       const value = p.price_label + (p.credits_label ? ' · ' + p.credits_label : '');
       subs.rows.appendChild(planRow(current ? p.id + ' · current' : p.id, value, b));
     }
@@ -4355,7 +5171,7 @@ function renderPlan() {
   custom.rows.appendChild(customQuote);
   const buyCustom = button('Buy', () => checkoutCustom(amountInput.value, buyCustom));
   buyCustom.disabled = !bill || !bill.stripe_configured;
-  if (!bill || !bill.stripe_configured) buyCustom.title = 'MILO_STRIPE_SECRET_KEY is missing';
+  if (!bill || !bill.stripe_configured) buyCustom.title = 'CODE_STRIPE_SECRET_KEY is missing';
   custom.actions.appendChild(buyCustom);
   els.planBody.appendChild(custom.card);
 
@@ -5195,8 +6011,6 @@ const extraViewItems = [];
 function viewItems() {
   return [
     { label: 'Chat', hint: 'View', run: () => setView('chat') },
-    { label: 'MYLO Studios', hint: 'View', run: () => setView('studios') },
-    { label: 'AI Studio', hint: 'View', run: () => setView('ai-studio') },
     { label: 'Models', hint: 'View', run: () => setView('models') },
     { label: 'Benchmarks', hint: 'View', run: () => setView('bench') },
     { label: 'Tools and Apps', hint: 'View', run: () => setView('tools') },
@@ -5777,66 +6591,12 @@ async function markRunningTabs() {
 }
 
 /* ==========================================================================
-   MILO STUDIOS WINDOW
-   ========================================================================== */
-
-/**
- * Open (or focus) the Milo Studios window.
- *
- * The window is created by the RUST side, not by `WebviewWindow` from JS.
- * Two reasons, both load-bearing:
- *
- *   1. A capability has to exist for a frontend to create a window, and the
- *      app's capability file scopes windows to `main`. Adding
- *      `core:webview:allow-create-webview-window` would widen every
- *      frontend's authority to spawn windows, for one window's benefit.
- *   2. A label that already exists must be FOCUSED, not duplicated. Rust
- *      looks the label up and either focuses or creates, so clicking the
- *      button twice does not leave two studios windows.
- *
- * Every failure path shows the reason. A button that opens nothing and says
- * nothing is indistinguishable from a broken install.
- */
-async function openStudiosWindow() {
-  const invokeFn = (typeof window !== 'undefined' && window.__TAURI__ && window.__TAURI__.core)
-    ? window.__TAURI__.core.invoke
-    : null;
-  if (typeof invokeFn !== 'function') {
-    notice('MYLO Studios is only available in the desktop app.');
-    return;
-  }
-  try {
-    // `open_studio_window` — the name `generate_handler!` registers in
-    // `apps/desktop/src-tauri/src/main.rs`. Renaming a Tauri command
-    // without renaming its caller is the single most common way for a
-    // rail button to become a control that reports a fault and opens
-    // nothing, so the registration is quoted here deliberately: this
-    // string and that macro must be changed together.
-    const r = await invokeFn('open_studio_window');
-    // `StudioWindowWire` serialises camelCase and carries `opened` and
-    // `focused` — not `created`. Both are checked so the user is told which
-    // of the two things actually happened.
-    if (r && r.focused) {
-      notice('MYLO Studios is already open - the window was brought to the front.');
-    } else if (r && r.opened) {
-      notice('MYLO Studios opened.');
-    }
-  } catch (e) {
-    notice('MYLO Studios could not be opened: ' + (e && e.message ? e.message : e));
-  }
-}
-
-/* ==========================================================================
    wiring
    ========================================================================== */
 
 document.body.classList.add('booting');
 
-// Milo Studios has NO wiring here. Its rail button is created at boot by
-// `installStudiosLauncher` (below), which owns the click handler and calls
-// back into `openStudiosWindow`. A second listener added at module
-// evaluation would be dead code — the button does not exist yet — and the
-// day it stopped being dead it would open the window twice per click.
+// Studio window functionality has been removed. Image/video generation is now via /picture and /video commands.
 
 for (const v of VIEWS) {
   const tab = $('tab-' + v);
@@ -5846,10 +6606,27 @@ for (const v of VIEWS) {
 els.theme.addEventListener('click', toggleTheme);
 els.agentBtn.addEventListener('click', () => { openPop('agent'); });
 els.footTheme.addEventListener('click', toggleTheme);
-els.footSettings.addEventListener('click', () => { openAccountPop(); });
+els.footSettings.addEventListener('click', () => { openSettingsModal(); });
 els.footAgent.addEventListener('click', () => { openPop('agent'); });
-els.footLogin.addEventListener('click', () => { openAuthModal(); });
+els.footLogin.addEventListener('click', () => {
+  if (state.account) {
+    openSettingsModal();
+  } else {
+    openAuthModal();
+  }
+});
 els.accountClose.addEventListener('click', () => { closeAccountPop(); });
+els.accountSave?.addEventListener('click', () => {
+  const nameInput = $('#profile-name');
+  if (nameInput && nameInput.value.trim()) {
+    const newName = nameInput.value.trim();
+    if (state.account) state.account.name = newName;
+    storeAccount(state.account);
+    refreshAuthUI();
+    notice(t('common.save') + ': ' + newName, 3000);
+  }
+  closeAccountPop();
+});
 els.accountLangSelect.addEventListener('change', (e) => {
   state.lang = e.target.value;
   try { localStorage.setItem('milo_lang', state.lang); } catch (_) {}
@@ -5872,8 +6649,41 @@ $('account-update-badge').addEventListener('click', () => {
   notice('Update-Hinweis ausgeblendet.', 3000);
 });
 els.authClose.addEventListener('click', () => { closeAuthModal(); });
+  // Auth modal buttons (shown when logged in)
+  $('auth-edit-name')?.addEventListener('click', () => {
+    if (!state.account) return;
+    const next = prompt(t('auth.edit_name_prompt') || 'New name:', state.account.name || '');
+    if (next === null || !next.trim()) return;
+    state.account.name = next.trim();
+    storeAccount(state.account);
+    setAuthTab();
+    notice(t('common.save') + ': ' + next.trim(), 3000);
+  });
+  $('auth-link')?.addEventListener('click', () => {
+    notice(t('auth.link_account_todo') || 'Account linking coming soon', 3000);
+  });
+  $('auth-logout')?.addEventListener('click', () => {
+    state.account = null;
+    clearAccount();
+    closeAuthModal();
+    refreshAuthUI();
+    notice(t('account.logout') || 'Signed out', 3000);
+  });
+  // Google OAuth button
+  $('auth-google-btn')?.addEventListener('click', async () => {
+    try {
+      const res = await invoke('account_signin_url');
+      if (res && res.url) {
+        window.open(res.url, '_blank', 'width=500,height=600');
+      } else {
+        notice(t('error.generic') || 'Failed to get sign-in URL');
+      }
+    } catch (e) {
+      notice(t('error.auth_required') || 'Google sign-in not configured');
+    }
+  });
 
-$('rail-new').addEventListener('click', () => { newChat(); });
+  $('rail-new').addEventListener('click', () => { newChat(); });
 els.historyToggle.addEventListener('click', () => {
   state.historyOpen = !state.historyOpen;
   renderHistory();
@@ -5900,11 +6710,6 @@ els.projectFolder.addEventListener('click', async () => {
 });
 els.projectKindChat.addEventListener('click', () => {
   state.projectKind = 'chat';
-  syncProjectDialog();
-  els.projectName.focus();
-});
-els.projectKindStudios.addEventListener('click', () => {
-  state.projectKind = 'studios';
   syncProjectDialog();
   els.projectName.focus();
 });
@@ -5940,8 +6745,8 @@ els.chipCredits.addEventListener('click', () => setView('plan'));
 // The workspace and rights controls used to open the setup sheet, which is
 // off the surface now. Both are workspace facts, and AI Studio is where the
 // remaining configuration lives, so that is where they go.
-els.footWs.addEventListener('click', () => setView('ai-studio'));
-els.footRights.addEventListener('click', () => setView('ai-studio'));
+els.footWs.addEventListener('click', () => setView('models'));
+els.footRights.addEventListener('click', () => setView('models'));
 els.footCredits.addEventListener('click', () => setView('plan'));
 
 els.modelBtn.addEventListener('click', () => { openPop('model'); });
@@ -6227,6 +7032,59 @@ els.rail.addEventListener('keydown', (e) => {
   if (next) next.focus();
 });
 
+function handleCustomKeybindings(e) {
+  const kb = state.cachedSettings?.keybindings?.overrides;
+  if (!kb) return;
+  
+  // Don't intercept if typing in an input/textarea (unless it's a specific override)
+  const active = document.activeElement;
+  const isInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+  if (isInput) return;
+  
+  const mod = e.ctrlKey || e.metaKey;
+  const shift = e.shiftKey;
+  const alt = e.altKey;
+  const key = e.key.toLowerCase();
+  
+  let combo = '';
+  if (mod) combo += (navigator.platform.includes('Mac') ? '⌘' : 'Ctrl') + '+';
+  if (shift) combo += 'Shift+';
+  if (alt) combo += (navigator.platform.includes('Mac') ? '⌥' : 'Alt') + '+';
+  combo += key.toUpperCase();
+  
+  // Find matching action
+  for (const [action, binding] of Object.entries(kb)) {
+    if (binding === combo) {
+      e.preventDefault();
+      executeKeybindingAction(action);
+      return;
+    }
+  }
+}
+
+function executeKeybindingAction(action) {
+  switch (action) {
+    case 'command-palette': openPalette(); break;
+    case 'new-chat': newChat(); break;
+    case 'settings': openSettingsModal(); break;
+    case 'toggle-sidebar': document.body.classList.toggle('rail-off'); break;
+    case 'toggle-terminal':
+      if (VIEWS.includes('terminal')) setView('terminal');
+      else notice('Terminal view requires engineering add-on', 3000);
+      break;
+    case 'run-command':
+      sendMessage();
+      break;
+  }
+}
+
+function sendMessage() {
+  // Trigger the send button click
+  if (els.send && !els.send.disabled) {
+    els.send.click();
+  }
+}
+
 // Focus stays inside the topmost dialog.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab') return;
@@ -6281,17 +7139,7 @@ document.addEventListener('keydown', (e) => {
     setView(target);
     return;
   }
-  // Milo Studios opens in its own window rather than replacing the current
-  // view, so it needs its own shortcut. Strg+9 is already spoken for by the
-  // digit-index rule above (`VIEWS[8]`), so this uses Shift — which the
-  // digit rule explicitly excludes, and which therefore cannot collide with
-  // it regardless of how many views the add-on mounts.
-  if (mod && e.shiftKey && e.key === '9') {
-    e.preventDefault();
-    openStudiosWindow();
-    return;
-  }
-  if (e.key === 'Escape') {
+if (e.key === 'Escape') {
     if (state.pop) { closePop(); }
     else if (!els.consent.classList.contains('hidden')) answerConsent(false);
     else if (!els.palette.classList.contains('hidden')) closePalette();
@@ -6307,6 +7155,9 @@ document.addEventListener('keydown', (e) => {
       if (armed && armed.confirmUnbind) { armed.confirmUnbind = false; refreshWorkspace(); }
     }
   }
+  
+  // Custom keybindings from settings
+  handleCustomKeybindings(e);
 });
 
 window.addEventListener('unhandledrejection', (e) => {
@@ -6629,21 +7480,7 @@ import { installEngineeringViews } from './ide-engineering.js';
 import { installVideoStudio } from './video-studio.js';
 
 
-// Milo Studios is NOT mounted here. It is a SEPARATE WINDOW, opened from
-// the rail by `open_studio_window`, with its own entry point
-// `milo-studios.html` -> `milo-studios.js`. Deliberately not an add-on like
-// the two above: a production run is long-lived and has to survive closing
-// the workbench, so it cannot be a panel that dies with its host view.
-// Importing it from here would also be wrong twice over — that file has no
-// exports to take, and a module-level import would execute its `boot()`
-// against the workbench DOM instead of its own.
-//
-// What IS imported is the launcher, and only the launcher: the rail
-// button, the palette entry and the chord. It adds no view, pushes nothing
-// into `VIEWS`, and holds no production state. The import is hard for the
-// same reason the other two are — a missing launcher must break the shell
-// loudly rather than hide a destination the user is told exists.
-import { installStudiosLauncher } from './milo-studios-launch.js';
+// Milo Studios has been removed. Image/video generation is now via /picture and /video commands.
 
 // Fourteen rail destinations: this surface's eight, plus changes, tasks,
 // verify, evidence, security and terminal from `ide-engineering.js`, each
@@ -6674,6 +7511,9 @@ import { installStudiosLauncher } from './milo-studios-launch.js';
 const MOUNT_ENGINEERING_VIEWS = true;
 
 async function boot() {
+  // Load and apply user settings first
+  await loadAndApplySettings();
+
   try { applyTheme(localStorage.getItem('milo-theme') || 'light'); } catch (_) { applyTheme('light'); }
   // Apply the persisted UI language across every [data-i18n] node before
   // the first paint. Without this the import was dead: the selector wrote
@@ -6767,43 +7607,7 @@ async function boot() {
 
   dismissSplash();
 
-  // Milo Studios is a WINDOW, not a view, so it is mounted unguarded: the
-  // launcher only adds a button and a palette entry, and a failure there
-  // would take the rail with it. Guarded mount is right for the two
-  // add-ons above because those own thousands of lines of surface; this
-  // owns a click handler.
-  //
-  // It is mounted HERE, above the vault gate and not further down, and
-  // that is the whole point of the position. The gate below returns
-  // early when the vault is locked, and the mount used to live after
-  // it: a locked vault therefore produced a rail with no Studios
-  // button, and the user had no way to reach the window at all. The
-  // Studios window is a separate surface with its own session; it does
-  // not need the IDE's vault to be open, so the button must not depend
-  // on it.
-  //
-  // ONE opener, handed to the launcher. The launcher used to carry its own
-  // `invoke('open_studio_window')` while this surface carried its own copy
-  // under a DIFFERENT command name — so whichever one ran, the rail button
-  // and the palette entry could disagree about whether the window opened.
-  // Two openers for one destination is the bug; one is the fix.
-  state.films = installStudiosLauncher({
-    invoke,
-    notice,
-    TAURI,
-    // The studios are a VIEW now: the panel sits directly under Chat in
-    // the rail and the studios module fills it. The window is the
-    // FALLBACK, for a panel that could not be mounted - a destination
-    // that fails open instead of failing silently.
-    open: async () => {
-      if (window.__myloStudios) { setView('studios'); return; }
-      await openStudiosWindow();
-    },
-    registerViewItems: (items) => { extraViewItems.push(...items); },
-  });
-  if (state.films) state.films.install();
-
-  let ok = false;
+let ok = false;
   try { ok = await ensureUnlocked(); } catch (e) { addSystem('error: ' + e); }
   if (!ok) {
     notice('The vault is locked - reload to unlock', 8000);

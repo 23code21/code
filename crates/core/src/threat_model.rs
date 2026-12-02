@@ -594,8 +594,10 @@ impl ThreatModel {
     }
 
     pub fn stats(&self) -> ThreatModelStats {
-        let mut s = ThreatModelStats::default();
-        s.total = self.threats.len();
+        let mut s = ThreatModelStats {
+            total: self.threats.len(),
+            ..Default::default()
+        };
         for t in &self.threats {
             match t.status {
                 ThreatStatus::Mitigated => s.mitigated += 1,

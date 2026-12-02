@@ -65,7 +65,7 @@ use std::fmt;
 /// quote indistinguishable from the wrong tier's quote, which is exactly
 /// the confusion a customer disputes over money.
 ///
-/// The exact identifier string is read from `MILO_VIDEO_MODEL` when set,
+/// The exact identifier string is read from `CODE_VIDEO_MODEL` when set,
 /// because a tier released after this build must not be unusable. What
 /// this module guarantees is that whatever is configured is BOTH the
 /// string sent in the request AND the string the price is looked up
@@ -106,7 +106,7 @@ pub const RATE_LIMIT_RPS: u32 = 5;
 // sites and it was a SECOND definition of the same identity that
 // `ProviderIdentity::for_base_url` already derives from the host this
 // process actually calls — with a hard-coded terms URL where the derived
-// one reads `MILO_VIDEO_TERMS_URL`. Two constructors for one identity is the
+// one reads `CODE_VIDEO_TERMS_URL`. Two constructors for one identity is the
 // class of defect this module's own header is about: both are correct on
 // their own, nothing makes them agree, and the one an operator configures
 // is the one that would have kept saying Apiframe's terms.
@@ -153,7 +153,7 @@ pub const MODEL_TIERS: &[(&str, &str, &str)] = &[
 ///
 /// The default is ReAPI's ECONOMY tier, [`MODEL_ID_ECO`], which is what
 /// this deployment sells: cheaper, and 720p/1080p. The standard tier is
-/// one `MILO_VIDEO_MODEL` away, and because the table below selects the
+/// one `CODE_VIDEO_MODEL` away, and because the table below selects the
 /// CAPABILITY SET from the same string, switching tiers switches what the
 /// validator accepts in the same breath — an eco deployment cannot be
 /// asked for 480p, because 480p is not something the eco model does.
@@ -191,7 +191,7 @@ pub fn configured_tier() -> Option<&'static (&'static str, &'static str, &'stati
 /// the host actually being called.
 ///
 /// This default is the ReAPI API host and it is overridable with
-/// `MILO_VIDEO_BASE_URL`. It is a DEFAULT, not a verified fact: whoever
+/// `CODE_VIDEO_BASE_URL`. It is a DEFAULT, not a verified fact: whoever
 /// fills in `.env` confirms it against ReAPI's current documentation,
 /// because a build that submits to a URL nobody checked fails in the one
 /// place where failure costs money.
@@ -212,7 +212,7 @@ pub const DEFAULT_CDN_SUFFIX: &str = ".reapi.ai";
 ///
 /// ONE resolver, two callers: the provider adapter and the capability
 /// table. When they resolved independently, an operator who set
-/// `MILO_VIDEO_BASE_URL` got a provider pointed at one host and a
+/// `CODE_VIDEO_BASE_URL` got a provider pointed at one host and a
 /// disclosure naming another — the exact class of defect the identity
 /// work above exists to remove.
 pub fn configured_base_url() -> String {
@@ -285,7 +285,7 @@ impl ProviderIdentity {
     ///
     /// Derived from `configured_base_url()` rather than from the constant,
     /// so the disclosure and the traffic always agree: an operator who
-    /// points `MILO_VIDEO_BASE_URL` somewhere else gets an identity for
+    /// points `CODE_VIDEO_BASE_URL` somewhere else gets an identity for
     /// that host, not for the default one.
     pub fn current() -> Self {
         Self::for_base_url(&configured_base_url())
@@ -293,7 +293,7 @@ impl ProviderIdentity {
 
     /// The identity of a CONFIGURED endpoint.
     ///
-    /// This exists because `MILO_VIDEO_BASE_URL` is a real knob, and a
+    /// This exists because `CODE_VIDEO_BASE_URL` is a real knob, and a
     /// hard-coded identity turns that knob into a lie: point it at
     /// ByteDance's own Volcengine Ark and the overview would still tell
     /// the user that the reseller holds their money and that the
@@ -539,7 +539,7 @@ fn matches_label(host_or_domain: &str, label: &str) -> bool {
 /// documentation root — the reseller this deployment buys from — and the
 /// operator pins it to the exact Seedance page.
 pub fn configured_docs_url() -> String {
-    std::env::var("MILO_VIDEO_DOCS_URL")
+    std::env::var("CODE_VIDEO_DOCS_URL")
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
@@ -556,7 +556,7 @@ fn configured_terms_url(reseller: &str) -> String {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| format!("{reseller} - no terms URL configured (MILO_VIDEO_TERMS_URL)"))
+        .unwrap_or_else(|| format!("{reseller} - no terms URL configured (CODE_VIDEO_TERMS_URL)"))
 }
 
 /// The host of a base URL, lowercased, or an empty string if it will
@@ -758,7 +758,7 @@ pub struct UnsupportedParameter {
 pub struct ModelCapabilities {
     pub provider: ProviderIdentity,
     /// The model identifier that will ACTUALLY be sent, resolved from
-    /// `MILO_VIDEO_MODEL` at construction time.
+    /// `CODE_VIDEO_MODEL` at construction time.
     ///
     /// Carried on the capability table rather than read at each use site
     /// for one reason: the price lookup and the submit call must use the
@@ -1459,7 +1459,7 @@ mod reference_media_tests {
     fn the_refusal_names_the_variable_to_set() {
         let why = reference_media_reason();
         assert!(
-            why.contains("MILO_VIDEO_PUBLIC_MEDIA_BASE_URL"),
+            why.contains("CODE_VIDEO_PUBLIC_MEDIA_BASE_URL"),
             "the reason must name the remedy: {why}"
         );
     }
@@ -1609,3 +1609,4 @@ fn the_published_rate_card_matches_reapis_documented_numbers() {
         );
     }
 }
+

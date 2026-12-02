@@ -1165,6 +1165,7 @@ impl TaskMachine {
             if limit <= 0.0 {
                 0.0
             } else {
+                #[allow(clippy::cast_possible_truncation)]
                 ((used / limit) as f32).clamp(0.0, 1.0)
             }
         };

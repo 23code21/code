@@ -2126,8 +2126,10 @@ impl Transaction {
                 path: format!("{}: {e}", root.display()),
             })?;
         let registry = workspace_registry(&root)?;
-        let mut policy = TransactionPolicy::default();
-        policy.journal_dir = Some(default_journal_dir(&root));
+        let policy = TransactionPolicy {
+            journal_dir: Some(default_journal_dir(&root)),
+            ..Default::default()
+        };
 
         let now = Clock::System.now_unix();
         let mut warnings = Vec::new();

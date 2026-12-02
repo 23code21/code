@@ -47,10 +47,11 @@
 //     with a stable schema.
 
 use anyhow::Result;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use uuid::Uuid;
 
 use crate::deployment::{
     DeploymentArtifact, DeploymentEnvironment, DeploymentSpec, ProviderKind, RolloutStrategy,
@@ -1071,7 +1072,7 @@ pub async fn doctor(ctx: &CommandContext) -> Result<DoctorOutput, CommandError> 
 /// worth a great deal more care, and there is none.
 #[derive(Debug, Clone, Serialize)]
 pub struct VideoStudioReadinessOutput {
-    /// `true` when `MILO_VIDEO_API_KEY` resolves to a provider.
+    /// `true` when `CODE_VIDEO_API_KEY` resolves to a provider.
     pub provider_configured: bool,
     /// `ready` | `not_configured` | `misconfigured`.
     pub readiness: &'static str,
@@ -1806,6 +1807,332 @@ pub async fn shutdown(
 }
 
 // ============================================================================
+// Media Generation Commands (/picture, /video)
+// ============================================================================
+
+use crate::providers::{MediaRequest, MediaResult, MediaService, reserve_media_credits, settle_media_credits, estimate_media_cost};
+use crate::billing::SubscriptionTier;
+
+/// Input for media generation commands
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaGenerateInput {
+    /// The prompt for generation
+    pub prompt: String,
+    /// Optional negative prompt
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub negative_prompt: Option<String>,
+    /// Image: width in pixels (default 1024)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Image: height in pixels (default 1024)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Image: quality tier (ultra/pro)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality: Option<String>,
+    /// Video: duration in seconds (5 or 10)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_seconds: Option<u8>,
+    /// Video: resolution (480p, 720p, 1080p)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<String>,
+    /// Video: aspect ratio (16:9, 9:16, 1:1)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aspect_ratio: Option<String>,
+    /// Optional seed for reproducibility
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed: Option<i64>,
+    /// Idempotency key for retry safety
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub idempotency_key: Option<String>,
+}
+
+/// Output for media generation commands
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaGenerateOutput {
+    pub schema: u32,
+    pub command: String,
+    pub media_type: String, // "image" or "video"
+    pub url: String,
+    pub prompt: String,
+    pub model: String,
+    pub cost_credits: String, // Human-readable credits
+    pub cost_micros: u64,
+    pub metadata: serde_json::Value,
+    pub elapsed_ms: u64,
+}
+
+/// Generate image via /picture command
+pub async fn picture(
+    ctx: &CommandContext,
+    input: MediaGenerateInput,
+) -> Result<MediaGenerateOutput, CommandError> {
+    let started = Instant::now();
+    let kernel = ctx.kernel().ok_or(CommandError::SubsystemUnavailable { subsystem: "kernel" })?;
+    
+    // Get billing directory
+    let billing_dir = PathBuf::from(&kernel.config().pool.runtime_dir).join("billing");
+    
+    // Load user's subscription tier
+    let billing_state = crate::billing::load_state(&billing_dir).await;
+    let user_tier = SubscriptionTier::parse(&billing_state.subscription_tier).unwrap_or(SubscriptionTier::Free);
+    
+    // Build request
+    let request = MediaRequest::Image(crate::providers::ImageGenerationRequest {
+        prompt: input.prompt.clone(),
+        negative_prompt: input.negative_prompt,
+        width: input.width,
+        height: input.height,
+        steps: None,
+        guidance: None,
+        seed: input.seed,
+        idempotency_key: input.idempotency_key.clone(),
+        quality: match input.quality.as_deref() {
+            Some("pro") => crate::providers::ImageQuality::Pro,
+            _ => crate::providers::ImageQuality::Ultra,
+        },
+    });
+    
+    // Estimate cost
+    let estimated_cost = estimate_media_cost(&request);
+    
+    // Reserve credits
+    let run_id = format!("picture-{}", Uuid::new_v4());
+    let _reservation_id = reserve_media_credits(&billing_dir, &run_id, &user_tier, estimated_cost).await
+        .map_err(|e| CommandError::SubsystemFailed { subsystem: "billing", reason: format!("Credit reservation failed: {e}") })?;
+    
+    // Initialize media service
+    let media_service = MediaService::new()
+        .with_bfl(crate::providers::BflClient::new(
+            std::env::var("CODE_BFL_API_KEY").map_err(|_| CommandError::SubsystemUnavailable { 
+                subsystem: "BFL API key not configured" 
+            })?,
+            std::env::var("CODE_BFL_BASE_URL").ok(),
+        ).map_err(|e| CommandError::SubsystemFailed { subsystem: "bfl", reason: format!("BFL client error: {e}") })?);
+    
+    // Generate image
+    let result = media_service.generate(request).await
+        .map_err(|e| CommandError::SubsystemFailed { subsystem: "bfl", reason: format!("Image generation failed: {e}") })?;
+    
+    // Settle credits
+    let (actual_cost, url, metadata) = match result {
+        MediaResult::Image(img) => {
+            let actual_cost = img.cost_micros;
+            let url = img.url.clone();
+            settle_media_credits(&billing_dir, &run_id, actual_cost, &format!("image:{}", img.idempotency_key)).await
+                .map_err(|e| CommandError::SubsystemFailed { subsystem: "billing", reason: format!("Credit settlement failed: {e}") })?;
+            (actual_cost, url, serde_json::to_value(&img).unwrap_or_default())
+        }
+        MediaResult::Video(_) => unreachable!(),
+    };
+    
+    #[allow(clippy::cast_possible_truncation)]
+    let elapsed_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+    
+    Ok(MediaGenerateOutput {
+        schema: COMMAND_SCHEMA_VERSION,
+        command: "picture".into(),
+        media_type: "image".into(),
+        url,
+        prompt: input.prompt,
+        model: "flux-1.1-pro-ultra".into(),
+        cost_credits: format!("{:.2}", actual_cost as f64 / 100_000.0),
+        cost_micros: actual_cost,
+        metadata,
+        elapsed_ms,
+    })
+}
+
+/// Generate video via /video command
+pub async fn video(
+    ctx: &CommandContext,
+    input: MediaGenerateInput,
+) -> Result<MediaGenerateOutput, CommandError> {
+    let started = Instant::now();
+    let kernel = ctx.kernel().ok_or(CommandError::SubsystemUnavailable { subsystem: "kernel" })?;
+    
+    let billing_dir = PathBuf::from(&kernel.config().pool.runtime_dir).join("billing");
+    
+    let billing_state = crate::billing::load_state(&billing_dir).await;
+    let user_tier = SubscriptionTier::parse(&billing_state.subscription_tier).unwrap_or(SubscriptionTier::Free);
+    
+    // Video generation requires Pro tier or above
+    if !user_tier.allows_custom_models() {
+        return Err(CommandError::InvalidInput { 
+            reason: "Video generation requires Pro tier or higher".into() 
+        });
+    }
+    
+    let request = MediaRequest::Video(crate::providers::VideoGenerationRequest {
+        prompt: input.prompt.clone(),
+        negative_prompt: input.negative_prompt,
+        duration_seconds: input.duration_seconds,
+        resolution: input.resolution,
+        aspect_ratio: input.aspect_ratio,
+        seed: input.seed,
+        idempotency_key: input.idempotency_key.clone(),
+    });
+    
+    let estimated_cost = estimate_media_cost(&request);
+    
+    let run_id = format!("video-{}", Uuid::new_v4());
+    let _reservation_id = reserve_media_credits(&billing_dir, &run_id, &user_tier, estimated_cost).await
+        .map_err(|e| CommandError::SubsystemFailed { subsystem: "billing", reason: format!("Credit reservation failed: {e}") })?;
+    
+    let media_service = MediaService::new()
+        .with_byteplus(crate::providers::BytePlusClient::new(
+            std::env::var("CODE_BYTEPLUS_API_KEY").map_err(|_| CommandError::SubsystemUnavailable { 
+                subsystem: "BytePlus API key not configured" 
+            })?,
+            std::env::var("CODE_BYTEPLUS_BASE_URL").ok(),
+        ).map_err(|e| CommandError::SubsystemFailed { subsystem: "byteplus", reason: format!("BytePlus client error: {e}") })?);
+    
+    let result = media_service.generate(request).await
+        .map_err(|e| CommandError::SubsystemFailed { subsystem: "byteplus", reason: format!("Video generation failed: {e}") })?;
+    
+    let (actual_cost, url, metadata) = match result {
+        MediaResult::Video(vid) => {
+            let actual_cost = vid.cost_micros;
+            let url = vid.url.clone();
+            settle_media_credits(&billing_dir, &run_id, actual_cost, &format!("video:{}", vid.idempotency_key)).await
+                .map_err(|e| CommandError::SubsystemFailed { subsystem: "billing", reason: format!("Credit settlement failed: {e}") })?;
+            (actual_cost, url, serde_json::to_value(&vid).unwrap_or_default())
+        }
+        MediaResult::Image(_) => unreachable!(),
+    };
+    
+    #[allow(clippy::cast_possible_truncation)]
+    let elapsed_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+    
+    Ok(MediaGenerateOutput {
+        schema: COMMAND_SCHEMA_VERSION,
+        command: "video".into(),
+        media_type: "video".into(),
+        url,
+        prompt: input.prompt,
+        model: "doubao-seedance-2-5".into(),
+        cost_credits: format!("{:.2}", actual_cost as f64 / 100_000.0),
+        cost_micros: actual_cost,
+        metadata,
+        elapsed_ms,
+    })
+}
+
+/// Simple wrapper for /picture command - callable from Tauri without CommandContext
+pub async fn picture_simple(billing_dir: PathBuf, prompt: String) -> Result<String, String> {
+    let billing_state = crate::billing::load_state(&billing_dir).await;
+    let user_tier = SubscriptionTier::parse(&billing_state.subscription_tier).unwrap_or(SubscriptionTier::Free);
+
+    // Check tier
+    if !user_tier.allows_custom_models() {
+        return Err("Image generation requires Pro tier or higher".into());
+    }
+
+    let request = MediaRequest::Image(crate::providers::ImageGenerationRequest {
+        prompt: prompt.clone(),
+        negative_prompt: None,
+        width: Some(1024),
+        height: Some(1024),
+        steps: None,
+        guidance: None,
+        seed: None,
+        idempotency_key: Some(format!("picture-{}", Uuid::new_v4())),
+        quality: crate::providers::ImageQuality::Ultra,
+    });
+
+let estimated_cost = estimate_media_cost(&request);
+    let run_id = format!("picture-{}", Uuid::new_v4());
+    reserve_media_credits(&billing_dir, &run_id, &user_tier, estimated_cost).await
+        .map_err(|e| format!("Credit reservation failed: {e}"))?;
+ 
+    let media_service = MediaService::new()
+        .with_bfl(crate::providers::BflClient::new(
+            std::env::var("CODE_BFL_API_KEY").map_err(|_| "BFL API key not configured".to_string())?,
+            std::env::var("CODE_BFL_BASE_URL").ok(),
+        ).map_err(|e| format!("BFL client error: {e}"))?);
+ 
+    let result = media_service.generate(request).await
+        .map_err(|e| format!("Image generation failed: {e}"))?;
+
+    let (actual_cost, url, metadata) = match result {
+        MediaResult::Image(img) => {
+            let actual_cost = img.cost_micros;
+            let url = img.url.clone();
+            settle_media_credits(&billing_dir, &run_id, actual_cost, &format!("image:{}", img.idempotency_key)).await
+                .map_err(|e| format!("Credit settlement failed: {e}"))?;
+            (actual_cost, url, serde_json::to_value(&img).unwrap_or_default())
+        }
+        MediaResult::Video(_) => unreachable!(),
+    };
+
+    Ok(serde_json::to_string(&serde_json::json!({
+        "ok": true,
+        "url": url,
+        "prompt": prompt,
+        "model": "flux-1.1-pro-ultra",
+        "cost_credits": format!("{:.2}", actual_cost as f64 / 100_000.0),
+        "cost_micros": actual_cost,
+        "metadata": metadata,
+    })).unwrap_or_default())
+}
+
+/// Simple wrapper for /video command - callable from Tauri without CommandContext
+pub async fn video_simple(billing_dir: PathBuf, prompt: String) -> Result<String, String> {
+    let billing_state = crate::billing::load_state(&billing_dir).await;
+    let user_tier = SubscriptionTier::parse(&billing_state.subscription_tier).unwrap_or(SubscriptionTier::Free);
+
+    // Check tier
+    if !user_tier.allows_custom_models() {
+        return Err("Video generation requires Pro tier or higher".into());
+    }
+
+    let request = MediaRequest::Video(crate::providers::VideoGenerationRequest {
+        prompt: prompt.clone(),
+        negative_prompt: None,
+        duration_seconds: Some(5),
+        resolution: Some("720p".into()),
+        aspect_ratio: Some("16:9".into()),
+        seed: None,
+        idempotency_key: Some(format!("video-{}", Uuid::new_v4())),
+    });
+
+let estimated_cost = estimate_media_cost(&request);
+    let run_id = format!("video-{}", Uuid::new_v4());
+    reserve_media_credits(&billing_dir, &run_id, &user_tier, estimated_cost).await
+        .map_err(|e| format!("Credit reservation failed: {e}"))?;
+ 
+    let media_service = MediaService::new()
+        .with_byteplus(crate::providers::BytePlusClient::new(
+            std::env::var("CODE_BYTEPLUS_API_KEY").map_err(|_| "BytePlus API key not configured".to_string())?,
+            std::env::var("CODE_BYTEPLUS_BASE_URL").ok(),
+        ).map_err(|e| format!("BytePlus client error: {e}"))?);
+ 
+    let result = media_service.generate(request).await
+        .map_err(|e| format!("Video generation failed: {e}"))?;
+ 
+    let (actual_cost, url, metadata) = match result {
+        MediaResult::Video(vid) => {
+            let actual_cost = vid.cost_micros;
+            let url = vid.url.clone();
+            settle_media_credits(&billing_dir, &run_id, actual_cost, &format!("video:{}", vid.idempotency_key)).await
+                .map_err(|e| format!("Credit settlement failed: {e}"))?;
+            (actual_cost, url, serde_json::to_value(&vid).unwrap_or_default())
+        }
+        MediaResult::Image(_) => unreachable!(),
+    };
+
+    Ok(serde_json::to_string(&serde_json::json!({
+        "ok": true,
+        "url": url,
+        "prompt": prompt,
+        "model": "doubao-seedance-2-5",
+        "cost_credits": format!("{:.2}", actual_cost as f64 / 100_000.0),
+        "cost_micros": actual_cost,
+        "metadata": metadata,
+    })).unwrap_or_default())
+}
+
+// ============================================================================
 // HELPERS
 // ============================================================================
 
@@ -2356,3 +2683,4 @@ mod tests {
         assert_eq!(o.command_label(), "shutdown");
     }
 }
+

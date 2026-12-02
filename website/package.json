@@ -1,0 +1,20 @@
+{
+  "name": "code-website",
+  "version": "1.0.0",
+  "description": "code — Local-first autonomous engineering OS. Marketing & billing site.",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler pages dev public --binding STRIPE_SECRET_KEY --binding STRIPE_WEBHOOK_SECRET --binding GOOGLE_CLIENT_ID --binding GOOGLE_CLIENT_SECRET --binding CODE_API_URL",
+    "build": "node build.js",
+    "deploy": "npm run build && wrangler pages deploy public --project-name=code",
+    "deploy:preview": "npm run build && wrangler pages deploy public --project-name=code --branch=preview"
+  },
+  "dependencies": {
+    "@stripe/stripe-js": "^4.0.0",
+    "stripe": "^16.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.2025000.0",
+    "wrangler": "^3.80.0"
+  }
+}

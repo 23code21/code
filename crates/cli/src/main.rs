@@ -1,12 +1,13 @@
-// milo — the Milo command-line interface.
-// Copyright (c) Milo. All rights reserved.
+﻿// code â€” the code command-line interface.
+// Copyright (c) code. All rights reserved.
 //
-// A thin shell over `milo_core::commands`.
+#![allow(clippy::print_stderr, clippy::print_stdout)]
+// A thin shell over `code_core::commands`.
 //
 // Every subcommand is a translation from CLI args to
-// `milo_core::commands::Command`, followed by a call to
+// `code_core::commands::Command`, followed by a call to
 // `run_command(&ctx, cmd)` and a rendering of the result. The CLI
-// contains no business logic. All of it lives in `milo-core`.
+// contains no business logic. All of it lives in `code-core`.
 //
 // Why the delegation matters:
 //
@@ -25,24 +26,24 @@
 //   4. Every mutating subcommand honors `--dry-run`.
 //   5. Exit codes:
 //
-//          0  — success (the command's output reports `is_success()`)
-//          1  — runtime failure (the command ran but reported failure)
-//          2  — usage error (bad flags, missing arguments)
-//          3  — security gate refusal (kill switch, kernel shutdown,
+//          0  â€” success (the command's output reports `is_success()`)
+//          1  â€” runtime failure (the command ran but reported failure)
+//          2  â€” usage error (bad flags, missing arguments)
+//          3  â€” security gate refusal (kill switch, kernel shutdown,
 //               or a subsystem the command could not reach)
 //
 //   6. The kernel is booted lazily. Only the commands that need it
 //      pay the cost of booting it. `doctor` and `run --hermetic`
 //      do not.
-//   7. A shut-down kernel is visible in `milo status` and refused by
+//   7. A shut-down kernel is visible in `code status` and refused by
 //      every mutating command, via `CommandError::KernelShutdown`.
 //   8. Ctrl-C is caught. On interrupt, the kernel is shut down and
 //      the process exits with code 1.
 //
 // Subcommands:
 //
-//     milo version                       print the version
-//     milo commands                      list the product's slash commands from
+//     code version                       print the version
+//     code commands                      list the product's slash commands from
 //                                        the canonical registry the desktop's
 //                                        palette reads: grouped by section,
 //                                        with the argument template, the
@@ -50,58 +51,58 @@
 //                                        reason for every command that cannot
 //                                        run. `--json` emits the registry's
 //                                        own wire form.
-//     milo doctor                        run the Phase-1 exit gate
-//     milo status                        boot the kernel and print a snapshot
-//     milo run <intent>                  run the Phase-1 E2E proof (hermetic)
-//     milo run --real <intent>           run the Phase-1 E2E proof (real;
+//     code doctor                        run the Phase-1 exit gate
+//     code status                        boot the kernel and print a snapshot
+//     code run <intent>                  run the Phase-1 E2E proof (hermetic)
+//     code run --real <intent>           run the Phase-1 E2E proof (real;
 //                                        RealPipeline + --provider)
-//     milo vm start <name>               start a VM in the pool
-//     milo deploy <service> <revision>   deploy an artifact
-//     milo sre tick                      advance the SRE engine by one tick
-//     milo bench [--provider P]          run the mock-component benchmark suite
-//     milo bench-real [--provider P]     run the builtin corpus through the
+//     code vm start <name>               start a VM in the pool
+//     code deploy <service> <revision>   deploy an artifact
+//     code sre tick                      advance the SRE engine by one tick
+//     code bench [--provider P]          run the mock-component benchmark suite
+//     code bench-real [--provider P]     run the builtin corpus through the
 //                                        real agent (writes docs/verification/)
-//     milo sbom                          export a CycloneDX SBOM for the
+//     code sbom                          export a CycloneDX SBOM for the
 //                                        workspace lockfiles (writes
 //                                        docs/verification/)
-//     milo iac [--file P]…              validate IaC files (Dockerfile,
+//     code iac [--file P]â€¦              validate IaC files (Dockerfile,
 //                                        Compose, K8s, Terraform)
-//     milo migration --spec S            run a DB migration spec against an
+//     code migration --spec S            run a DB migration spec against an
 //                                        isolated temp SQLite DB (writes
 //                                        docs/verification/)
-//     milo exec <prompt>                 run the agent on a prompt
-//     milo orchestrate <prompt>          run the multi-role pipeline
-//     milo index <rebuild|clear>         manage the repository index
-//     milo find <query>                  search the repository index
-//     milo tests <build|verify|show|stale>
+//     code exec <prompt>                 run the agent on a prompt
+//     code orchestrate <prompt>          run the multi-role pipeline
+//     code index <rebuild|clear>         manage the repository index
+//     code find <query>                  search the repository index
+//     code tests <build|verify|show|stale>
 //                                        manage the test graph (D04)
-//     milo impact <file>...              select the tests a change can
+//     code impact <file>...              select the tests a change can
 //                                        affect and print the commands
 //                                        that run them (F03); fails
 //                                        closed on an unbounded change
-//     milo critic <diff|->               review a diff with the critic
-//     milo replay <run_id>               replay a recorded trajectory run
-//     milo skills [--show <name>]        list skill packs or render one
-//     milo review [--show <id>|--decide <id>|--execute <id> --yes|...]
+//     code critic <diff|->               review a diff with the critic
+//     code replay <run_id>               replay a recorded trajectory run
+//     code skills [--show <name>]        list skill packs or render one
+//     code review [--show <id>|--decide <id>|--execute <id> --yes|...]
 //                                        list, show, submit, decide, or execute reviews
-//     milo prune [--keep N]             drop oldest decided reviews
+//     code prune [--keep N]             drop oldest decided reviews
 //                                        (pending never touched)
-//     milo sched <list|add|remove|run-once>
+//     code sched <list|add|remove|run-once>
 //                                        local-first time triggers for the review queue
-//     milo docs                          export a Markdown governance
+//     code docs                          export a Markdown governance
 //                                        bundle (writes docs/verification/)
-//     milo coverage --mission M --evidence E
+//     code coverage --mission M --evidence E
 //                                        requirements-to-evidence matrix
 //                                        (writes docs/verification/)
-//     milo regress                       run cargo test and analyze for
+//     code regress                       run cargo test and analyze for
 //                                        regressions (exit 1 on regression)
-//     milo tx <status|show|journal|leases|recover|rollback|rebase|gc>
+//     code tx <status|show|journal|leases|recover|rollback|rebase|gc>
 //                                        the edit-transaction layer
 //                                        (leases, base hashes, crash
 //                                        recovery, undo). `recover` and
 //                                        `rollback` mutate the workspace
 //                                        and honour --dry-run.
-//     milo shutdown                      drain and shut down the kernel
+//     code shutdown                      drain and shut down the kernel
 //
 // Global flags:
 //
@@ -122,20 +123,20 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
-use milo_cli::ProviderChoice as LibProviderChoice;
-use milo_cli::{
+use code_cli::ProviderChoice as LibProviderChoice;
+use code_cli::{
     BenchArgs as LibBenchArgs, BenchRealArgs as LibBenchRealArgs, CoverageArgs as LibCoverageArgs,
     IacArgs as LibIacArgs, MigrationArgs as LibMigrationArgs, SbomArgs as LibSbomArgs,
     ThresholdArgs as LibThresholdArgs,
 };
-use milo_core::commands::{
+use code_core::commands::{
     run_command, BackendArg, Command as CoreCommand, CommandContext, CommandError, CommandOutput,
     EnvironmentArg, ProviderArg, StrategyArg,
 };
-use milo_core::deployment::{DeploymentConfig, DeploymentEngine};
-use milo_core::kernel::{KernelConfig, MiloKernel};
-use milo_core::microvm_orchestrator::VmPool;
-use milo_core::real_pipeline::RealPipeline;
+use code_core::deployment::{DeploymentConfig, DeploymentEngine};
+use code_core::kernel::{KernelConfig, MiloKernel};
+use code_core::microvm_orchestrator::VmPool;
+use code_core::real_pipeline::RealPipeline;
 use tracing::{debug, error};
 use tracing_subscriber::EnvFilter;
 
@@ -154,9 +155,9 @@ const EXIT_GATE: u8 = 3;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "milo",
+    name = "code",
     version,
-    about = "Milo — Local-first autonomous engineering OS.",
+    about = "code — Local-first autonomous engineering OS.",
     long_about = None,
     disable_help_subcommand = false,
     propagate_version = true,
@@ -195,14 +196,14 @@ enum Sub {
     Version,
 
     /// List the product's slash commands, from the canonical command
-    /// registry — the same table the desktop's command palette reads.
+    /// registry â€” the same table the desktop's command palette reads.
     ///
     /// The listing is grouped by the registry's section order, shows
     /// the argument template of every command that takes one, and
     /// states the availability of every command: a command that cannot
     /// run is printed WITH the registry's own reason for it.
     ///
-    /// `--json` emits the registry's wire form verbatim — the same
+    /// `--json` emits the registry's wire form verbatim â€” the same
     /// array the desktop's palette receives, `ok` and `reason`
     /// included.
     Commands,
@@ -231,17 +232,17 @@ enum Sub {
     /// Run the Phase-1 end-to-end autonomy proof.
     Run {
         /// Use the real pipeline (`RealPipeline`: real
-        /// `MissionCompiler` → `MissionGate` → `TaskRunner` →
-        /// `cargo build` → `cargo test` → security scan → evidence
+        /// `MissionCompiler` â†’ `MissionGate` â†’ `TaskRunner` â†’
+        /// `cargo build` â†’ `cargo test` â†’ security scan â†’ evidence
         /// chain). The provider comes from `--provider` (default
         /// `local` = Ollama; `turbo`/`spark`/`moonshot`/`free` read
-        /// their `MILO_*_KEY` env vars).
+        /// their `code_*_KEY` env vars).
         #[arg(long)]
         real: bool,
 
         /// Model provider for `--real`. Ignored for hermetic runs.
         /// `local` needs no key; every cloud choice fails with a
-        /// precise error when its `MILO_*_KEY` is unset or empty
+        /// precise error when its `code_*_KEY` is unset or empty
         /// (free gateways additionally require loopback for an
         /// empty key).
         #[arg(long, value_enum, default_value_t = ModelChoice::Local)]
@@ -305,18 +306,18 @@ enum Sub {
 
     /// Run the mock-component benchmark suite (`benchmarks::BenchRunner`).
     /// Reachable again since R2: `cmd_bench` was orphaned (no `Sub`
-    /// variant). Writes `.milo/bench_last.json`, optionally compares
+    /// variant). Writes `.code/bench_last.json`, optionally compares
     /// against `--baseline`.
     Bench(BenchCliArgs),
 
     /// Run the compiled-in corpus (`BenchCorpus::builtin`) through the
     /// REAL agent stack and store the JSON report under
     /// `docs/verification/`. R2 eval-lab slice: measures the agent, not
-    /// components. Costs real model calls — see `cmd_bench_real`.
+    /// components. Costs real model calls â€” see `cmd_bench_real`.
     BenchReal(BenchRealCliArgs),
 
     /// Export a CycloneDX SBOM for the workspace's lockfiles and store
-    /// it under `docs/verification/`. Inventory only — exit 0 on
+    /// it under `docs/verification/`. Inventory only â€” exit 0 on
     /// success regardless of dependency health.
     Sbom(SbomCliArgs),
 
@@ -332,7 +333,7 @@ enum Sub {
     /// against the bytes on disk. Exit 0 only when all of it holds; exit
     /// 1 on any failure; refuse to run without trusted keys, because a
     /// bundle whose signatures were not checked is not verified.
-    Evidence(milo_cli::EvidenceCliArgs),
+    Evidence(code_cli::EvidenceCliArgs),
 
     /// Run the production-hardening audits over this checkout:
     /// the `unsafe` allowlist, the kill-switch execution gate, and a
@@ -346,81 +347,81 @@ enum Sub {
     Iac(IacCliArgs),
 
     /// Run a DB migration spec against an isolated temporary SQLite
-    /// database (up → seed → invariants → down → schema-equality
+    /// database (up â†’ seed â†’ invariants â†’ down â†’ schema-equality
     /// proof). Offline, never touches a production database. Exit 1
     /// when the spec runs but fails; usage errors are exit 2.
     Migration(MigrationCliArgs),
 
     /// Run the agent on a prompt (single-task WiredAgentV2 pipeline).
     /// Needs a provider: `local` = Ollama, cloud choices need their
-    /// `MILO_*_KEY`.
-    Exec(milo_cli::ExecArgs),
+    /// `code_*_KEY`.
+    Exec(code_cli::ExecArgs),
 
     /// Run the multi-role orchestrator pipeline on a prompt.
-    Orchestrate(milo_cli::OrchestrateArgs),
+    Orchestrate(code_cli::OrchestrateArgs),
 
     /// Rebuild or clear the repository index.
-    Index(milo_cli::IndexArgs),
+    Index(code_cli::IndexArgs),
 
     /// Search the repository index.
-    Find(milo_cli::FindArgs),
+    Find(code_cli::FindArgs),
 
     /// Manage the test graph: `build` indexes the workspace's tests and
     /// writes the graph, `verify` re-checks the stored content hash,
     /// `show` reports what the graph knows, `stale` compares the stored
     /// digests against the tree. Exit 1 when `stale` finds drift.
-    Tests(milo_cli::TestsArgs),
+    Tests(code_cli::TestsArgs),
 
     /// Select the tests a change can affect and print the commands that
     /// run them. Fails closed: a change whose blast radius cannot be
     /// bounded produces a full-suite plan and exit 1, never a quietly
     /// smaller one. `--fail-open` downgrades that to a warning, and is
     /// named for what it does.
-    Impact(milo_cli::ImpactArgs),
+    Impact(code_cli::ImpactArgs),
 
     /// Review a diff with the critic (optionally model-backed).
-    Critic(milo_cli::CriticArgs),
+    Critic(code_cli::CriticArgs),
 
     /// Replay a recorded trajectory run.
-    Replay(milo_cli::ReplayArgs),
+    Replay(code_cli::ReplayArgs),
 
     /// List skill packs, or render one skill (`--show <name>`).
     /// Exit 0 in all non-error cases (inventory, not verdict).
-    Skills(milo_cli::SkillsArgs),
+    Skills(code_cli::SkillsArgs),
 
     /// Review queue over parallel workstreams: list, show, submit,
     /// decide (`--decide <id> --accept|--modify|--discard`), or
     /// execute a recorded decision (`--execute <id> --yes`: merge,
-    /// worktree removal, or requeue — ticketed + hash-evidenced).
+    /// worktree removal, or requeue â€” ticketed + hash-evidenced).
     /// Decisions are records, not merges (see `cmd_review`).
-    Review(milo_cli::ReviewArgs),
+    Review(code_cli::ReviewArgs),
 
     /// Drop the oldest decided review items (GC for the 256-item cap).
     /// Pending items are never touched. Inventory maintenance.
-    Prune(milo_cli::PruneArgs),
+    Prune(code_cli::PruneArgs),
 
     /// Local-first time triggers feeding the review queue
     /// (`list`, `add --cron C --task T`, `remove <id>`,
-    /// `run-once`). Time triggers only — no webhooks, no cloud.
-    Sched(milo_cli::SchedArgs),
+    /// `run-once`). Time triggers only â€” no webhooks, no cloud.
+    Sched(code_cli::SchedArgs),
 
     /// Export a Markdown governance bundle (threat model + review
     /// queue, plus `--evidence E` for one evidence snapshot) and
-    /// store it under `docs/verification/`. Inventory only —
+    /// store it under `docs/verification/`. Inventory only â€”
     /// exit 0 on success.
-    Docs(milo_cli::DocsArgs),
+    Docs(code_cli::DocsArgs),
 
     /// Join a Mission file with an evidence snapshot into a
     /// requirements-to-evidence coverage matrix
     /// (`--mission M --evidence E`). Offline, no model calls.
-    /// Inventory only — exit 0 on success.
-    Coverage(milo_cli::CoverageArgs),
+    /// Inventory only â€” exit 0 on success.
+    Coverage(code_cli::CoverageArgs),
 
     /// Score an evidence snapshot against an explicit proof threshold
     /// (`--evidence E [--policy standard|advisory|severity]`).
-    /// Exits non-zero when the bar is not met — unlike `coverage`,
+    /// Exits non-zero when the bar is not met â€” unlike `coverage`,
     /// which is an inventory and always exits 0.
-    Threshold(milo_cli::ThresholdArgs),
+    Threshold(code_cli::ThresholdArgs),
 
     /// Inspect and operate the credit ledger that meters paid runs
     /// (`status`, `verify`, `quote`, `grant`, `reap`).
@@ -430,35 +431,35 @@ enum Sub {
     /// integrity job can gate on it. `quote` prices a hypothetical run
     /// at the same policy the run paths enforce, so "can I afford
     /// this" can be asked before a run is refused for it.
-    Credits(milo_cli::CreditsArgs),
+    Credits(code_cli::CreditsArgs),
 
     /// Inspect and drive the edit-transaction layer
-    /// (`milo_core::edit_tx`: leases, base hashes, crash recovery,
+    /// (`code_core::edit_tx`: leases, base hashes, crash recovery,
     /// rollback).
     ///
     /// `status` and `leases` are read-only. `recover` is the action to
-    /// run after a crash — it reclaims expired leases and rolls back
+    /// run after a crash â€” it reclaims expired leases and rolls back
     /// interrupted transactions. `rollback` undoes a committed
     /// transaction from its own before-image. `gc` reclaims storage.
-    Tx(milo_cli::TxArgs),
+    Tx(code_cli::TxArgs),
 
     /// Operator surface for the Video Studio: provider health, the
     /// verified capability table, the provider rate card, the financial
     /// report and the crash reconciler. `status`, `prices` and `reap`
     /// need no secret; `report` and `reconcile` read encrypted job data
     /// and take a master password.
-    Video(milo_cli::VideoArgs),
+    Video(code_cli::VideoArgs),
 
     /// Run the local test suite and analyze it for regressions
     /// (`cargo test`, deterministic detector). Exit 1 on
     /// regression. The `--provider` flag is accepted but unused
     /// (model-free path; see `cmd_regress`).
-    Regress(milo_cli::RegressArgs),
+    Regress(code_cli::RegressArgs),
 
     /// Drain and shut down the kernel.
     Shutdown {
         /// Reason. Recorded in the kernel's shutdown reason.
-        #[arg(long, default_value = "milo shutdown")]
+        #[arg(long, default_value = "code shutdown")]
         reason: String,
     },
 }
@@ -555,9 +556,9 @@ struct SbomCliArgs {
     out: String,
 }
 
-/// `milo release <sub>` — sign and verify shipped release artifacts.
+/// `code release <sub>` â€” sign and verify shipped release artifacts.
 ///
-/// The user-facing surface of `milo_core::hardening::release_signing`.
+/// The user-facing surface of `code_core::hardening::release_signing`.
 /// It exists so a download can be checked with the shipped binary
 /// itself, offline, without trusting the host that served it.
 #[derive(Debug, clap::Args)]
@@ -566,7 +567,7 @@ struct ReleaseCliArgs {
     sub: ReleaseSub,
 }
 
-/// `milo hardening` — the production-gate audits.
+/// `code hardening` â€” the production-gate audits.
 #[derive(Debug, clap::Args)]
 struct HardeningAuditCliArgs {
     /// Repository root to audit.
@@ -577,7 +578,7 @@ struct HardeningAuditCliArgs {
     #[arg(long, default_value_t = false)]
     write: bool,
     /// Sign the report with this key (64 hex chars) or
-    /// `MILO_SIGNING_KEY`. An unsigned report is still written; the
+    /// `code_SIGNING_KEY`. An unsigned report is still written; the
     /// signature is what proves the verdict was not edited by hand.
     #[arg(long, default_value = "")]
     key: String,
@@ -593,7 +594,7 @@ enum ReleaseSub {
     ///
     /// The manifest commits to the exact SET of files present, so a
     /// later verification detects an ADDED file as well as a modified
-    /// one. Requires `--key` (64 hex chars) unless `MILO_SIGNING_KEY` is
+    /// one. Requires `--key` (64 hex chars) unless `code_SIGNING_KEY` is
     /// set; with `--generate` and no key, a fresh key is minted.
     ///
     /// `disable_version_flag` is not cosmetic: the top-level command
@@ -607,7 +608,7 @@ enum ReleaseSub {
         #[arg(long, default_value = ".")]
         dir: PathBuf,
         /// Signing key as 64 hex characters. Falls back to
-        /// `MILO_SIGNING_KEY`.
+        /// `code_SIGNING_KEY`.
         #[arg(long, default_value = "")]
         key: String,
         /// Mint a key when none is supplied. The secret half goes to
@@ -616,7 +617,7 @@ enum ReleaseSub {
         #[arg(long, default_value_t = false)]
         generate: bool,
         /// Product name recorded in the manifest.
-        #[arg(long, default_value = "milo")]
+        #[arg(long, default_value = "code")]
         product: String,
         /// Version recorded in the manifest.
         #[arg(long, default_value = "0.0.0-dev")]
@@ -635,7 +636,7 @@ enum ReleaseSub {
     /// Verify a signed release directory against trusted public keys.
     ///
     /// Checks the signature, every artifact's digest and size, AND that
-    /// no file in the directory is absent from the manifest — the last
+    /// no file in the directory is absent from the manifest â€” the last
     /// is what catches a planted binary sitting next to a legitimately
     /// signed one. Exit 1 on any mismatch, 2 on usage error.
     Verify {
@@ -646,7 +647,7 @@ enum ReleaseSub {
         #[arg(long, default_value = "")]
         manifest: String,
         /// Trusted public key, 64 hex characters. Repeatable. Falls
-        /// back to `MILO_TRUSTED_KEYS` (comma-separated).
+        /// back to `code_TRUSTED_KEYS` (comma-separated).
         #[arg(long, value_name = "HEX", default_value = "")]
         trust: Vec<String>,
     },
@@ -661,7 +662,7 @@ enum ReleaseSub {
     /// Print the public key derived from a signing key.
     PublicKey {
         /// Signing key as 64 hex characters. Falls back to
-        /// `MILO_SIGNING_KEY`.
+        /// `code_SIGNING_KEY`.
         #[arg(long, default_value = "")]
         key: String,
     },
@@ -755,12 +756,12 @@ enum ModelChoice {
     Free,
 }
 
-fn build_llm_provider(choice: ModelChoice) -> anyhow::Result<milo_core::llm::Provider> {
-    // P0 — single canonical provider path: reuse the existing explicit
+fn build_llm_provider(choice: ModelChoice) -> anyhow::Result<code_core::llm::Provider> {
+    // P0 â€” single canonical provider path: reuse the existing explicit
     // `map_provider_choice` (no second mapping table) and delegate to
-    // `milo_cli::build_provider`. No provider-building logic lives here;
+    // `code_cli::build_provider`. No provider-building logic lives here;
     // drift warnings + provenance stay in one definition.
-    milo_cli::build_provider(map_provider_choice(choice)).map_err(|e| anyhow::anyhow!("{e:#}"))
+    code_cli::build_provider(map_provider_choice(choice)).map_err(|e| anyhow::anyhow!("{e:#}"))
 }
 
 impl From<ProviderCli> for ProviderArg {
@@ -820,41 +821,42 @@ impl From<BackendCli> for BackendArg {
 /// The CLI's command, with the product's slash commands attached to
 /// its help.
 ///
-/// `milo help`, `milo --help` and `milo -h` all answer "what can I
-/// type?" from the canonical registry — the same table the desktop's
-/// palette reads — so the terminal and the app cannot disagree about
+/// `code help`, `code --help` and `code -h` all answer "what can I
+/// type?" from the canonical registry â€” the same table the desktop's
+/// palette reads â€” so the terminal and the app cannot disagree about
 /// which commands exist and which of them work.
 ///
 /// Clap's own subcommand list stays above it: that is this binary's
-/// control plane (`milo_core::commands::Command`), and the registry is
+/// control plane (`code_core::commands::Command`), and the registry is
 /// the product's slash commands. Two surfaces, one help.
 ///
 /// The helper exists so a test can check the wiring without spawning
 /// a process.
 fn cli_command() -> clap::Command {
-    let listing = milo_cli::help_listing();
+    let listing = code_cli::help_listing();
     Cli::command()
         .after_help(listing.clone())
         .after_long_help(listing)
 }
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 4)]
+#[allow(clippy::print_stderr)]
 async fn main() -> ExitCode {
     // The `.env` the setup tells the user to copy. Loaded before anything
     // reads a setting, because a file nobody reads is a file that does not
     // exist. The process environment still wins over it.
-    let _ = milo_core::env_file::load();
+    let _ = code_core::env_file::load();
 
     // 0. Crash reporting first: a later panic must leave a record.
-    //    Best effort — never breaks the boot it observes.
-    milo_cli::install_crash_hook();
+    //    Best effort â€” never breaks the boot it observes.
+    code_cli::install_crash_hook();
 
     // 1. Parse. Clap handles `--help` and `--version` internally.
     //
     //    The help carries the product's slash commands, so the
-    //    registry is read BEFORE the parse: `milo help`, `milo --help`
-    //    and `milo -h` all answer "what can I type?" from the same
-    //    table the desktop's palette reads — the same rows, the same
+    //    registry is read BEFORE the parse: `code help`, `code --help`
+    //    and `code -h` all answer "what can I type?" from the same
+    //    table the desktop's palette reads â€” the same rows, the same
     //    availability, the same reasons. Clap's own subcommand list
     //    stays above it: that is this binary's control plane, and the
     //    registry is the product's.
@@ -869,7 +871,7 @@ async fn main() -> ExitCode {
     };
     // 2. Install the tracing subscriber. Logs to stderr.
     if let Err(e) = install_tracing(&cli.log) {
-        eprintln!("milo: failed to install tracing subscriber: {e}");
+        eprintln!("code: failed to install tracing subscriber: {e}");
         return ExitCode::from(EXIT_USAGE);
     }
 
@@ -878,10 +880,10 @@ async fn main() -> ExitCode {
         Ok(code) => code,
         Err(e) => {
             // Dispatch errors chain library failures whose messages may
-            // quote tool outputs — redact like every display surface.
-            let msg = milo_cli::redact(&format!("{e:#}"));
+            // quote tool outputs â€” redact like every display surface.
+            let msg = code_cli::redact(&format!("{e:#}"));
             error!("{msg}");
-            eprintln!("milo: {msg}");
+            eprintln!("code: {msg}");
             ExitCode::from(classify_exit(&e))
         }
     }
@@ -905,24 +907,24 @@ fn install_tracing(level: &str) -> anyhow::Result<()> {
 }
 
 // ============================================================================
-// DISPATCH — two-tier routing contract (P1, honest record)
+// DISPATCH â€” two-tier routing contract (P1, honest record)
 //
-// Tier 1 — kernel-routed (`CoreCommand` → `run_command`): Doctor, Run
+// Tier 1 â€” kernel-routed (`CoreCommand` â†’ `run_command`): Doctor, Run
 // (non-real), Status, Deploy, VmStart, SreTick, Shutdown. Status/
 // Deploy/Vm/Sre/Shutdown boot the kernel from `--root`; Doctor/Run
 // run kernel-less (`CommandContext::empty()`). All share the command
 // surface and its typed errors (see `uses_global_root` for the exact
 // `--root` semantics).
 //
-// Tier 2 — library-direct (`milo_cli::cmd_*`, no kernel): Bench,
+// Tier 2 â€” library-direct (`code_cli::cmd_*`, no kernel): Bench,
 // BenchReal, Sbom, Iac, Migration, Exec, Orchestrate, Index, Find, Critic,
 // Replay, Skills, Review, Prune, Sched, Docs, Coverage, Regress.
 // Offline inventory/analysis tools (bench/sbom/iac/migration/index/find/...)
 // intentionally need no kernel. The agent entry points
 // (Exec/Orchestrate) build their own `TaskMachine` + agent pipeline
-// instead of going through Mission/MissionGate — a known
+// instead of going through Mission/MissionGate â€” a known
 // consolidation gap (see STATUS.md): unifying them under the
-// canonical Mission → Gate → Ticket → Executor chain is an open
+// canonical Mission â†’ Gate â†’ Ticket â†’ Executor chain is an open
 // R-item requiring proof, not a blind reroute in this pass.
 // ============================================================================
 
@@ -930,7 +932,7 @@ fn install_tracing(level: &str) -> anyhow::Result<()> {
 // `Doctor`/`Run` run kernel-less (`CommandContext::empty()` on CWD/a
 // temp project); Tier-2 library commands resolve their own
 // `--workspace`. Written WITHOUT a wildcard arm: adding a `Sub`
-// variant breaks compilation here until its tier is decided — a new
+// variant breaks compilation here until its tier is decided â€” a new
 // command must never silently inherit (or lose) `--root`.
 fn uses_global_root(cmd: &Sub) -> bool {
     match cmd {
@@ -971,7 +973,7 @@ fn uses_global_root(cmd: &Sub) -> bool {
 }
 
 async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
-    // `version` is handled entirely by the CLI — no kernel, no
+    // `version` is handled entirely by the CLI â€” no kernel, no
     // command surface. It is the fastest possible path.
     if let Sub::Version = cli.command {
         return print_version(cli.json);
@@ -980,9 +982,9 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
     // The doctor's own flags, the same shape: a CLI-only surface that
     // boots no kernel and has no `CoreCommand` variant.
     //
-    // The core's CLI documents `milo doctor [--json] [--quiet]
+    // The core's CLI documents `code doctor [--json] [--quiet]
     // [--workspace PATH]` and implements all three, but clap's variant
-    // had NO FLAGS AT ALL — so they were rejected before the core was ever
+    // had NO FLAGS AT ALL â€” so they were rejected before the core was ever
     // asked. With none of them the typed command surface runs, exactly as
     // before; with any of them the core's own doctor runs, because that
     // is the implementation that honours them.
@@ -991,19 +993,19 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
         quiet,
         workspace,
     } = &cli.command
-    {
+{
         if *json || *quiet || workspace.is_some() {
-            return milo_core::cli::run_doctor(*json, *quiet, workspace.clone())
+            return code_core::cli::run_doctor(*json, *quiet, workspace.clone())
                 .await
                 // The core returns an i32 exit code; `ExitCode` is built
                 // from a u8.
-                .map(|code| ExitCode::from(code as u8));
+                .map(|code| ExitCode::from(u8::try_from(code).unwrap_or(255)));
         }
     }
 
     // Honest-flag rule (same pattern as the inert `--no-capabilities`
     // warns): `--root` only roots kernel-booted commands. Everywhere
-    // else it would be silently ignored — say so once on stderr, so
+    // else it would be silently ignored â€” say so once on stderr, so
     // `--json` on stdout stays machine-clean. Warn BEFORE resolving:
     // a bad `--root` must not fail commands that never use it.
     if cli.root.is_some() && !uses_global_root(&cli.command) {
@@ -1014,7 +1016,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
 
     // Dry-run interception. A dry run never boots the kernel and
     // never calls the command surface. It resolves the root for
-    // display (a bad `--root` still fails loudly — the dry run
+    // display (a bad `--root` still fails loudly â€” the dry run
     // claims that root).
     if cli.dry_run {
         let root = resolve_root(&cli)?;
@@ -1024,20 +1026,20 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
     // The product's slash commands, read from the canonical registry.
     //
     // This is the CLI's second command surface and it is NOT the one
-    // clap lists: `milo --help` shows this binary's subcommands (the
+    // clap lists: `code --help` shows this binary's subcommands (the
     // kernel control plane), while the registry holds the PRODUCT's
-    // slash commands — the ones a user types into a chat. Both are
+    // slash commands â€” the ones a user types into a chat. Both are
     // needed and neither replaces the other.
     //
-    // The rows come from `milo_core::command_registry`, the same
+    // The rows come from `code_core::command_registry`, the same
     // table the desktop's palette reads, so the terminal and the app
     // cannot answer "can this run?" differently. No kernel, no
     // workspace, no provider: the registry is a pure table.
     if let Sub::Commands = &cli.command {
-        return Ok(ExitCode::from(milo_cli::cmd_commands(cli.json)?));
+        return Ok(ExitCode::from(code_cli::cmd_commands(cli.json)?));
     }
 
-    // Benchmarks run on the `milo-cli` library paths directly — they
+    // Benchmarks run on the `code-cli` library paths directly â€” they
     // need no kernel and no `CoreCommand` variant. (R2: `cmd_bench`
     // was orphaned; both stacks are reachable again from here.)
     if let Sub::Bench(a) = &cli.command {
@@ -1046,7 +1048,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
             provider: map_provider_choice(a.provider),
             baseline: a.baseline.clone(),
         };
-        return match milo_cli::cmd_bench(args, cli.json).await {
+        return match code_cli::cmd_bench(args, cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("bench: {e:#}")),
         };
@@ -1062,7 +1064,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
             transcripts: a.transcripts,
             suite_timeout_secs: a.suite_timeout_secs,
         };
-        return match milo_cli::cmd_bench_real(args, cli.json).await {
+        return match code_cli::cmd_bench_real(args, cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("bench-real: {e:#}")),
         };
@@ -1072,20 +1074,20 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
             workspace: a.workspace.clone(),
             out: a.out.clone(),
         };
-        return match milo_cli::cmd_sbom(args, cli.json).await {
+        return match code_cli::cmd_sbom(args, cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("sbom: {e:#}")),
         };
     }
     if let Sub::Evidence(a) = &cli.command {
         let code = match &a.sub {
-            milo_cli::EvidenceSub::Verify(v) => {
-                let lib = milo_cli::EvidenceVerifyArgs {
+            code_cli::EvidenceSub::Verify(v) => {
+                let lib = code_cli::EvidenceVerifyArgs {
                     dir: v.dir.clone(),
                     trust: v.trust.clone(),
                     json: v.json,
                 };
-                milo_cli::cmd_evidence_verify(lib).await?
+                code_cli::cmd_evidence_verify(lib).await?
             }
         };
         return Ok(ExitCode::from(code));
@@ -1103,7 +1105,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
                 profile,
                 toolchain,
             } => {
-                let lib = milo_cli::ReleaseSignArgs {
+                let lib = code_cli::ReleaseSignArgs {
                     dir: dir.clone(),
                     key: key.clone(),
                     generate: *generate,
@@ -1114,7 +1116,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
                     toolchain: toolchain.clone(),
                     json,
                 };
-                match milo_cli::cmd_release_sign(lib).await {
+                match code_cli::cmd_release_sign(lib).await {
                     Ok(code) => Ok(ExitCode::from(code)),
                     Err(e) => Err(anyhow::anyhow!("release sign: {e:#}")),
                 }
@@ -1125,35 +1127,35 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
                 trust,
                 ..
             } => {
-                let lib = milo_cli::ReleaseVerifyArgs {
+                let lib = code_cli::ReleaseVerifyArgs {
                     dir: dir.clone(),
                     manifest: manifest.clone(),
                     trust: trust.clone(),
                     json,
                 };
-                match milo_cli::cmd_release_verify(lib).await {
+                match code_cli::cmd_release_verify(lib).await {
                     Ok(code) => Ok(ExitCode::from(code)),
                     Err(e) => Err(anyhow::anyhow!("release verify: {e:#}")),
                 }
             }
-            ReleaseSub::Keygen => match milo_cli::cmd_release_keygen(json) {
+            ReleaseSub::Keygen => match code_cli::cmd_release_keygen(json) {
                 Ok(code) => Ok(ExitCode::from(code)),
                 Err(e) => Err(anyhow::anyhow!("release keygen: {e:#}")),
             },
-            ReleaseSub::PublicKey { key } => match milo_cli::cmd_release_public_key(key, json) {
+            ReleaseSub::PublicKey { key } => match code_cli::cmd_release_public_key(key, json) {
                 Ok(code) => Ok(ExitCode::from(code)),
                 Err(e) => Err(anyhow::anyhow!("release public-key: {e:#}")),
             },
         };
     }
     if let Sub::Hardening(a) = &cli.command {
-        let lib = milo_cli::HardeningAuditArgs {
+        let lib = code_cli::HardeningAuditArgs {
             workspace: a.workspace.clone(),
             write: a.write,
             key: a.key.clone(),
             json: cli.json || a.json,
         };
-        return match milo_cli::cmd_hardening_audit(lib).await {
+        return match code_cli::cmd_hardening_audit(lib).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("hardening audit: {e:#}")),
         };
@@ -1164,7 +1166,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
             file: a.file.clone(),
             kind: a.kind.clone(),
         };
-        return match milo_cli::cmd_iac(args, cli.json).await {
+        return match code_cli::cmd_iac(args, cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("iac: {e:#}")),
         };
@@ -1176,89 +1178,89 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
             scope: a.scope.clone(),
             out: a.out.clone(),
         };
-        return match milo_cli::cmd_migration(args, cli.json).await {
+        return match code_cli::cmd_migration(args, cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("migration: {e:#}")),
         };
     }
-    // Agent + repo surfaces from the `milo-cli` library. They run
+    // Agent + repo surfaces from the `code-cli` library. They run
     // their own pipelines (no kernel, no `CoreCommand` variant);
     // provider/consent/sandbox failures are precise errors, never
     // silent fallbacks.
     if let Sub::Exec(a) = &cli.command {
-        return match milo_cli::cmd_exec(a.clone(), cli.json, false).await {
+        return match code_cli::cmd_exec(a.clone(), cli.json, false).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("exec: {e:#}")),
         };
     }
     if let Sub::Orchestrate(a) = &cli.command {
-        return match milo_cli::cmd_orchestrate(a.clone(), cli.json, false).await {
+        return match code_cli::cmd_orchestrate(a.clone(), cli.json, false).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("orchestrate: {e:#}")),
         };
     }
     if let Sub::Index(a) = &cli.command {
-        return match milo_cli::cmd_index(a.clone(), cli.json).await {
+        return match code_cli::cmd_index(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("index: {e:#}")),
         };
     }
     if let Sub::Find(a) = &cli.command {
-        return match milo_cli::cmd_find(a.clone(), cli.json).await {
+        return match code_cli::cmd_find(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("find: {e:#}")),
         };
     }
     if let Sub::Tests(a) = &cli.command {
-        return match milo_cli::cmd_tests(a.clone(), cli.json).await {
+        return match code_cli::cmd_tests(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("tests: {e:#}")),
         };
     }
     if let Sub::Impact(a) = &cli.command {
-        return match milo_cli::cmd_impact(a.clone(), cli.json).await {
+        return match code_cli::cmd_impact(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("impact: {e:#}")),
         };
     }
     if let Sub::Critic(a) = &cli.command {
-        return match milo_cli::cmd_critic(a.clone(), cli.json).await {
+        return match code_cli::cmd_critic(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("critic: {e:#}")),
         };
     }
     if let Sub::Replay(a) = &cli.command {
-        return match milo_cli::cmd_replay(a.clone(), cli.json).await {
+        return match code_cli::cmd_replay(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("replay: {e:#}")),
         };
     }
     if let Sub::Skills(a) = &cli.command {
-        return match milo_cli::cmd_skills(a.clone(), cli.json).await {
+        return match code_cli::cmd_skills(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("skills: {e:#}")),
         };
     }
     if let Sub::Review(a) = &cli.command {
-        return match milo_cli::cmd_review(a.clone(), cli.json).await {
+        return match code_cli::cmd_review(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("review: {e:#}")),
         };
     }
     if let Sub::Prune(a) = &cli.command {
-        return match milo_cli::cmd_prune(a.clone(), cli.json).await {
+        return match code_cli::cmd_prune(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("prune: {e:#}")),
         };
     }
     if let Sub::Sched(a) = &cli.command {
-        return match milo_cli::cmd_sched(a.clone(), cli.json).await {
+        return match code_cli::cmd_sched(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("sched: {e:#}")),
         };
     }
     if let Sub::Docs(a) = &cli.command {
-        return match milo_cli::cmd_docs(a.clone(), cli.json).await {
+        return match code_cli::cmd_docs(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("docs: {e:#}")),
         };
@@ -1270,7 +1272,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
             evidence: a.evidence.clone(),
             out: a.out.clone(),
         };
-        return match milo_cli::cmd_coverage(args, cli.json).await {
+        return match code_cli::cmd_coverage(args, cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("coverage: {e:#}")),
         };
@@ -1282,7 +1284,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
             out: a.out.clone(),
             policy: a.policy.clone(),
         };
-        return match milo_cli::cmd_threshold(args, cli.json).await {
+        return match code_cli::cmd_threshold(args, cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("threshold: {e:#}")),
         };
@@ -1290,11 +1292,11 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
     if let Sub::Credits(a) = &cli.command {
         // Tier-2: no kernel, no model calls, no workspace. Purely a
         // ledger operation. `grant` is the only mutating action here
-        // and it is deliberately reachable from the terminal — a
+        // and it is deliberately reachable from the terminal â€” a
         // support engineer who can see a balance needs a way to issue
         // a credit that is recorded with a reason, and both are
-        // enforced in `milo_core::billing::grant`.
-        return match milo_cli::cmd_credits(a.clone(), cli.json).await {
+        // enforced in `code_core::billing::grant`.
+        return match code_cli::cmd_credits(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("credits: {e:#}")),
         };
@@ -1302,12 +1304,12 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
     if let Sub::Video(a) = &cli.command {
         // Tier-2, like `credits`: no kernel, no run slot, no workspace.
         // `set-price` writes the provider rate card, which is the one
-        // operator action here that mutates money-adjacent state — and it
+        // operator action here that mutates money-adjacent state â€” and it
         // is deliberate, because a price table that only the code can
         // change is a price table nobody can correct when the provider
         // changes its rates. Every row carries a source and an effective
         // date, so a correction is auditable rather than silent.
-        return match milo_cli::cmd_video(a.clone(), cli.json).await {
+        return match code_cli::cmd_video(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("video: {e:#}")),
         };
@@ -1316,13 +1318,13 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
         // Tier-2: workspace bookkeeping only. No kernel, no provider,
         // no credit spend. `recover` and `rollback` mutate the
         // transaction store and therefore honour `--dry-run`.
-        return match milo_cli::cmd_tx(a.clone(), cli.json).await {
+        return match code_cli::cmd_tx(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("tx: {e:#}")),
         };
     }
     if let Sub::Regress(a) = &cli.command {
-        return match milo_cli::cmd_regress(a.clone(), cli.json).await {
+        return match code_cli::cmd_regress(a.clone(), cli.json).await {
             Ok(code) => Ok(ExitCode::from(code)),
             Err(e) => Err(anyhow::anyhow!("regress: {e:#}")),
         };
@@ -1343,7 +1345,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
     // `run --real` wires the canonical `RealPipeline` here, so the
     // command surface never sees a missing pipeline. The provider
     // comes from `--provider` (default `local` = Ollama; cloud
-    // choices read their `MILO_*_KEY` env vars and fail with a
+    // choices read their `code_*_KEY` env vars and fail with a
     // precise error when unset).
     if let CoreCommand::Run { real: true, .. } = &cmd {
         if let Sub::Run { provider, .. } = &cli.command {
@@ -1381,16 +1383,16 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
 
 fn print_version(json: bool) -> anyhow::Result<ExitCode> {
     let version = env!("CARGO_PKG_VERSION");
-    let schema = milo_core::commands::COMMAND_SCHEMA_VERSION;
+    let schema = code_core::commands::COMMAND_SCHEMA_VERSION;
     if json {
         let v = serde_json::json!({
-            "binary": "milo",
+            "binary": "code",
             "version": version,
             "command_schema_version": schema,
         });
         println!("{}", serde_json::to_string_pretty(&v)?);
     } else {
-        println!("milo {version}");
+        println!("code {version}");
         println!("  command_schema_version: {schema}");
     }
     Ok(ExitCode::from(EXIT_OK))
@@ -1428,7 +1430,7 @@ fn build_command(cli: &Cli) -> anyhow::Result<(CoreCommand, bool)> {
         } => {
             let joined = intent.join(" ");
             if joined.trim().is_empty() {
-                return Err(anyhow::anyhow!("`milo run` requires a non-empty intent"));
+                return Err(anyhow::anyhow!("`code run` requires a non-empty intent"));
             }
             // `run` does not need a booted kernel. `--real` is wired
             // in `dispatch` (RealPipeline + provider); the surface
@@ -1527,6 +1529,7 @@ fn build_command(cli: &Cli) -> anyhow::Result<(CoreCommand, bool)> {
 
 /// Print what would happen. Return an exit code. Never boots a
 /// kernel and never calls the command surface.
+#[allow(clippy::wildcard_enum_match_arm)]
 fn dry_run(cli: &Cli, root: &std::path::Path) -> ExitCode {
     println!("dry-run: no changes will be made");
     println!("  root: {}", root.display());
@@ -1591,7 +1594,7 @@ fn dry_run(cli: &Cli, root: &std::path::Path) -> ExitCode {
                 "    previous revision: {}",
                 previous_revision
                     .as_deref()
-                    .unwrap_or("(none — rollback unavailable)")
+                    .unwrap_or("(none â€” rollback unavailable)")
             );
             println!(
                 "    namespace: {}",
@@ -1717,11 +1720,11 @@ fn dry_run(cli: &Cli, root: &std::path::Path) -> ExitCode {
             // exit 0, exactly like the other read-only inventory
             // commands above.
             match &a.action {
-                milo_cli::CreditsAction::Grant { micros, reason } => {
+                code_cli::CreditsAction::Grant { micros, reason } => {
                     println!("  would grant {micros} micro-EUR");
                     println!("    reason: {reason}");
                 }
-                milo_cli::CreditsAction::Reap { older_than_secs } => {
+                code_cli::CreditsAction::Reap { older_than_secs } => {
                     println!("  would release holds older than {older_than_secs}s");
                 }
                 _ => println!("  would read the credit ledger (no mutation)"),
@@ -1731,7 +1734,7 @@ fn dry_run(cli: &Cli, root: &std::path::Path) -> ExitCode {
             // `--dry-run` must be able to describe the mutating actions,
             // because `recover` and `rollback` change the workspace. The
             // read-only actions say so, exactly like the credits arm.
-            use milo_cli::TxAction;
+            use code_cli::TxAction;
             println!("  workspace: {}", a.workspace.display());
             match &a.action {
                 TxAction::Status { open_only } => {
@@ -1783,7 +1786,7 @@ fn dry_run(cli: &Cli, root: &std::path::Path) -> ExitCode {
             // action must not change the rate card, and the read-only
             // actions print nothing at all.
             match &a.action {
-                milo_cli::VideoAction::SetPrice {
+                code_cli::VideoAction::SetPrice {
                     variant,
                     usd_per_second_micros,
                     source,
@@ -1796,13 +1799,13 @@ fn dry_run(cli: &Cli, root: &std::path::Path) -> ExitCode {
                         println!("    would close the currently open row for this variant");
                     }
                 }
-                milo_cli::VideoAction::Reap { older_than_secs } => {
+                code_cli::VideoAction::Reap { older_than_secs } => {
                     println!("  would release video holds older than {older_than_secs}s");
                 }
-                milo_cli::VideoAction::Report { .. } => {
+                code_cli::VideoAction::Report { .. } => {
                     println!("  would read the video financial report (no mutation)");
                 }
-                milo_cli::VideoAction::Reconcile => {
+                code_cli::VideoAction::Reconcile => {
                     println!("  would resume interrupted video jobs (no mutation)");
                 }
                 _ => println!("  would read the video provider status (no mutation)"),
@@ -1814,7 +1817,7 @@ fn dry_run(cli: &Cli, root: &std::path::Path) -> ExitCode {
                 a.workspace
             );
             println!(
-                "    provider flag: {:?} (accepted but unused — model-free path)",
+                "    provider flag: {:?} (accepted but unused â€” model-free path)",
                 a.provider
             );
         }
@@ -1902,14 +1905,14 @@ fn render_output(output: &CommandOutput, json: bool) -> anyhow::Result<()> {
 
 fn render_error(err: &CommandError, json: bool) {
     // Error reasons chain subsystem failures whose messages may quote
-    // tool outputs — same union redaction as every display surface.
+    // tool outputs â€” same union redaction as every display surface.
     if json {
         match serde_json::to_string_pretty(err) {
-            Ok(s) => eprintln!("{}", milo_cli::redact(&s)),
+            Ok(s) => eprintln!("{}", code_cli::redact(&s)),
             Err(_) => eprintln!("{{\"kind\":\"other\",\"reason\":\"unrenderable error\"}}"),
         }
     } else {
-        eprintln!("milo: {}", milo_cli::redact(&format!("{err}")));
+        eprintln!("code: {}", code_cli::redact(&format!("{err}")));
     }
 }
 
@@ -2036,25 +2039,25 @@ mod tests {
 
     #[test]
     fn cli_parses_doctor() {
-        let cli = Cli::try_parse_from(["milo", "doctor"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "doctor"]).unwrap();
         assert!(matches!(cli.command, Sub::Doctor { .. }));
     }
 
     #[test]
     fn cli_parses_status() {
-        let cli = Cli::try_parse_from(["milo", "status"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "status"]).unwrap();
         assert!(matches!(cli.command, Sub::Status));
     }
 
     #[test]
     fn cli_parses_version() {
-        let cli = Cli::try_parse_from(["milo", "version"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "version"]).unwrap();
         assert!(matches!(cli.command, Sub::Version));
     }
 
     #[test]
     fn cli_parses_run_with_multiword_intent() {
-        let cli = Cli::try_parse_from(["milo", "run", "build", "a", "saas"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "run", "build", "a", "saas"]).unwrap();
         match cli.command {
             Sub::Run {
                 real,
@@ -2071,7 +2074,7 @@ mod tests {
 
     #[test]
     fn cli_parses_run_real() {
-        let cli = Cli::try_parse_from(["milo", "run", "--real", "test"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "run", "--real", "test"]).unwrap();
         match cli.command {
             Sub::Run {
                 real,
@@ -2089,7 +2092,7 @@ mod tests {
     #[test]
     fn cli_parses_run_real_with_provider() {
         let cli =
-            Cli::try_parse_from(["milo", "run", "--real", "--provider", "spark", "test"]).unwrap();
+            Cli::try_parse_from(["code", "run", "--real", "--provider", "spark", "test"]).unwrap();
         match cli.command {
             Sub::Run {
                 real,
@@ -2106,13 +2109,13 @@ mod tests {
 
     #[test]
     fn cli_rejects_run_without_intent() {
-        assert!(Cli::try_parse_from(["milo", "run"]).is_err());
+        assert!(Cli::try_parse_from(["code", "run"]).is_err());
     }
 
     #[test]
     fn cli_parses_vm_start() {
         let cli =
-            Cli::try_parse_from(["milo", "vm", "start", "my-vm", "--backend", "mock"]).unwrap();
+            Cli::try_parse_from(["code", "vm", "start", "my-vm", "--backend", "mock"]).unwrap();
         match cli.command {
             Sub::Vm(VmSub::Start { name, backend, .. }) => {
                 assert_eq!(name, "my-vm");
@@ -2124,7 +2127,7 @@ mod tests {
 
     #[test]
     fn cli_parses_deploy_with_defaults() {
-        let cli = Cli::try_parse_from(["milo", "deploy", "svc", "v1"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "deploy", "svc", "v1"]).unwrap();
         match cli.command {
             Sub::Deploy {
                 service,
@@ -2147,7 +2150,7 @@ mod tests {
     #[test]
     fn cli_parses_deploy_cloud_vm_alias() {
         let cli =
-            Cli::try_parse_from(["milo", "deploy", "svc", "v1", "--provider", "cloud-vm"]).unwrap();
+            Cli::try_parse_from(["code", "deploy", "svc", "v1", "--provider", "cloud-vm"]).unwrap();
         match cli.command {
             Sub::Deploy { provider, .. } => {
                 assert!(matches!(provider, ProviderCli::CloudVm));
@@ -2158,7 +2161,7 @@ mod tests {
 
     #[test]
     fn cli_parses_deploy_blue_green_alias() {
-        let cli = Cli::try_parse_from(["milo", "deploy", "svc", "v1", "--strategy", "blue-green"])
+        let cli = Cli::try_parse_from(["code", "deploy", "svc", "v1", "--strategy", "blue-green"])
             .unwrap();
         match cli.command {
             Sub::Deploy { strategy, .. } => {
@@ -2170,13 +2173,13 @@ mod tests {
 
     #[test]
     fn cli_parses_sre_tick() {
-        let cli = Cli::try_parse_from(["milo", "sre", "tick"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "sre", "tick"]).unwrap();
         assert!(matches!(cli.command, Sub::Sre(SreSub::Tick)));
     }
 
     #[test]
     fn cli_parses_bench_with_defaults() {
-        let cli = Cli::try_parse_from(["milo", "bench"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "bench"]).unwrap();
         match cli.command {
             Sub::Bench(a) => {
                 assert!(matches!(a.provider, ModelChoice::Local));
@@ -2189,7 +2192,7 @@ mod tests {
     #[test]
     fn cli_parses_bench_real_with_limit() {
         let cli =
-            Cli::try_parse_from(["milo", "bench-real", "--provider", "turbo", "--limit", "3"])
+            Cli::try_parse_from(["code", "bench-real", "--provider", "turbo", "--limit", "3"])
                 .unwrap();
         match cli.command {
             Sub::BenchReal(a) => {
@@ -2208,7 +2211,7 @@ mod tests {
     #[test]
     fn cli_parses_bench_real_long_run_flags() {
         let cli = Cli::try_parse_from([
-            "milo",
+            "code",
             "bench-real",
             "--task-timeout-secs",
             "600",
@@ -2232,7 +2235,7 @@ mod tests {
 
     #[test]
     fn cli_parses_sbom_with_defaults() {
-        let cli = Cli::try_parse_from(["milo", "sbom"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "sbom"]).unwrap();
         match cli.command {
             Sub::Sbom(a) => {
                 assert!(a.out.is_empty());
@@ -2244,7 +2247,7 @@ mod tests {
     #[test]
     fn cli_parses_iac_with_files_and_kind() {
         let cli = Cli::try_parse_from([
-            "milo",
+            "code",
             "iac",
             "--file",
             "Dockerfile",
@@ -2265,7 +2268,7 @@ mod tests {
 
     #[test]
     fn cli_parses_migration_with_spec() {
-        let cli = Cli::try_parse_from(["milo", "migration", "--spec", "spec.json"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "migration", "--spec", "spec.json"]).unwrap();
         match cli.command {
             Sub::Migration(a) => {
                 assert_eq!(a.spec, "spec.json");
@@ -2278,7 +2281,7 @@ mod tests {
 
     #[test]
     fn cli_parses_exec_with_prompt() {
-        let cli = Cli::try_parse_from(["milo", "exec", "fix the bug"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "exec", "fix the bug"]).unwrap();
         match cli.command {
             Sub::Exec(a) => assert_eq!(a.prompt, "fix the bug"),
             _ => panic!("expected Exec"),
@@ -2287,7 +2290,7 @@ mod tests {
 
     #[test]
     fn cli_parses_orchestrate_with_prompt() {
-        let cli = Cli::try_parse_from(["milo", "orchestrate", "ship it"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "orchestrate", "ship it"]).unwrap();
         match cli.command {
             Sub::Orchestrate(a) => assert_eq!(a.prompt, "ship it"),
             _ => panic!("expected Orchestrate"),
@@ -2296,13 +2299,13 @@ mod tests {
 
     #[test]
     fn cli_parses_index_rebuild() {
-        let cli = Cli::try_parse_from(["milo", "index", "rebuild"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "index", "rebuild"]).unwrap();
         assert!(matches!(cli.command, Sub::Index(_)));
     }
 
     #[test]
     fn cli_parses_find_with_query() {
-        let cli = Cli::try_parse_from(["milo", "find", "symbol"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "find", "symbol"]).unwrap();
         match cli.command {
             Sub::Find(a) => assert_eq!(a.query, "symbol"),
             _ => panic!("expected Find"),
@@ -2311,7 +2314,7 @@ mod tests {
 
     #[test]
     fn cli_parses_critic_with_diff() {
-        let cli = Cli::try_parse_from(["milo", "critic", "-"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "critic", "-"]).unwrap();
         match cli.command {
             Sub::Critic(a) => assert_eq!(a.diff, "-"),
             _ => panic!("expected Critic"),
@@ -2320,7 +2323,7 @@ mod tests {
 
     #[test]
     fn cli_parses_replay_with_run_id() {
-        let cli = Cli::try_parse_from(["milo", "replay", "run-1"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "replay", "run-1"]).unwrap();
         match cli.command {
             Sub::Replay(a) => assert_eq!(a.run_id, "run-1"),
             _ => panic!("expected Replay"),
@@ -2329,7 +2332,7 @@ mod tests {
 
     #[test]
     fn cli_parses_skills_with_show() {
-        let cli = Cli::try_parse_from(["milo", "skills", "--show", "review-queue"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "skills", "--show", "review-queue"]).unwrap();
         match cli.command {
             Sub::Skills(a) => assert_eq!(a.show, "review-queue"),
             _ => panic!("expected Skills"),
@@ -2338,7 +2341,7 @@ mod tests {
 
     #[test]
     fn cli_parses_review_with_defaults() {
-        let cli = Cli::try_parse_from(["milo", "review"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "review"]).unwrap();
         match cli.command {
             Sub::Review(a) => {
                 assert!(a.show.is_empty());
@@ -2350,7 +2353,7 @@ mod tests {
 
     #[test]
     fn cli_parses_review_decide() {
-        let cli = Cli::try_parse_from(["milo", "review", "--decide", "rv-1", "--accept"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "review", "--decide", "rv-1", "--accept"]).unwrap();
         match cli.command {
             Sub::Review(a) => {
                 assert_eq!(a.decide, "rv-1");
@@ -2362,14 +2365,14 @@ mod tests {
 
     #[test]
     fn cli_parses_review_execute_needs_explicit_consent() {
-        let cli = Cli::try_parse_from(["milo", "review", "--execute", "rv-1", "--yes"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "review", "--execute", "rv-1", "--yes"]).unwrap();
         match cli.command {
             Sub::Review(a) => {
                 assert_eq!(a.execute, "rv-1");
                 assert!(a.yes);
                 // Consent defaults to off: parsing without --yes must
                 // not imply consent.
-                let cli2 = Cli::try_parse_from(["milo", "review"]).unwrap();
+                let cli2 = Cli::try_parse_from(["code", "review"]).unwrap();
                 match cli2.command {
                     Sub::Review(b) => assert!(!b.yes),
                     _ => panic!("expected Review"),
@@ -2381,7 +2384,7 @@ mod tests {
 
     #[test]
     fn cli_parses_prune_with_defaults() {
-        let cli = Cli::try_parse_from(["milo", "prune"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "prune"]).unwrap();
         match cli.command {
             Sub::Prune(a) => {
                 assert_eq!(a.keep, 128);
@@ -2392,7 +2395,7 @@ mod tests {
 
     #[test]
     fn cli_parses_docs_with_defaults() {
-        let cli = Cli::try_parse_from(["milo", "docs"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "docs"]).unwrap();
         match cli.command {
             Sub::Docs(a) => {
                 assert!(a.out.is_empty());
@@ -2403,7 +2406,7 @@ mod tests {
 
     #[test]
     fn cli_parses_docs_with_evidence() {
-        let cli = Cli::try_parse_from(["milo", "docs", "--evidence", "evidence.json"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "docs", "--evidence", "evidence.json"]).unwrap();
         match cli.command {
             Sub::Docs(a) => {
                 assert_eq!(a.evidence, "evidence.json");
@@ -2416,7 +2419,7 @@ mod tests {
     #[test]
     fn cli_parses_coverage_with_files() {
         let cli = Cli::try_parse_from([
-            "milo",
+            "code",
             "coverage",
             "--mission",
             "mission.json",
@@ -2437,7 +2440,7 @@ mod tests {
     #[test]
     fn cli_parses_threshold_with_evidence_and_policy() {
         let cli = Cli::try_parse_from([
-            "milo",
+            "code",
             "threshold",
             "--evidence",
             "evidence.json",
@@ -2457,7 +2460,7 @@ mod tests {
 
     #[test]
     fn threshold_defaults_to_the_standard_policy() {
-        let cli = Cli::try_parse_from(["milo", "threshold"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "threshold"]).unwrap();
         match cli.command {
             Sub::Threshold(a) => assert_eq!(a.policy, "standard"),
             _ => panic!("expected Threshold"),
@@ -2467,10 +2470,10 @@ mod tests {
     #[test]
     fn cli_parses_regress_with_provider() {
         // Mirrors the continuous-eval workflow invocation.
-        let cli = Cli::try_parse_from(["milo", "regress", "--provider", "turbo"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "regress", "--provider", "turbo"]).unwrap();
         match cli.command {
             Sub::Regress(a) => {
-                assert!(matches!(a.provider, milo_cli::ProviderChoice::Turbo));
+                assert!(matches!(a.provider, code_cli::ProviderChoice::Turbo));
             }
             _ => panic!("expected Regress"),
         }
@@ -2478,13 +2481,13 @@ mod tests {
 
     #[test]
     fn cli_parses_sched_subcommands() {
-        let cli = Cli::try_parse_from(["milo", "sched", "list"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "sched", "list"]).unwrap();
         match cli.command {
-            Sub::Sched(a) => assert!(matches!(a.op, milo_cli::SchedOp::List)),
+            Sub::Sched(a) => assert!(matches!(a.op, code_cli::SchedOp::List)),
             _ => panic!("expected Sched"),
         }
         let cli = Cli::try_parse_from([
-            "milo",
+            "code",
             "sched",
             "add",
             "--cron",
@@ -2495,7 +2498,7 @@ mod tests {
         .unwrap();
         match cli.command {
             Sub::Sched(a) => match a.op {
-                milo_cli::SchedOp::Add { cron, task, .. } => {
+                code_cli::SchedOp::Add { cron, task, .. } => {
                     assert_eq!(cron, "0 2 * * *");
                     assert_eq!(task, "nightly");
                 }
@@ -2503,14 +2506,14 @@ mod tests {
             },
             _ => panic!("expected Sched"),
         }
-        let cli = Cli::try_parse_from(["milo", "sched", "remove", "sch-1"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "sched", "remove", "sch-1"]).unwrap();
         match cli.command {
-            Sub::Sched(a) => assert!(matches!(a.op, milo_cli::SchedOp::Remove { .. })),
+            Sub::Sched(a) => assert!(matches!(a.op, code_cli::SchedOp::Remove { .. })),
             _ => panic!("expected Sched"),
         }
-        let cli = Cli::try_parse_from(["milo", "sched", "run-once"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "sched", "run-once"]).unwrap();
         match cli.command {
-            Sub::Sched(a) => assert!(matches!(a.op, milo_cli::SchedOp::RunOnce)),
+            Sub::Sched(a) => assert!(matches!(a.op, code_cli::SchedOp::RunOnce)),
             _ => panic!("expected Sched"),
         }
     }
@@ -2541,7 +2544,7 @@ mod tests {
 
     #[test]
     fn cli_parses_shutdown() {
-        let cli = Cli::try_parse_from(["milo", "shutdown"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "shutdown"]).unwrap();
         match cli.command {
             Sub::Shutdown { reason } => {
                 assert!(!reason.is_empty());
@@ -2552,7 +2555,7 @@ mod tests {
 
     #[test]
     fn cli_parses_shutdown_with_reason() {
-        let cli = Cli::try_parse_from(["milo", "shutdown", "--reason", "maintenance"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "shutdown", "--reason", "maintenance"]).unwrap();
         match cli.command {
             Sub::Shutdown { reason } => assert_eq!(reason, "maintenance"),
             _ => panic!("expected Shutdown"),
@@ -2561,7 +2564,7 @@ mod tests {
 
     #[test]
     fn cli_rejects_no_subcommand() {
-        assert!(Cli::try_parse_from(["milo"]).is_err());
+        assert!(Cli::try_parse_from(["code"]).is_err());
     }
 
     // ---------------------------------------------------------------
@@ -2632,7 +2635,7 @@ mod tests {
 
     #[test]
     fn build_command_doctor_does_not_need_kernel() {
-        let cli = Cli::try_parse_from(["milo", "doctor"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "doctor"]).unwrap();
         let (cmd, needs_kernel) = build_command(&cli).unwrap();
         assert!(matches!(cmd, CoreCommand::Doctor));
         assert!(!needs_kernel);
@@ -2640,7 +2643,7 @@ mod tests {
 
     #[test]
     fn build_command_run_does_not_need_kernel() {
-        let cli = Cli::try_parse_from(["milo", "run", "test"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "run", "test"]).unwrap();
         let (cmd, needs_kernel) = build_command(&cli).unwrap();
         assert!(matches!(cmd, CoreCommand::Run { .. }));
         assert!(!needs_kernel);
@@ -2648,7 +2651,7 @@ mod tests {
 
     #[test]
     fn build_command_status_needs_kernel() {
-        let cli = Cli::try_parse_from(["milo", "status"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "status"]).unwrap();
         let (cmd, needs_kernel) = build_command(&cli).unwrap();
         assert!(matches!(cmd, CoreCommand::Status));
         assert!(needs_kernel);
@@ -2656,7 +2659,7 @@ mod tests {
 
     #[test]
     fn build_command_deploy_needs_kernel() {
-        let cli = Cli::try_parse_from(["milo", "deploy", "svc", "v1"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "deploy", "svc", "v1"]).unwrap();
         let (cmd, needs_kernel) = build_command(&cli).unwrap();
         assert!(matches!(cmd, CoreCommand::Deploy { .. }));
         assert!(needs_kernel);
@@ -2664,7 +2667,7 @@ mod tests {
 
     #[test]
     fn build_command_vm_start() {
-        let cli = Cli::try_parse_from(["milo", "vm", "start", "vm1", "--backend", "mock"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "vm", "start", "vm1", "--backend", "mock"]).unwrap();
         let (cmd, needs_kernel) = build_command(&cli).unwrap();
         match cmd {
             CoreCommand::VmStart { name, .. } => assert_eq!(name, "vm1"),
@@ -2675,7 +2678,7 @@ mod tests {
 
     #[test]
     fn build_command_sre_tick_needs_kernel() {
-        let cli = Cli::try_parse_from(["milo", "sre", "tick"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "sre", "tick"]).unwrap();
         let (cmd, needs_kernel) = build_command(&cli).unwrap();
         assert!(matches!(cmd, CoreCommand::SreTick));
         assert!(needs_kernel);
@@ -2683,7 +2686,7 @@ mod tests {
 
     #[test]
     fn build_command_shutdown_needs_kernel() {
-        let cli = Cli::try_parse_from(["milo", "shutdown"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "shutdown"]).unwrap();
         let (cmd, needs_kernel) = build_command(&cli).unwrap();
         assert!(matches!(cmd, CoreCommand::Shutdown { .. }));
         assert!(needs_kernel);
@@ -2699,11 +2702,11 @@ mod tests {
         // commands boot the kernel from `--root`. Every argv form
         // below is copied from an existing passing parse test.
         for argv in [
-            vec!["milo", "status"],
-            vec!["milo", "deploy", "svc", "v1"],
-            vec!["milo", "vm", "start", "vm1", "--backend", "mock"],
-            vec!["milo", "sre", "tick"],
-            vec!["milo", "shutdown"],
+            vec!["code", "status"],
+            vec!["code", "deploy", "svc", "v1"],
+            vec!["code", "vm", "start", "vm1", "--backend", "mock"],
+            vec!["code", "sre", "tick"],
+            vec!["code", "shutdown"],
         ] {
             let cli = Cli::try_parse_from(argv.clone()).unwrap();
             assert!(uses_global_root(&cli.command), "{argv:?}");
@@ -2717,31 +2720,31 @@ mod tests {
         // kernel-less. Argv forms copied from existing parse tests
         // (plus all-defaulted bare forms).
         for argv in [
-            vec!["milo", "doctor"],
-            vec!["milo", "run", "test"],
-            vec!["milo", "bench"],
-            vec!["milo", "bench-real"],
-            vec!["milo", "sbom"],
-            vec!["milo", "iac"],
-            vec!["milo", "migration", "--spec", "spec.json"],
-            vec!["milo", "exec", "fix the bug"],
-            vec!["milo", "orchestrate", "ship it"],
-            vec!["milo", "index", "rebuild"],
-            vec!["milo", "find", "symbol"],
-            vec!["milo", "critic", "-"],
-            vec!["milo", "replay", "run-1"],
-            vec!["milo", "skills", "--show", "review-queue"],
-            vec!["milo", "review"],
-            vec!["milo", "prune"],
-            vec!["milo", "docs"],
-            vec!["milo", "coverage"],
-            vec!["milo", "threshold"],
-            vec!["milo", "regress", "--provider", "turbo"],
-            vec!["milo", "sched", "list"],
-            vec!["milo", "hardening"],
-            vec!["milo", "release", "verify"],
-            vec!["milo", "release", "sign", "--dir", "dist"],
-            vec!["milo", "release", "keygen"],
+            vec!["code", "doctor"],
+            vec!["code", "run", "test"],
+            vec!["code", "bench"],
+            vec!["code", "bench-real"],
+            vec!["code", "sbom"],
+            vec!["code", "iac"],
+            vec!["code", "migration", "--spec", "spec.json"],
+            vec!["code", "exec", "fix the bug"],
+            vec!["code", "orchestrate", "ship it"],
+            vec!["code", "index", "rebuild"],
+            vec!["code", "find", "symbol"],
+            vec!["code", "critic", "-"],
+            vec!["code", "replay", "run-1"],
+            vec!["code", "skills", "--show", "review-queue"],
+            vec!["code", "review"],
+            vec!["code", "prune"],
+            vec!["code", "docs"],
+            vec!["code", "coverage"],
+            vec!["code", "threshold"],
+            vec!["code", "regress", "--provider", "turbo"],
+            vec!["code", "sched", "list"],
+            vec!["code", "hardening"],
+            vec!["code", "release", "verify"],
+            vec!["code", "release", "sign", "--dir", "dist"],
+            vec!["code", "release", "keygen"],
         ] {
             let cli = Cli::try_parse_from(argv.clone()).unwrap();
             assert!(!uses_global_root(&cli.command), "{argv:?}");
@@ -2751,7 +2754,7 @@ mod tests {
     #[test]
     fn cli_parses_release_sign_flags() {
         let cli = Cli::try_parse_from([
-            "milo",
+            "code",
             "release",
             "sign",
             "--dir",
@@ -2793,7 +2796,7 @@ mod tests {
     #[test]
     fn cli_parses_release_verify_with_repeated_trust_flags() {
         let cli = Cli::try_parse_from([
-            "milo", "release", "verify", "--dir", "dist", "--trust", "aa", "--trust", "bb",
+            "code", "release", "verify", "--dir", "dist", "--trust", "aa", "--trust", "bb",
         ])
         .unwrap();
         match cli.command {
@@ -2819,13 +2822,13 @@ mod tests {
 
     #[test]
     fn cli_parses_release_subcommands_keygen_and_public_key() {
-        let cli = Cli::try_parse_from(["milo", "release", "keygen"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "release", "keygen"]).unwrap();
         assert!(matches!(
             cli.command,
             Sub::Release(a) if matches!(a.sub, ReleaseSub::Keygen)
         ));
 
-        let cli = Cli::try_parse_from(["milo", "release", "public-key", "--key", "abcd"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "release", "public-key", "--key", "abcd"]).unwrap();
         match cli.command {
             Sub::Release(a) => match a.sub {
                 ReleaseSub::PublicKey { key } => assert_eq!(key, "abcd"),
@@ -2838,7 +2841,7 @@ mod tests {
     #[test]
     fn cli_parses_hardening_flags() {
         let cli =
-            Cli::try_parse_from(["milo", "hardening", "--workspace", ".", "--write"]).unwrap();
+            Cli::try_parse_from(["code", "hardening", "--workspace", ".", "--write"]).unwrap();
         match cli.command {
             Sub::Hardening(a) => {
                 assert_eq!(a.workspace, PathBuf::from("."));
@@ -2856,25 +2859,25 @@ mod tests {
 
     #[test]
     fn global_json_flag() {
-        let cli = Cli::try_parse_from(["milo", "--json", "status"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "--json", "status"]).unwrap();
         assert!(cli.json);
     }
 
     #[test]
     fn global_dry_run_flag() {
-        let cli = Cli::try_parse_from(["milo", "--dry-run", "status"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "--dry-run", "status"]).unwrap();
         assert!(cli.dry_run);
     }
 
     #[test]
     fn global_root_flag() {
-        let cli = Cli::try_parse_from(["milo", "--root", "/tmp", "status"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "--root", "/tmp", "status"]).unwrap();
         assert_eq!(cli.root, Some(PathBuf::from("/tmp")));
     }
 
     #[test]
     fn global_log_flag() {
-        let cli = Cli::try_parse_from(["milo", "--log", "debug", "status"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "--log", "debug", "status"]).unwrap();
         assert_eq!(cli.log, "debug");
     }
 
@@ -2884,13 +2887,13 @@ mod tests {
 
     #[test]
     fn resolve_root_rejects_filesystem_root() {
-        let cli = Cli::try_parse_from(["milo", "--root", "/", "status"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "--root", "/", "status"]).unwrap();
         assert!(resolve_root(&cli).is_err());
     }
 
     #[test]
     fn resolve_root_accepts_cwd() {
-        let cli = Cli::try_parse_from(["milo", "status"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "status"]).unwrap();
         assert!(resolve_root(&cli).is_ok());
     }
 
@@ -2903,14 +2906,14 @@ mod tests {
         // If any subcommand fails to parse with an empty arg list
         // where allowed, that is a bug in the CLI definition.
         for args in [
-            vec!["milo", "version"],
-            vec!["milo", "commands"],
-            vec!["milo", "doctor"],
-            vec!["milo", "isolation"],
-            vec!["milo", "status"],
-            vec!["milo", "run", "x"],
-            vec!["milo", "sre", "tick"],
-            vec!["milo", "shutdown"],
+            vec!["code", "version"],
+            vec!["code", "commands"],
+            vec!["code", "doctor"],
+            vec!["code", "isolation"],
+            vec!["code", "status"],
+            vec!["code", "run", "x"],
+            vec!["code", "sre", "tick"],
+            vec!["code", "shutdown"],
         ] {
             let cli = Cli::try_parse_from(&args)
                 .unwrap_or_else(|e| panic!("failed to parse {args:?}: {e}"));
@@ -2934,16 +2937,16 @@ mod tests {
 
     #[test]
     fn the_help_carries_the_registry_listing() {
-        // `milo help`, `milo --help` and `milo -h` answer "what can I
+        // `code help`, `code --help` and `code -h` answer "what can I
         // type?" from the canonical registry. The listing is read, not
         // written: every command the registry registers is named in the
         // help, and a command the registry does not register is not.
         let help = cli_command().render_help().to_string();
         assert!(
-            help.contains("Milo slash commands"),
+            help.contains("code slash commands"),
             "the help must carry the registry listing:\n{help}"
         );
-        for entry in milo_core::command_registry::entries() {
+        for entry in code_core::command_registry::entries() {
             assert!(
                 help.contains(entry.name),
                 "{} is missing from the help",
@@ -2957,8 +2960,12 @@ mod tests {
         // The registry is a pure table: no kernel, no workspace, no
         // provider. A `--root` on this command would be ignored, and
         // the CLI says so rather than pretending to boot.
-        let cli = Cli::try_parse_from(["milo", "--root", "/tmp", "commands"]).unwrap();
+        let cli = Cli::try_parse_from(["code", "--root", "/tmp", "commands"]).unwrap();
         assert!(!uses_global_root(&cli.command));
         assert!(matches!(cli.command, Sub::Commands));
     }
 }
+
+
+
+

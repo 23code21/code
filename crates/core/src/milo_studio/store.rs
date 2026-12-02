@@ -570,7 +570,9 @@ impl StudioStore {
     ) -> Result<Vec<StudioProject>> {
         self.ensure_schema().await?;
         let owner = require_owner(owner_id)?;
-        let limit = limit.clamp(1, usize::try_from(MAX_PROJECT_ROWS).unwrap_or(usize::MAX)) as i64;
+        let limit = i64::try_from(
+            limit.clamp(1, usize::try_from(MAX_PROJECT_ROWS).unwrap_or(usize::MAX))
+        ).unwrap_or(i64::MAX);
         let sql = if include_archived {
             format!("{PROJECT_SELECT} WHERE p.owner_id = ? ORDER BY p.updated_at DESC LIMIT ?")
         } else {
@@ -606,7 +608,9 @@ impl StudioStore {
     ) -> Result<Vec<StudioProject>> {
         self.ensure_schema().await?;
         let owner = require_owner(owner_id)?;
-        let limit = limit.clamp(1, usize::try_from(MAX_PROJECT_ROWS).unwrap_or(usize::MAX)) as i64;
+        let limit = i64::try_from(
+            limit.clamp(1, usize::try_from(MAX_PROJECT_ROWS).unwrap_or(usize::MAX))
+        ).unwrap_or(i64::MAX);
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{PROJECT_SELECT} WHERE p.owner_id = ? AND p.archived_at IS NOT NULL \
              ORDER BY p.updated_at DESC LIMIT ?",
@@ -1675,10 +1679,12 @@ impl StudioStore {
     ) -> Result<Vec<StudioEvent>> {
         self.ensure_schema().await?;
         let owner = require_owner(owner_id)?;
-        let limit = limit.clamp(
-            1,
-            usize::try_from(MAX_EVENTS_PER_PROJECT).unwrap_or(usize::MAX),
-        ) as i64;
+        let limit = i64::try_from(
+            limit.clamp(
+                1,
+                usize::try_from(MAX_EVENTS_PER_PROJECT).unwrap_or(usize::MAX),
+            )
+        ).unwrap_or(i64::MAX);
         let rows = sqlx::query(
             "SELECT e.id, e.at, e.kind, e.detail
              FROM studio_events e

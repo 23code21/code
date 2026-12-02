@@ -512,6 +512,7 @@ impl<K: Ord + Clone, V> BoundedMap<K, V> {
         // `entry` cannot express this shape at all: the vacant arm would
         // have to evict through `&mut self.inner` while the entry
         // borrows it.
+        #[allow(clippy::map_entry)]
         if self.inner.contains_key(&k) {
             return self.inner.insert(k, v);
         }

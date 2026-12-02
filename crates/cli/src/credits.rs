@@ -61,8 +61,8 @@
 
 use anyhow::{anyhow, Context, Result};
 use clap::{Args, Subcommand};
-use milo_core::billing::{self, ChainVerdict};
-use milo_core::metering::{self, MeterPolicy};
+use code_core::billing::{self, ChainVerdict};
+use code_core::metering::{self, MeterPolicy};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -175,7 +175,7 @@ pub async fn cmd_credits(args: CreditsArgs, json: bool) -> Result<u8> {
 
 /// Resolve the ledger directory.
 ///
-/// Precedence: `--dir`, then `MILO_CREDITS_DIR`, then the platform data
+/// Precedence: `--dir`, then `CODE_CREDITS_DIR`, then the platform data
 /// directory. The env var exists because an air-gapped deployment
 /// commonly keeps the ledger somewhere other than the app data dir, and
 /// hard-coding the app dir would make that deployment unmanageable.
@@ -188,7 +188,7 @@ fn resolve_dir(explicit: &str) -> Result<PathBuf> {
     // The precedence itself lives in `crate::ledger_dir_from`, which the
     // RUN path uses too. Two copies of "where is the ledger" are two
     // chances for `status` and `exec` to disagree about the balance.
-    crate::ledger_dir_from(explicit, std::env::var("MILO_CREDITS_DIR").ok().as_deref())
+    crate::ledger_dir_from(explicit, std::env::var("CODE_CREDITS_DIR").ok().as_deref())
 }
 
 // The data directory itself is resolved in ONE place, `crate::data_dir`.
@@ -215,17 +215,18 @@ fn resolve_dir(explicit: &str) -> Result<PathBuf> {
 ///
 /// The implementation is the core's, so the CLI and the kernel's
 /// `doctor` cannot report different things about the same ledger.
-pub type CreditsDoctor = milo_core::commands::CreditsDoctorOutput;
+pub type CreditsDoctor = code_core::commands::CreditsDoctorOutput;
 
 /// Collect the credit state for `milo doctor`.
 pub async fn credits_doctor(dir: &Path) -> CreditsDoctor {
-    milo_core::commands::credits_doctor_in(dir).await
+    code_core::commands::credits_doctor_in(dir).await
 }
 
 // ============================================================================
 // STATUS
 // ============================================================================
 
+#[allow(clippy::print_stdout, clippy::print_stderr)]
 async fn cmd_status(dir: &Path, json: bool) -> Result<u8> {
     let status = metering::status(dir)
         .await
@@ -272,6 +273,7 @@ async fn cmd_status(dir: &Path, json: bool) -> Result<u8> {
 // VERIFY
 // ============================================================================
 
+#[allow(clippy::print_stdout, clippy::print_stderr)]
 async fn cmd_verify(dir: &Path, json: bool) -> Result<u8> {
     let verdict = billing::verify_chain_file(dir)
         .await
@@ -317,6 +319,7 @@ async fn cmd_verify(dir: &Path, json: bool) -> Result<u8> {
 /// it can reserve its whole worst case, so "can I afford this" is a
 /// question with a yes/no answer the user can only find out by being
 /// refused. This lets them ask first.
+#[allow(clippy::print_stdout)]
 fn cmd_quote(cost_micros: u64, worst_case: bool, json: bool) -> Result<u8> {
     let policy = MeterPolicy::from_env().map_err(|e| anyhow!("{e}"))?;
     let q = metering::quote(&policy, cost_micros);
@@ -338,13 +341,16 @@ fn cmd_quote(cost_micros: u64, worst_case: bool, json: bool) -> Result<u8> {
         println!(
             "measured {}  {}",
             metering::format_usd(cost_micros),
-            q.render()
-        );
+q.render()
+);
         if worst_case {
             println!(
                 "worst case {}  reserves {}",
                 metering::format_usd(policy.run_cap_micros_usd),
-                billing::format_credits(cap.gross_micros_eur as i64)
+                {
+                    #[allow(clippy::cast_possible_wrap)]
+                    billing::format_credits(cap.gross_micros_eur as i64)
+                }
             );
             println!("a metered run is refused unless it can reserve that full amount");
         }
@@ -356,6 +362,7 @@ fn cmd_quote(cost_micros: u64, worst_case: bool, json: bool) -> Result<u8> {
 // GRANT
 // ============================================================================
 
+#[allow(clippy::print_stdout, clippy::cast_possible_wrap)]
 async fn cmd_grant(dir: &Path, micros: i64, reason: &str, json: bool) -> Result<u8> {
     // Amount and reason are validated by `billing::grant`. Validating
     // them here as well would be a second copy of the rule; instead the
@@ -390,6 +397,7 @@ async fn cmd_grant(dir: &Path, micros: i64, reason: &str, json: bool) -> Result<
 // REAP
 // ============================================================================
 
+#[allow(clippy::print_stdout)]
 async fn cmd_reap(dir: &Path, older_than_secs: i64, json: bool) -> Result<u8> {
     // `0` means "use the policy TTL" here, because a literal `0` in the
     // ledger API means "release nothing". Collapsing the two would make
@@ -465,9 +473,10 @@ struct HistoryRow {
     balance_micros: Option<i64>,
     detail: String,
 }
-
-async fn cmd_history(dir: &Path, limit: usize, json: bool) -> Result<u8> {
-    use milo_core::credit_evidence;
+ 
+ #[allow(clippy::print_stdout, clippy::print_stderr)]
+ async fn cmd_history(dir: &Path, limit: usize, json: bool) -> Result<u8> {
+    use code_core::credit_evidence;
 
     // The bundle lives beside the ledger, in the same `evidence`
     // subdirectory the run paths and the desktop write to. If this path
@@ -670,7 +679,7 @@ async fn cmd_history(dir: &Path, limit: usize, json: bool) -> Result<u8> {
 // These cover the CLI's own contract — argument shape, exit codes,
 // and the refusals — using a temp ledger directory so nothing here
 // touches the developer's real balance. The metering and ledger rules
-// themselves are proven by `milo_core::metering`'s suite and by
+// themselves are proven by `code_core::metering`'s suite and by
 // `tests/metering_contract.rs`; duplicating them here would only add
 // a second place to keep in sync.
 
@@ -693,10 +702,10 @@ mod tests {
         Harness::parse_from(argv).args
     }
 
-    #[test]
+#[test]
     fn the_ledger_path_is_decided_in_one_place() {
         // The precedence, tested without touching the process
-        // environment. A test that set `MILO_CREDITS_DIR` would race
+        // environment. A test that set `CODE_CREDITS_DIR` would race
         // every other test in the crate, which is exactly why the
         // variable is passed IN rather than read.
         //
@@ -896,8 +905,8 @@ mod tests {
 
     #[tokio::test]
     async fn history_refuses_to_quote_a_bundle_that_does_not_verify() {
-        use milo_core::credit_evidence as ce;
-        use milo_core::reproducibility_v2::AttestationChain;
+        use code_core::credit_evidence as ce;
+        use code_core::reproducibility_v2::AttestationChain;
 
         let d = tempfile::tempdir().unwrap();
         let evidence = d.path().join("evidence");
@@ -944,3 +953,5 @@ mod tests {
         );
     }
 }
+
+

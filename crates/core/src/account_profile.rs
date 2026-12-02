@@ -29,9 +29,10 @@ pub const MAX_LANGUAGE_BYTES: usize = 16;
 /// Predefined avatar set. The UI renders one of these by id; the id is
 /// what is persisted, never the image bytes (the images ship with the
 /// app bundle).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum AvatarId {
+    #[default]
     Code,
     Nova,
     Orion,
@@ -86,26 +87,21 @@ impl AvatarId {
         ]
     }
 }
-
-impl Default for AvatarId {
-    fn default() -> Self {
-        Self::Code
-    }
-}
-
-/// Supported UI languages (BCP-47-ish tags). The default build ships
-/// English; adding a language is one row here plus the translated
-/// string bundle the UI consumes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Language {
-    En,
-    De,
-    Es,
-    Fr,
-    Pt,
-    Ja,
-}
+ 
+ /// Supported UI languages (BCP-47-ish tags). The default build ships
+ /// English; adding a language is one row here plus the translated
+ /// string bundle the UI consumes.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+ #[serde(rename_all = "snake_case")]
+ pub enum Language {
+     #[default]
+     En,
+     De,
+     Es,
+     Fr,
+     Pt,
+     Ja,
+ }
 
 impl Language {
     pub fn tag(self) -> &'static str {
@@ -146,14 +142,8 @@ impl Language {
         &[Self::En, Self::De, Self::Es, Self::Fr, Self::Pt, Self::Ja]
     }
 }
-
-impl Default for Language {
-    fn default() -> Self {
-        Self::En
-    }
-}
-
-/// The persisted account profile.
+ 
+ /// The persisted account profile.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccountProfile {
     /// Display name shown in the account header (default "Code").
@@ -284,7 +274,7 @@ pub fn validate_name(name: &str) -> std::result::Result<(), AccountError> {
             "name exceeds {MAX_NAME_BYTES} bytes"
         )));
     }
-    if t.chars().any(|c| c.is_control()) {
+    if t.chars().any(char::is_control) {
         return Err(AccountError::InvalidName("name contains control characters".into()));
     }
     Ok(())

@@ -1,0 +1,228 @@
+{{#layout}}
+<section class="section" style="padding-top: 60px;">
+  <div class="container">
+    <div class="section-header">
+      <h2>Documentation</h2>
+      <p>Everything you need to get started with code.</p>
+    </div>
+    <div style="display: grid; grid-template-columns: 280px 1fr; gap: 40px; max-width: 1000px; margin: 0 auto;">
+      <nav class="legal-toc" style="position: sticky; top: 100px;">
+        <h3>Getting Started</h3>
+        <a href="#install">Installation</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="#config">Configuration</a>
+        <h3 style="margin-top: 24px;">Core Concepts</h3>
+        <a href="#commands">Slash Commands</a>
+        <a href="#agents">Autonomous Agents</a>
+        <a href="#billing">Metered Billing</a>
+        <a href="#teams">Team Workspaces</a>
+        <h3 style="margin-top: 24px;">Advanced</h3>
+        <a href="#media">Media Generation</a>
+        <a href="#isolation">Isolation Tiers</a>
+        <a href="#custom-models">Custom Models</a>
+        <a href="#settings">Settings System</a>
+      </nav>
+      <div class="legal-content" id="docs-content">
+        <section id="install">
+          <h2>Installation</h2>
+          <h3>Desktop App (Recommended)</h3>
+          <p>Download the latest signed release for your platform:</p>
+          <pre style="background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; overflow-x: auto; margin: 16px 0;"><code># macOS (Apple Silicon)
+curl -L https://github.com/23code21/code/releases/latest/download/code-aarch64.dmg -o code.dmg
+open code.dmg
+
+# Linux (AppImage)
+curl -L https://github.com/23code21/code/releases/latest/download/code-x86_64.AppImage -o code
+chmod +x code
+./code
+
+# Windows
+curl -L https://github.com/23code21/code/releases/latest/download/code-x86_64.msi -o code.msi
+msiexec /i code.msi</code></pre>
+
+          <h3>CLI Only</h3>
+          <pre style="background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; overflow-x: auto; margin: 16px 0;"><code># Cargo install (from source)
+cargo install --git https://github.com/23code21/code --locked code-cli
+
+# Or download binary
+curl -L https://github.com/23code21/code/releases/latest/download/code-x86_64-unknown-linux-gnu.tar.gz | tar xz
+sudo mv code /usr/local/bin/</code></pre>
+        </section>
+
+        <section id="quickstart">
+          <h2>Quick Start</h2>
+          <ol>
+            <li><strong>Authenticate:</strong> <code>code auth login</code> or click "Login" in the desktop app (Google OAuth)</li>
+            <li><strong>Open a workspace:</strong> <code>code /path/to/project</code> or File → Open Workspace</li>
+            <li><strong>Run your first task:</strong> Type <code>/plan add a README</code> in the chat</li>
+            <li><strong>Watch it work:</strong> The agent plans, executes, and verifies — producing an evidence bundle</li>
+          </ol>
+        </section>
+
+        <section id="config">
+          <h2>Configuration</h2>
+          <p>Create a <code>.env</code> file in your workspace root (or <code>~/.config/code/.env</code> for global):</p>
+          <pre style="background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; overflow-x: auto; margin: 16px 0;"><code># Required for cloud providers
+CODE_DEEPSEEK_KEY=sk-...
+CODE_BFL_KEY=sk-...
+CODE_BYTEPLUS_KEY=sk-...
+
+# Optional: Google OAuth (for desktop app)
+CODE_GOOGLE_CLIENT_ID=...
+CODE_GOOGLE_CLIENT_SECRET=...
+CODE_GOOGLE_REDIRECT_PORT=17123
+
+# Optional: Stripe (for billing)
+CODE_STRIPE_SECRET_KEY=sk_...
+CODE_STRIPE_WEBHOOK_SECRET=whsec_...
+
+# Optional: Team policy
+CODE_TEAM_POLICY=/path/to/policy.json
+
+# Data directory (default: ~/.config/code)
+CODE_DATA_DIR=/custom/path</code></pre>
+        </section>
+
+        <section id="commands">
+          <h2>Slash Commands Reference</h2>
+          <p>All 43 commands are available in both CLI and Desktop. The canonical registry lives at <code>crates/core/src/command_registry.rs</code>.</p>
+          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.875rem;">
+            <thead><tr style="border-bottom: 2px solid var(--border);"><th style="padding: 12px; text-align: left;">Command</th><th style="padding: 12px; text-align: left;">Description</th><th style="padding: 12px; text-align: left;">Tier</th></tr></thead>
+            <tbody>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/status</code></td><td style="padding: 12px;">Session, workspace, run status</td><td style="padding: 12px;">All</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/plan <goal></code></td><td style="padding: 12px;">Deterministic offline blueprint</td><td style="padding: 12px;">All</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/execute <id></code></td><td style="padding: 12px;">Run a reviewed plan</td><td style="padding: 12px;">All</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/diff</code></td><td style="padding: 12px;">Working tree vs HEAD</td><td style="padding: 12px;">All</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/verify</code></td><td style="padding: 12px;">Phase-1 proof</td><td style="padding: 12px;">All</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/picture <prompt></code></td><td style="padding: 12px;">Flux 1.1 Pro Ultra image</td><td style="padding: 12px;">Pro+</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/video <prompt></code></td><td style="padding: 12px;">Seedance 2.5 video</td><td style="padding: 12px;">Pro+</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/team</code></td><td style="padding: 12px;">Team management</td><td style="padding: 12px;">Team+</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/billing</code></td><td style="padding: 12px;">Credits, plans, top-ups</td><td style="padding: 12px;">All</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/model</code></td><td style="padding: 12px;">Show/select provider</td><td style="padding: 12px;">All</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;"><code>/isolation</code></td><td style="padding: 12px;">Report available tiers</td><td style="padding: 12px;">All</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="agents">
+          <h2>Autonomous Agents</h2>
+          <p>Phase-1 agents follow a strict loop: <strong>Plan → Execute → Verify → Evidence</strong>. Each run:</p>
+          <ol>
+            <li>Compiles intent into a deterministic <code>Plan</code> (offline, no LLM)</li>
+            <li>Executes tools with consent gating (human-in-the-loop for mutating ops)</li>
+            <li>Verifies against success criteria</li>
+            <li>Produces <code>EvidenceBundle</code> with attestation chain, policy fingerprint, ledger read-back</li>
+          </ol>
+          <p>Evidence bundles are stored in <code>.code/evidence/</code> and can be verified with <code>code evidence verify</code>.</p>
+        </section>
+
+        <section id="billing">
+          <h2>Metered Billing</h2>
+          <h3>How it works</h3>
+          <ol>
+            <li><strong>Pre-flight:</strong> Agent estimates cost from model descriptor</li>
+            <li><strong>Reserve:</strong> <code>reserve_media_credits()</code> or <code>metering_gate.open()</code> holds credits</li>
+            <li><strong>Execute:</strong> Run completes, actual tokens/cost measured</li>
+            <li><strong>Settle:</strong> <code>settle_media_credits()</code> or <code>lease.settle()</code> finalizes charge</li>
+          </ol>
+          <h3>Pricing</h3>
+          <ul>
+            <li><strong>DeepSeek Flash v4.1:</strong> ~€0.001/1k tokens (Free tier: daily limit)</li>
+            <li><strong>Flux 1.1 Pro Ultra:</strong> ~€0.064/call (+25% platform = €0.08)</li>
+            <li><strong>Seedance 2.5 Eco:</strong> ~€2.03/5s 720p (+25% = €2.54)</li>
+            <li><strong>Custom models:</strong> Descriptor-based, Pro+ required</li>
+          </ul>
+          <h3>Subscription Tiers</h3>
+          <p>Free (€0), Pro (€50/mo), Team (€100/mo), Business (€250/mo), Enterprise (€500/mo), Enterprise+ (€1000/mo). Yearly = 20% off.</p>
+        </section>
+
+        <section id="teams">
+          <h2>Team Workspaces</h2>
+          <p>Seat-based with shared credit pool:</p>
+          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.875rem;">
+            <thead><tr style="border-bottom: 2px solid var(--border);"><th style="padding: 12px; text-align: left;">Tier</th><th style="padding: 12px; text-align: left;">Seats</th><th style="padding: 12px; text-align: left;">Features</th></tr></thead>
+            <tbody>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Team</td><td style="padding: 12px;">5</td><td style="padding: 12px;">Shared pool, roles, centralized billing</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Business</td><td style="padding: 12px;">20</td><td style="padding: 12px;">+ SSO, audit logs, dedicated support</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Enterprise</td><td style="padding: 12px;">100</td><td style="padding: 12px;">+ On-prem, data residency, custom models</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Enterprise+</td><td style="padding: 12px;">∞</td><td style="padding: 12px;">+ Custom SLAs, co-engineering, escrow</td></tr>
+            </tbody>
+          </table>
+          <p>Invite: <code>/team invite email@domain.com --role admin</code></p>
+        </section>
+
+        <section id="media">
+          <h2>Media Generation</h2>
+          <h3>/picture — Flux 1.1 Pro Ultra (BFL)</h3>
+          <pre style="background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; overflow-x: auto; margin: 16px 0;"><code>/picture "A futuristic cityscape at sunset, cyberpunk aesthetic, 4k"</code></pre>
+          <ul>
+            <li>Cost: ~€0.064/call (€0.08 with 25% margin)</li>
+            <li>Requires: <code>CODE_BFL_KEY</code>, Pro+ subscription</li>
+            <li>Output: PNG, 1024x1024 default</li>
+          </ul>
+
+          <h3>/video — Seedance 2.5 Eco (BytePlus via ReAPI)</h3>
+          <pre style="background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; overflow-x: auto; margin: 16px 0;"><code>/video "A drone flying through a neon-lit canyon, smooth cinematic motion"</code></pre>
+          <ul>
+            <li>Cost: ~€2.03/5s 720p (€2.54 with margin)</li>
+            <li>Duration: 4-30s (default 5s)</li>
+            <li>Resolutions: 720p, 1080p</li>
+            <li>Aspect ratios: 21:9, 16:9, 4:3, 1:1, 3:4, 9:16, adaptive</li>
+            <li>Audio: supported</li>
+            <li>References: up to 30 public HTTP(S) URLs</li>
+            <li>Requires: <code>CODE_BYTEPLUS_KEY</code> (or <code>REAPI_API_KEY</code>), Pro+ subscription</li>
+          </ul>
+        </section>
+
+        <section id="isolation">
+          <h2>Isolation Tiers</h2>
+          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.875rem;">
+            <thead><tr style="border-bottom: 2px solid var(--border);"><th style="padding: 12px; text-align: left;">Tier</th><th style="padding: 12px; text-align: left;">Backend</th><th style="padding: 12px; text-align: left;">Platform</th></tr></thead>
+            <tbody>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">in_process</td><td style="padding: 12px;">Same process</td><td style="padding: 12px;">All</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">os_sandbox</td><td style="padding: 12px;">Windows Job Objects</td><td style="padding: 12px;">Windows</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">container</td><td style="padding: 12px;">Docker/containerd</td><td style="padding: 12px;">Linux</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">microvm</td><td style="padding: 12px;">Firecracker</td><td style="padding: 12px;">Linux</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">firecracker</td><td style="padding: 12px;">Firecracker (direct)</td><td style="padding: 12px;">Linux</td></tr>
+            </tbody>
+          </table>
+          <p>Default policy: <code>minimum_tier=os_sandbox fail_closed=true</code>. Configure via <code>CODE_TEAM_POLICY</code> or <code>/isolation</code>.</p>
+        </section>
+
+        <section id="custom-models">
+          <h2>Custom Models (Pro+)</h2>
+          <p>Bring your own model endpoint:</p>
+          <pre style="background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; overflow-x: auto; margin: 16px 0;"><code># Add custom model
+code model create-custom \
+  --name "my-llama-70b" \
+  --provider openai-compatible \
+  --base-url https://my-inference.example.com/v1 \
+  --model meta-llama/Llama-3.3-70B-Instruct \
+  --api-key $MY_KEY
+
+# Select it
+code model select my-llama-70b</code></pre>
+          <p>Pricing: Provide descriptor with <code>cost_per_1k_tokens</code> or <code>cost_per_call</code>. Platform adds 25% margin.</p>
+        </section>
+
+        <section id="settings">
+          <h2>Settings System</h2>
+          <p>6 categories, 9-tab modal, runtime CSS variable application:</p>
+          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.875rem;">
+            <thead><tr style="border-bottom: 2px solid var(--border);"><th style="padding: 12px; text-align: left;">Category</th><th style="padding: 12px; text-align: left;">Options</th></tr></thead>
+            <tbody>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Appearance</td><td style="padding: 12px;">Theme (light/dark/system), Font, Density, Accent color</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Editor</td><td style="padding: 12px;">Tab size, Line numbers, Minimap, Bracket pairs, Format on save</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">AI Assistant</td><td style="padding: 12px;">Default model, Effort, Auto-approve threshold, Context budget</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Privacy</td><td style="padding: 12px;">Telemetry, Crash reports, Evidence retention, Data residency</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Keybindings</td><td style="padding: 12px;">Vim/Emacs/Default, Custom bindings, Leader key</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Terminal</td><td style="padding: 12px;">Shell, Font size, Cursor style, Bell, Scrollback</td></tr>
+            </tbody>
+          </table>
+          <p>Settings stored in <code>.code/settings.json</code> per workspace, synced via account.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+{{/layout}}

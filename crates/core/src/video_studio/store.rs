@@ -481,6 +481,7 @@ impl VideoStore {
         vault: &Vault,
     ) -> Result<Vec<VideoProject>> {
         let owner = require_owner(owner_id)?;
+        #[allow(clippy::cast_possible_wrap)]
         let limit = limit.clamp(1, 200) as i64;
         let sql = if include_archived {
             "SELECT id, title_enc, description_enc, created_at, updated_at, archived_at
@@ -803,6 +804,7 @@ impl VideoStore {
         vault: &Vault,
     ) -> Result<Vec<AssetRecord>> {
         let owner = require_owner(owner_id)?;
+        #[allow(clippy::cast_possible_wrap)]
         let limit = limit.clamp(1, usize::try_from(MAX_ASSET_ROWS).unwrap_or(usize::MAX)) as i64;
 
         let mut sql = String::from(
@@ -989,6 +991,7 @@ impl VideoStore {
         vault: &Vault,
     ) -> Result<Vec<JobRecord>> {
         let owner = require_owner(owner_id)?;
+        #[allow(clippy::cast_possible_wrap)]
         let limit = limit.clamp(1, usize::try_from(MAX_JOB_ROWS).unwrap_or(usize::MAX)) as i64;
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{JOB_SELECT} WHERE j.project_id = ? AND j.owner_id = ? ORDER BY j.id DESC LIMIT ?"
@@ -1083,6 +1086,7 @@ impl VideoStore {
         vault: &Vault,
     ) -> Result<Vec<JobRecord>> {
         let owner = require_owner(owner_id)?;
+        #[allow(clippy::cast_possible_wrap)]
         let limit = limit.clamp(1, usize::try_from(MAX_JOB_ROWS).unwrap_or(usize::MAX)) as i64;
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{JOB_SELECT} WHERE j.owner_id = ? ORDER BY j.id DESC LIMIT ?"

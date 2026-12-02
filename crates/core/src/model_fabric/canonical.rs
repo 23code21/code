@@ -1696,7 +1696,8 @@ pub fn sanitize_for_prompt(s: &str, max_bytes: usize) -> String {
     for c in s.chars() {
         if c == '\t' || c == '\n' || c == '\r' {
             out.push(c);
-        } else if c == '\u{202E}'
+        } else if c.is_control()
+            || c == '\u{202E}'
             || c == '\u{202D}'
             || c == '\u{200B}'
             || c == '\u{200C}'
@@ -1705,8 +1706,6 @@ pub fn sanitize_for_prompt(s: &str, max_bytes: usize) -> String {
             || c == '\u{2028}'
             || c == '\u{2029}'
         {
-            continue;
-        } else if c.is_control() {
             continue;
         } else {
             out.push(c);

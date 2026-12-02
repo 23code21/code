@@ -320,6 +320,7 @@ fn build_snapshot(name: &str, buf: &Entry, now: Instant) -> ProviderSnapshot {
         if latencies.len() == 1 {
             return latencies[0];
         }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let rank = (q * (latencies.len() - 1) as f64)
             .round()
             .clamp(0.0, usize::MAX as f64) as usize;

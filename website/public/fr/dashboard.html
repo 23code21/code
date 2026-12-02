@@ -1,0 +1,493 @@
+{{#layout}}
+<section class="dashboard">
+  <div class="container">
+    <header class="dashboard-header">
+      <h1 class="dashboard-title">Tableau de bord</h1>
+      <div class="lang-selector">
+        <button class="lang-btn" id="lang-btn" aria-haspopup="listbox" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span id="lang-current">EN</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="lang-menu" id="lang-menu" role="listbox">
+          <a href="?lang=en" role="option" data-lang="en">English</a>
+          <a href="?lang=de" role="option" data-lang="de">Deutsch</a>
+          <a href="?lang=es" role="option" data-lang="es">Español</a>
+          <a href="?lang=fr" role="option" data-lang="fr">Français</a>
+          <a href="?lang=pt" role="option" data-lang="pt">Português</a>
+          <a href="?lang=ja" role="option" data-lang="ja">日本語</a>
+        </div>
+      </div>
+    </header>
+
+    <nav class="dashboard-tabs" role="tablist">
+      <button class="tab-btn active" role="tab" data-tab="usage">Utilisation</button>
+      <button class="tab-btn" role="tab" data-tab="billing">Facturation</button>
+      <button class="tab-btn" role="tab" data-tab="team">Équipe</button>
+      <button class="tab-btn" role="tab" data-tab="settings">Paramètres</button>
+    </nav>
+
+    <div class="dashboard-content">
+      <!-- Usage Tab -->
+      <section class="tab-panel active" role="tabpanel" id="tab-usage">
+        <div class="usage-meter">
+          <article class="usage-card">
+            <header class="usage-header">
+              <h3 class="usage-title">Credits Balance</h3>
+              <span class="usage-value" id="credits-balance">Loading...</span>
+            </header>
+            <div class="usage-bar"><div class="usage-fill" id="credits-fill" style="width: 0%"></div></div>
+            <div class="usage-details">
+              <span id="credits-used">Used: —</span>
+              <span id="credits-total">Total: —</span>
+            </div>
+          </article>
+
+          <article class="usage-card">
+            <header class="usage-header">
+              <h3 class="usage-title">Today's Runs</h3>
+              <span class="usage-value" id="runs-count">—</span>
+            </header>
+            <div class="usage-bar"><div class="usage-fill" id="runs-fill" style="width: 0%"></div></div>
+            <div class="usage-details">
+              <span id="runs-cost">Cost: —</span>
+              <span id="runs-tokens">Tokens: —</span>
+            </div>
+          </article>
+
+          <article class="usage-card">
+            <header class="usage-header">
+              <h3 class="usage-title">Free Tier Usage</h3>
+              <span class="usage-value" id="free-count">—</span>
+            </header>
+            <div class="usage-bar"><div class="usage-fill" id="free-fill" style="width: 0%"></div></div>
+            <div class="usage-details">
+              <span id="free-limit">Limit: 50/day</span>
+              <span id="free-remaining">Remaining: —</span>
+            </div>
+          </article>
+
+          <article class="usage-card" style="grid-column: 1 / -1;">
+            <header class="usage-header">
+              <h3 class="usage-title">Recent Activity</h3>
+            </header>
+            <div id="recent-activity" style="display: grid; gap: 12px;">
+              <div style="text-align: center; color: var(--fg-muted); padding: 24px;">Loading...</div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Billing Tab -->
+      <section class="tab-panel" role="tabpanel" id="tab-billing">
+        <div style="padding: 24px;">
+          <div class="billing-plan" id="current-plan">
+            <div class="plan-info">
+              <div class="plan-icon" id="plan-icon">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+              </div>
+              <div>
+                <div class="plan-name" id="plan-name">Loading...</div>
+                <div class="plan-price" id="plan-price">—</div>
+              </div>
+            </div>
+            <div class="plan-actions">
+              <a href="/pricing" class="btn btn-outline">Change Plan</a>
+              <button class="btn btn-primary" id="open-portal">Manage Billing</button>
+            </div>
+          </div>
+
+          <div class="billing-plan">
+            <div class="plan-info">
+              <div class="plan-icon">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              </div>
+              <div>
+                <div class="plan-name">Credits Top-up</div>
+                <div class="plan-price">Add credits anytime</div>
+              </div>
+            </div>
+            <div class="plan-actions">
+              <button class="btn btn-primary" data-topup="1000">€10 (1,000 credits)</button>
+              <button class="btn btn-primary" data-topup="5000">€50 (5,000 credits)</button>
+              <button class="btn btn-primary" data-topup="10000">€100 (10,000 credits)</button>
+            </div>
+          </div>
+
+          <h3 style="margin: 32px 0 16px;">Invoice History</h3>
+          <div class="admin-table" id="invoices-table">
+            <table>
+              <thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead>
+              <tbody id="invoices-body"><tr><td colspan="4" style="text-align: center; color: var(--fg-muted);">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Team Tab -->
+      <section class="tab-panel" role="tabpanel" id="tab-team">
+        <div style="padding: 24px;">
+          <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 16px;">
+            <h2>Team Members</h2>
+            <form class="team-invite" id="invite-form">
+              <input type="email" class="auth-input" placeholder="email@domain.com" required autocomplete="email" style="flex: 1;">
+              <select class="auth-input" style="width: auto;" id="invite-role">
+                <option value="member">Member</option>
+                <option value="admin">Admin</option>
+              </select>
+              <button type="submit" class="btn btn-primary">Invite</button>
+            </form>
+          </header>
+          <div class="team-members" id="team-members">
+            <div style="text-align: center; color: var(--fg-muted); padding: 24px;">Loading...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings Tab -->
+      <section class="tab-panel" role="tabpanel" id="tab-settings">
+        <div style="padding: 24px; max-width: 600px;">
+          <h2>Account Settings</h2>
+          
+          <div style="margin-bottom: 32px;">
+            <h3 style="margin-bottom: 16px;">Profile</h3>
+            <div style="display: grid; gap: 16px;">
+              <div>
+                <label style="display: block; font-size: 0.875rem; color: var(--fg-muted); margin-bottom: 4px;">Display Name</label>
+                <input type="text" class="auth-input" id="setting-name" placeholder="Your name">
+              </div>
+              <div>
+                <label style="display: block; font-size: 0.875rem; color: var(--fg-muted); margin-bottom: 4px;">Email</label>
+                <input type="email" class="auth-input" id="setting-email" disabled>
+              </div>
+            </div>
+            <button class="btn btn-primary" style="margin-top: 16px;" id="save-profile">Save Changes</button>
+          </div>
+
+          <div style="margin-bottom: 32px; padding-top: 24px; border-top: 1px solid var(--border);">
+            <h3 style="margin-bottom: 16px;">Preferences</h3>
+            <div style="display: grid; gap: 16px;">
+              <div>
+                <label style="display: block; font-size: 0.875rem; color: var(--fg-muted); margin-bottom: 4px;">Language</label>
+                <select class="auth-input" id="setting-lang">
+                  <option value="en">English</option>
+                  <option value="de">Deutsch</option>
+                  <option value="es">Español</option>
+                  <option value="fr">Français</option>
+                  <option value="pt">Português</option>
+                  <option value="ja">日本語</option>
+                </select>
+              </div>
+              <div>
+                <label style="display: block; font-size: 0.875rem; color: var(--fg-muted); margin-bottom: 4px;">Theme</label>
+                <select class="auth-input" id="setting-theme">
+                  <option value="system">System</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div style="padding-top: 24px; border-top: 1px solid var(--border);">
+            <h3 style="margin-bottom: 16px;">Danger Zone</h3>
+            <p style="color: var(--fg-secondary); margin-bottom: 16px;">These actions are irreversible.</p>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+              <button class="btn btn-outline" id="export-data">Export My Data</button>
+              <button class="btn btn-outline" style="border-color: var(--danger); color: var(--danger);" id="delete-account">Delete Account</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<script>
+// Dashboard state
+const state = {
+  user: null,
+  plan: null,
+  credits: null,
+  activity: [],
+  invoices: [],
+  team: []
+};
+
+const I18N = {{i18n | safe}};
+function t(key) { return I18N.en[key] || key; }
+
+// Auth check
+async function checkAuth() {
+  try {
+    const res = await fetch('/api/auth/me');
+    if (res.ok) {
+      state.user = await res.json();
+      loadDashboard();
+    } else {
+      window.location.href = '/login?redirect=/dashboard';
+    }
+  } catch {
+    window.location.href = '/login?redirect=/dashboard';
+  }
+}
+
+async function loadDashboard() {
+  await Promise.all([loadPlan(), loadCredits(), loadActivity(), loadInvoices(), loadTeam()]);
+  renderAll();
+}
+
+async function loadPlan() {
+  const res = await fetch('/api/billing/plan');
+  if (res.ok) state.plan = await res.json();
+}
+
+async function loadCredits() {
+  const res = await fetch('/api/billing/credits');
+  if (res.ok) state.credits = await res.json();
+}
+
+async function loadActivity() {
+  const res = await fetch('/api/billing/activity?limit=10');
+  if (res.ok) state.activity = await res.json();
+}
+
+async function loadInvoices() {
+  const res = await fetch('/api/billing/invoices');
+  if (res.ok) state.invoices = await res.json();
+}
+
+async function loadTeam() {
+  const res = await fetch('/api/team/members');
+  if (res.ok) state.team = await res.json();
+}
+
+function renderAll() {
+  renderUsage();
+  renderBilling();
+  renderTeam();
+  renderSettings();
+  setupTabs();
+  setupLanguage();
+}
+
+function renderUsage() {
+  if (!state.credits) return;
+  
+  const balance = state.credits.balance || 0;
+  const total = state.credits.total || balance;
+  const pct = total > 0 ? Math.min(100, (balance / total) * 100) : 0;
+  
+  document.getElementById('credits-balance').textContent = balance.toLocaleString() + ' credits';
+  document.getElementById('credits-fill').style.width = pct + '%';
+  document.getElementById('credits-used').textContent = 'Used: ' + (total - balance).toLocaleString();
+  document.getElementById('credits-total').textContent = 'Total: ' + total.toLocaleString();
+  
+  const runs = state.activity.length;
+  document.getElementById('runs-count').textContent = runs;
+  document.getElementById('runs-fill').style.width = Math.min(100, runs * 10) + '%';
+  
+  const freeUsed = state.credits.free_tier_used || 0;
+  document.getElementById('free-count').textContent = freeUsed + ' / 50';
+  document.getElementById('free-fill').style.width = (freeUsed / 50 * 100) + '%';
+  document.getElementById('free-remaining').textContent = 'Remaining: ' + (50 - freeUsed);
+  
+  // Recent activity
+  const container = document.getElementById('recent-activity');
+  if (state.activity.length === 0) {
+    container.innerHTML = '<div style="text-align: center; color: var(--fg-muted); padding: 24px;">No recent activity</div>';
+    return;
+  }
+  container.innerHTML = state.activity.map(a => `
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius);">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="width: 40px; height: 40px; border-radius: var(--radius); background: var(--accent); color: var(--accent-fg); display: flex; align-items: center; justify-content: center;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <div>
+          <div style="font-weight: 500;">${a.command || 'Run'}</div>
+          <div style="font-size: 0.875rem; color: var(--fg-muted);">${new Date(a.timestamp).toLocaleString()}</div>
+        </div>
+      </div>
+      <div style="text-align: right;">
+        <div style="font-weight: 600; color: var(--danger);">-${(a.cost_micros / 1e6).toFixed(4)}€</div>
+        <div style="font-size: 0.75rem; color: var(--fg-muted);">${a.tokens || 0} tokens</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderBilling() {
+  if (!state.plan) return;
+  
+  const icons = {
+    free: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>',
+    pro: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    team: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    business: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+    enterprise: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    enterprise_plus: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
+  };
+  
+  document.getElementById('plan-icon').innerHTML = icons[state.plan.tier] || icons.free;
+  document.getElementById('plan-name').textContent = state.plan.tier.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
+  document.getElementById('plan-price').textContent = state.plan.cycle === 'yearly' ? `€${state.plan.price}/yr` : `€${state.plan.price}/mo`;
+  
+  // Top-up buttons
+  document.querySelectorAll('[data-topup]').forEach(btn => {
+    btn.addEventListener('click', () => openCheckout('topup', btn.dataset.topup));
+  });
+  
+  document.getElementById('open-portal').addEventListener('click', () => openCheckout('portal'));
+  
+  // Invoices
+  const tbody = document.getElementById('invoices-body');
+  if (state.invoices.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: var(--fg-muted);">No invoices yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = state.invoices.map(inv => `
+    <tr>
+      <td>${new Date(inv.date).toLocaleDateString()}</td>
+      <td>${inv.description}</td>
+      <td>€${(inv.amount / 100).toFixed(2)}</td>
+      <td><span class="status-badge status-${inv.status}">${inv.status}</span></td>
+    </tr>
+  `).join('');
+}
+
+function renderTeam() {
+  const container = document.getElementById('team-members');
+  if (!state.team || state.team.length === 0) {
+    container.innerHTML = '<div style="text-align: center; color: var(--fg-muted); padding: 24px;">No team members yet</div>';
+    return;
+  }
+  container.innerHTML = state.team.map(m => `
+    <div class="member-row">
+      <div class="member-info">
+        <div class="member-avatar">${m.name?.charAt(0).toUpperCase() || '?'}</div>
+        <div>
+          <div class="member-name">${m.name || 'Unnamed'}</div>
+          <div class="member-email">${m.email}</div>
+        </div>
+      </div>
+      <div>
+        <span class="member-role ${m.role}">${m.role}</span>
+        <div class="member-actions">
+          <button class="btn btn-ghost" style="padding: 4px 8px; font-size: 12px;" data-action="role" data-email="${m.email}">Change Role</button>
+          <button class="btn btn-ghost" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" data-action="remove" data-email="${m.email}">Remove</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+  
+  // Invite form
+  document.getElementById('invite-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = e.target.querySelector('input').value;
+    const role = document.getElementById('invite-role').value;
+    await fetch('/api/team/invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, role })
+    });
+    e.target.reset();
+    loadTeam();
+  });
+}
+
+function renderSettings() {
+  if (!state.user) return;
+  document.getElementById('setting-name').value = state.user.name || '';
+  document.getElementById('setting-email').value = state.user.email || '';
+  document.getElementById('setting-lang').value = state.user.lang || 'en';
+  document.getElementById('setting-theme').value = state.user.theme || 'system';
+  
+  document.getElementById('save-profile').addEventListener('click', async () => {
+    await fetch('/api/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('setting-name').value,
+        lang: document.getElementById('setting-lang').value,
+        theme: document.getElementById('setting-theme').value
+      })
+    });
+    showToast('Profile saved', 'success');
+  });
+  
+  document.getElementById('export-data').addEventListener('click', () => {
+    window.location.href = '/api/gdpr/export';
+  });
+  
+  document.getElementById('delete-account').addEventListener('click', async () => {
+    if (confirm('This will permanently delete your account and all data. Continue?')) {
+      await fetch('/api/auth/account', { method: 'DELETE' });
+      window.location.href = '/';
+    }
+  });
+}
+
+function setupTabs() {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+}
+
+function setupLanguage() {
+  const btn = document.getElementById('lang-btn');
+  const menu = document.getElementById('lang-menu');
+  const current = document.getElementById('lang-current');
+  
+  btn.addEventListener('click', () => {
+    menu.classList.toggle('open');
+    btn.setAttribute('aria-expanded', menu.classList.contains('open'));
+  });
+  
+  menu.querySelectorAll('a').forEach(a => {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const lang = a.dataset.lang;
+      current.textContent = lang.toUpperCase();
+      menu.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      // In production: set cookie and reload
+    });
+  });
+  
+  document.addEventListener('click', (e) => {
+    if (!btn.contains(e.target) && !menu.contains(e.target)) {
+      menu.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+
+function openCheckout(type, amount) {
+  // In production: fetch /api/billing/checkout and redirect to Stripe
+  showToast(`${type} checkout requires backend`, 'info');
+}
+
+function showToast(message, type = 'info') {
+  const container = document.querySelector('.toast-container') || (() => {
+    const c = document.createElement('div');
+    c.className = 'toast-container';
+    document.body.appendChild(c);
+    return c;
+  })();
+  
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 5000);
+}
+
+document.addEventListener('DOMContentLoaded', checkAuth);
+</script>
+{{/layout}}

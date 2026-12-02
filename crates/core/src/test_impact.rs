@@ -342,7 +342,7 @@ impl ConfidenceReason {
             | Self::SymbolReferenced { .. }
             | Self::AlwaysRun { .. } => 0,
             Self::TransitiveSymbol { depth, .. } | Self::TransitiveFile { depth, .. } => {
-                u8::try_from(*depth).unwrap_or(u8::MAX)
+                *depth
             }
             Self::CoChange { .. } => 1,
         }
@@ -1277,12 +1277,12 @@ impl<'g> ImpactAnalyzer<'g> {
                 }
             }
             visited.insert(path.clone(), depth);
-            if !self.graph.knows_path(&path) {
+if !self.graph.knows_path(&path) {
                 full_run_reasons.push(FullRunReason::UnknownChangedFile { path: path.clone() });
                 continue;
             }
-
-            let depth_u8 = u8::try_from(depth).unwrap_or(u8::MAX);
+ 
+            let depth_u8 = depth;
             let here = if depth == 0 {
                 Confidence::FULL
             } else {

@@ -1,0 +1,313 @@
+{{#layout}}
+<section class="dashboard" style="padding-top: 60px;">
+  <div class="container">
+    <header class="dashboard-header">
+      <h1 class="dashboard-title">Admin</h1>
+    </header>
+
+    <nav class="dashboard-tabs" role="tablist">
+      <button class="tab-btn active" role="tab" data-tab="overview">Usuarios</button>
+      <button class="tab-btn" role="tab" data-tab="revenue">Ingresos</button>
+      <button class="tab-btn" role="tab" data-tab="teams">Equipos</button>
+      <button class="tab-btn" role="tab" data-tab="health">System Health</button>
+    </nav>
+
+    <div class="dashboard-content">
+      <!-- Overview / Users -->
+      <section class="tab-panel active" role="tabpanel" id="tab-overview">
+        <div class="admin-stats">
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="stat-users">—</div>
+            <div class="admin-stat-label">Total Users</div>
+          </article>
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="stat-active">—</div>
+            <div class="admin-stat-label">Active (30d)</div>
+          </article>
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="stat-teams">—</div>
+            <div class="admin-stat-label">Teams</div>
+          </article>
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="stat-mrr">—</div>
+            <div class="admin-stat-label">MRR</div>
+          </article>
+        </div>
+
+        <div class="admin-table" style="margin-top: 24px;">
+          <table>
+            <thead>
+              <tr><th>User</th><th>Email</th><th>Plan</th><th>Team</th><th>Last Active</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="users-table">
+              <tr><td colspan="7" style="text-align: center; color: var(--fg-muted); padding: 24px;">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Revenue -->
+      <section class="tab-panel" role="tabpanel" id="tab-revenue">
+        <div class="admin-stats" id="revenue-stats">
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="rev-mrr">—</div>
+            <div class="admin-stat-label">MRR</div>
+          </article>
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="rev-arr">—</div>
+            <div class="admin-stat-label">ARR</div>
+          </article>
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="rev-churn">—</div>
+            <div class="admin-stat-label">Churn Rate</div>
+          </article>
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="rev-ltv">—</div>
+            <div class="admin-stat-label">Avg LTV</div>
+          </article>
+        </div>
+
+        <div style="margin-top: 32px;">
+          <h3>Revenue by Plan</h3>
+          <div class="admin-table">
+            <table>
+              <thead><tr><th>Plan</th><th>Users</th><th>MRR</th><th>% of Total</th></tr></thead>
+              <tbody id="revenue-by-plan"><tr><td colspan="4" style="text-align: center; color: var(--fg-muted);">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="margin-top: 32px;">
+          <h3>Recent Transactions</h3>
+          <div class="admin-table">
+            <table>
+              <thead><tr><th>Date</th><th>User</th><th>Type</th><th>Amount</th><th>Status</th></tr></thead>
+              <tbody id="recent-transactions"><tr><td colspan="5" style="text-align: center; color: var(--fg-muted);">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Teams -->
+      <section class="tab-panel" role="tabpanel" id="tab-teams">
+        <div class="admin-table">
+          <table>
+            <thead><tr><th>Team</th><th>Tier</th><th>Owner</th><th>Members</th><th>Credits</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="teams-table"><tr><td colspan="7" style="text-align: center; color: var(--fg-muted);">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- System Health -->
+      <section class="tab-panel" role="tabpanel" id="tab-health">
+        <div class="admin-stats" id="health-stats">
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="health-api">—</div>
+            <div class="admin-stat-label">API Latency (p95)</div>
+          </article>
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="health-errors">—</div>
+            <div class="admin-stat-label">Error Rate</div>
+          </article>
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="health-uptime">—</div>
+            <div class="admin-stat-label">Uptime (30d)</div>
+          </article>
+          <article class="admin-stat">
+            <div class="admin-stat-value" id="health-deploys">—</div>
+            <div class="admin-stat-label">Deploys (30d)</div>
+          </article>
+        </div>
+
+        <div style="margin-top: 32px; display: grid; gap: 24px;">
+          <div class="admin-table">
+            <h3 style="margin-bottom: 16px;">Recent Errors</h3>
+            <table>
+              <thead><tr><th>Time</th><th>Endpoint</th><th>Error</th><th>Count</th></tr></thead>
+              <tbody id="error-table"><tr><td colspan="4" style="text-align: center; color: var(--fg-muted);">Loading...</td></tr></tbody>
+            </table>
+          </div>
+
+          <div class="admin-table">
+            <h3 style="margin-bottom: 16px;">Deployment History</h3>
+            <table>
+              <thead><tr><th>Time</th><th>Version</th><th>Commit</th><th>Status</th></tr></thead>
+              <tbody id="deploy-table"><tr><td colspan="4" style="text-align: center; color: var(--fg-muted);">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<script>
+const I18N = {{i18n | safe}};
+
+async function checkAdminAuth() {
+  try {
+    const res = await fetch('/api/admin/me');
+    if (!res.ok) {
+      window.location.href = '/login?redirect=/admin';
+      return;
+    }
+    const data = await res.json();
+    if (!data.is_admin) {
+      window.location.href = '/dashboard';
+      return;
+    }
+    loadAdmin();
+  } catch {
+    window.location.href = '/login?redirect=/admin';
+  }
+}
+
+async function loadAdmin() {
+  await Promise.all([
+    fetch('/api/admin/stats').then(r => r.ok ? r.json() : {}),
+    fetch('/api/admin/users').then(r => r.ok ? r.json() : []),
+    fetch('/api/admin/revenue').then(r => r.ok ? r.json() : {}),
+    fetch('/api/admin/teams').then(r => r.ok ? r.json() : []),
+    fetch('/api/admin/health').then(r => r.ok ? r.json() : {})
+  ]).then(([stats, users, revenue, teams, health]) => {
+    renderStats(stats);
+    renderUsers(users);
+    renderRevenue(revenue);
+    renderTeams(teams);
+    renderHealth(health);
+    setupTabs();
+  });
+}
+
+function renderStats(s) {
+  document.getElementById('stat-users').textContent = (s.total_users || 0).toLocaleString();
+  document.getElementById('stat-active').textContent = (s.active_users_30d || 0).toLocaleString();
+  document.getElementById('stat-teams').textContent = (s.total_teams || 0).toLocaleString();
+  document.getElementById('stat-mrr').textContent = '€' + ((s.mrr_cents || 0) / 100).toLocaleString();
+}
+
+function renderUsers(users) {
+  const tbody = document.getElementById('users-table');
+  if (!users.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--fg-muted);">No users</td></tr>';
+    return;
+  }
+  tbody.innerHTML = users.map(u => `
+    <tr>
+      <td>${u.name || '—'}</td>
+      <td>${u.email}</td>
+      <td><span class="status-badge status-${u.plan_status || 'active'}">${u.plan || 'free'}</span></td>
+      <td>${u.team_name || '—'}</td>
+      <td>${u.last_active ? new Date(u.last_active).toLocaleDateString() : 'Never'}</td>
+      <td><span class="status-badge status-${u.status || 'active'}">${u.status || 'active'}</span></td>
+      <td>
+        <button class="btn btn-ghost" style="padding: 4px 8px; font-size: 12px;" onclick="impersonate('${u.id}')">Impersonate</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function renderRevenue(r) {
+  document.getElementById('rev-mrr').textContent = '€' + ((r.mrr_cents || 0) / 100).toLocaleString();
+  document.getElementById('rev-arr').textContent = '€' + ((r.arr_cents || 0) / 100).toLocaleString();
+  document.getElementById('rev-churn').textContent = (r.churn_rate || 0).toFixed(1) + '%';
+  document.getElementById('rev-ltv').textContent = '€' + ((r.ltv_cents || 0) / 100).toLocaleString();
+
+  const planBody = document.getElementById('revenue-by-plan');
+  if (r.by_plan?.length) {
+    planBody.innerHTML = r.by_plan.map(p => `
+      <tr>
+        <td>${p.plan}</td>
+        <td>${p.users}</td>
+        <td>€${(p.mrr_cents / 100).toLocaleString()}</td>
+        <td>${p.pct}%</td>
+      </tr>
+    `).join('');
+  }
+
+  const txBody = document.getElementById('recent-transactions');
+  if (r.recent_transactions?.length) {
+    txBody.innerHTML = r.recent_transactions.map(t => `
+      <tr>
+        <td>${new Date(t.date).toLocaleDateString()}</td>
+        <td>${t.user_email}</td>
+        <td>${t.type}</td>
+        <td>€${(t.amount_cents / 100).toFixed(2)}</td>
+        <td><span class="status-badge status-${t.status}">${t.status}</span></td>
+      </tr>
+    `).join('');
+  }
+}
+
+function renderTeams(teams) {
+  const tbody = document.getElementById('teams-table');
+  if (!teams.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--fg-muted);">No teams</td></tr>';
+    return;
+  }
+  tbody.innerHTML = teams.map(t => `
+    <tr>
+      <td>${t.name}</td>
+      <td><span class="status-badge status-active">${t.tier}</span></td>
+      <td>${t.owner_email}</td>
+      <td>${t.member_count} / ${t.seat_limit}</td>
+      <td>${t.credits_balance?.toLocaleString() || 0}</td>
+      <td><span class="status-badge status-${t.status}">${t.status}</span></td>
+      <td>
+        <button class="btn btn-ghost" style="padding: 4px 8px; font-size: 12px;">View</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function renderHealth(h) {
+  document.getElementById('health-api').textContent = (h.api_latency_p95_ms || 0) + 'ms';
+  document.getElementById('health-errors').textContent = (h.error_rate || 0).toFixed(2) + '%';
+  document.getElementById('health-uptime').textContent = (h.uptime_30d || 100).toFixed(2) + '%';
+  document.getElementById('health-deploys').textContent = (h.deploys_30d || 0).toLocaleString();
+
+  const errBody = document.getElementById('error-table');
+  if (h.recent_errors?.length) {
+    errBody.innerHTML = h.recent_errors.map(e => `
+      <tr>
+        <td>${new Date(e.time).toLocaleString()}</td>
+        <td>${e.endpoint}</td>
+        <td>${e.message}</td>
+        <td>${e.count}</td>
+      </tr>
+    `).join('');
+  }
+
+  const depBody = document.getElementById('deploy-table');
+  if (h.recent_deploys?.length) {
+    depBody.innerHTML = h.recent_deploys.map(d => `
+      <tr>
+        <td>${new Date(d.time).toLocaleString()}</td>
+        <td>${d.version}</td>
+        <td>${d.commit_sha.slice(0, 7)}</td>
+        <td><span class="status-badge status-${d.status}">${d.status}</span></td>
+      </tr>
+    `).join('');
+  }
+}
+
+function setupTabs() {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+}
+
+function impersonate(userId) {
+  if (confirm('Impersonate user ' + userId + '?')) {
+    window.location.href = '/api/admin/impersonate/' + userId;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', checkAdminAuth);
+</script>
+{{/layout}}

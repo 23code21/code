@@ -19,9 +19,10 @@ use std::path::{Path, PathBuf};
 pub const MEMORY_FILE_NAME: &str = "memory.json";
 
 /// The global memory setting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum MemoryMode {
+    #[default]
     Off,
     On,
 }
@@ -42,35 +43,20 @@ impl MemoryMode {
         }
     }
 
-    pub fn enabled(self) -> bool {
+pub fn enabled(self) -> bool {
         matches!(self, Self::On)
     }
 }
-
-impl Default for MemoryMode {
-    fn default() -> Self {
-        Self::Off
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+ 
+ #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct MemorySettings {
     #[serde(default)]
     pub enabled: bool,
-    #[serde(default)]
+#[serde(default)]
     pub updated_at_unix: i64,
 }
-
-impl Default for MemorySettings {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            updated_at_unix: 0,
-        }
-    }
-}
-
-fn memory_path(dir: &Path) -> PathBuf {
+ 
+ fn memory_path(dir: &Path) -> PathBuf {
     dir.join(MEMORY_FILE_NAME)
 }
 

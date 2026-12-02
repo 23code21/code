@@ -111,7 +111,7 @@ pub struct VideoSession {
     pub media: Arc<MediaStore>,
     pub vault: Arc<Vault>,
     pub credits_dir: std::path::PathBuf,
-    /// `None` when `MILO_VIDEO_API_KEY` is absent. Submission is refused
+    /// `None` when `CODE_VIDEO_API_KEY` is absent. Submission is refused
     /// in that state; everything else — projects, transcripts, images,
     /// pricing — keeps working, because a user who has not configured a
     /// provider can still prepare everything and see exactly what it
@@ -147,17 +147,17 @@ impl std::fmt::Debug for VideoSession {
 ///
 /// The rules are the session's, unchanged:
 ///
-/// * `MILO_VIDEO_NO_SEED_PRICES=1` turns it off, and then the "no price"
+/// * `CODE_VIDEO_NO_SEED_PRICES=1` turns it off, and then the "no price"
 ///   refusal is the correct answer again;
 /// * only reAPI's OWN card is seeded, and only under reAPI's OWN adapter
-///   key - an operator who points `MILO_VIDEO_BASE_URL` at another reseller
+///   key - an operator who points `CODE_VIDEO_BASE_URL` at another reseller
 ///   must not have that reseller's generations priced at reAPI's rates;
 /// * only the rows for the tier this build submits, so the table does not
 ///   fill with rows no request can select.
 ///
 /// Returns the number of rows written.
 pub async fn ensure_rate_card(store: &VideoStore, adapter: &str, model: &str) -> Result<usize> {
-    if std::env::var("MILO_VIDEO_NO_SEED_PRICES")
+    if std::env::var("CODE_VIDEO_NO_SEED_PRICES")
         .ok()
         .map(|v| v.trim() == "1")
         .unwrap_or(false)
@@ -176,7 +176,7 @@ pub async fn ensure_rate_card(store: &VideoStore, adapter: &str, model: &str) ->
     // Only reAPI's OWN published card may be seeded, and only under
     // reAPI's own adapter key.
     //
-    // The check matters: an operator who points `MILO_VIDEO_BASE_URL`
+    // The check matters: an operator who points `CODE_VIDEO_BASE_URL`
     // at a different reseller gets `adapter = "custom"`, and seeding
     // reAPI's rates under that key would price a third party's
     // generations at another company's rates. That is a money bug, and
@@ -282,7 +282,7 @@ impl VideoSession {
     ///
     /// IDEMPOTENT AND CHEAP. It reads first and writes only when the
     /// table has no row for the configured model, so this is safe to call
-    /// on every overview and on every quote. `MILO_VIDEO_NO_SEED_PRICES=1`
+    /// on every overview and on every quote. `CODE_VIDEO_NO_SEED_PRICES=1`
     /// turns it off for an operator who wants an empty table on purpose,
     /// and then the "no price" refusal is the correct answer again.
     ///
@@ -783,3 +783,4 @@ fn now_unix() -> i64 {
         .map(|d| d.as_secs().cast_signed())
         .unwrap_or(0)
 }
+

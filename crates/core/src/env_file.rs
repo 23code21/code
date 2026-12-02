@@ -15,7 +15,7 @@
 //! `std::env::var`, and `std::env::var` reads the PROCESS environment. So a
 //! user who followed the documented setup exactly got an application that
 //! ignored every value they typed - and the one that matters most,
-//! `MILO_VIDEO_API_KEY`, is the value that decides whether a film can be
+//! `CODE_VIDEO_API_KEY`, is the value that decides whether a film can be
 //! rendered at all.
 //!
 //! `milo video status` on a machine with a correct `.env` said "Provider NOT
@@ -25,7 +25,7 @@
 //! ---------
 //!
 //! * **The process environment wins.** A variable that is already set is
-//!   never overwritten, so `MILO_VIDEO_API_KEY=... milo video status` beats
+//!   never overwritten, so `CODE_VIDEO_API_KEY=... milo video status` beats
 //!   the file and a shell export always beats the file. A file is a
 //!   DEFAULT, not an override.
 //! * `KEY=VALUE`, `export KEY=VALUE`, `# comment`, blank line.
@@ -43,7 +43,7 @@
 //!
 //! It does not resolve the values, validate them, or interpret them. It moves
 //! text from a file into the environment, and every consumer keeps its own
-//! rules. `MILO_VIDEO_BASE_URL` still has to be a URL, and the provider still
+//! rules. `CODE_VIDEO_BASE_URL` still has to be a URL, and the provider still
 //! refuses anything it does not recognise.
 
 use std::path::{Path, PathBuf};
@@ -79,7 +79,7 @@ pub fn load() -> usize {
 /// The files that are considered, in order.
 fn candidates() -> Vec<PathBuf> {
     let mut out = Vec::new();
-    if let Ok(explicit) = std::env::var("MILO_ENV_FILE") {
+    if let Ok(explicit) = std::env::var("CODE_ENV_FILE") {
         if !explicit.trim().is_empty() {
             out.push(PathBuf::from(explicit));
         }
@@ -145,12 +145,7 @@ fn parse_line(line: &str) -> Option<(String, String)> {
     // A quoted value is used literally; the quotes come off. An unquoted
     // value may carry a trailing comment only when it is clearly one - a `#`
     // inside a value is far more likely to be part of it.
-    let value = if value.len() >= 2 && value.starts_with('"') && value.ends_with('"') {
-        value
-            .get(1..value.len() - 1)
-            .unwrap_or_default()
-            .to_string()
-    } else if value.len() >= 2 && value.starts_with('\'') && value.ends_with('\'') {
+    let value = if (value.starts_with('"') && value.ends_with('"')) || (value.starts_with('\'') && value.ends_with('\'')) {
         value
             .get(1..value.len() - 1)
             .unwrap_or_default()
@@ -176,16 +171,16 @@ mod tests {
     #[test]
     fn a_plain_assignment_is_parsed() {
         assert_eq!(
-            parse("MILO_VIDEO_API_KEY=rk_live_abc"),
-            Some(("MILO_VIDEO_API_KEY".into(), "rk_live_abc".into()))
+            parse("CODE_VIDEO_API_KEY=rk_live_abc"),
+            Some(("CODE_VIDEO_API_KEY".into(), "rk_live_abc".into()))
         );
     }
 
     #[test]
     fn export_and_comments_and_blanks_are_handled() {
         assert_eq!(
-            parse("export MILO_VIDEO_TIER=eco"),
-            Some(("MILO_VIDEO_TIER".into(), "eco".into()))
+            parse("export CODE_VIDEO_TIER=eco"),
+            Some(("CODE_VIDEO_TIER".into(), "eco".into()))
         );
         assert!(parse("# a comment").is_none());
         assert!(parse("   ").is_none());
@@ -195,12 +190,12 @@ mod tests {
     #[test]
     fn quoted_values_keep_their_contents() {
         assert_eq!(
-            parse("MILO_VIDEO_BASE_URL=\"https://reapi.ai\""),
-            Some(("MILO_VIDEO_BASE_URL".into(), "https://reapi.ai".into()))
+            parse("CODE_VIDEO_BASE_URL=\"https://reapi.ai\""),
+            Some(("CODE_VIDEO_BASE_URL".into(), "https://reapi.ai".into()))
         );
         assert_eq!(
-            parse("MILO_VIDEO_BASE_URL='https://reapi.ai'"),
-            Some(("MILO_VIDEO_BASE_URL".into(), "https://reapi.ai".into()))
+            parse("CODE_VIDEO_BASE_URL='https://reapi.ai'"),
+            Some(("CODE_VIDEO_BASE_URL".into(), "https://reapi.ai".into()))
         );
     }
 
@@ -244,15 +239,16 @@ mod tests {
 
         let set = load_from(&file);
         assert_eq!(set, 2, "both keys were set");
-        assert_eq!(
-            std::env::var("MILO_STUDIO_SELFTEST_FILE_OTHER").unwrap(),
+assert_eq!(
+            std::env::var("CODE_STUDIO_SELFTEST_FILE_OTHER").unwrap(),
             "from_the_file"
         );
         assert_eq!(
-            std::env::var("MILO_STUDIO_SELFTEST_FILE_KEY").unwrap(),
+            std::env::var("CODE_STUDIO_SELFTEST_FILE_KEY").unwrap(),
             "also"
         );
-        std::env::remove_var("MILO_STUDIO_SELFTEST_FILE_OTHER");
-        std::env::remove_var("MILO_STUDIO_SELFTEST_FILE_KEY");
+        std::env::remove_var("CODE_STUDIO_SELFTEST_FILE_OTHER");
+        std::env::remove_var("CODE_STUDIO_SELFTEST_FILE_KEY");
     }
 }
+

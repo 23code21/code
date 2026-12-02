@@ -113,6 +113,7 @@ const EXIT_INTERNAL: u8 = 2;
 const MAX_ARGS: usize = 64;
 
 #[tokio::main(flavor = "current_thread")]
+#[allow(clippy::print_stderr, clippy::print_stdout)]
 async fn main() -> ExitCode {
     match run().await {
         Ok(code) => code,
@@ -169,6 +170,7 @@ fn has_flag(argv: &[OsString], flags: &[&str]) -> bool {
 fn parse_args(argv: &[OsString]) -> Result<Args, String> {
     let mut out = Args::default();
     let mut i = 0;
+    #[allow(clippy::manual_let_else)]
     while i < argv.len() {
         let a = &argv[i];
         // A flag is an argument whose UTF-8 view starts with `-`.
@@ -218,6 +220,7 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
     Ok(out)
 }
 
+#[allow(clippy::print_stderr, clippy::print_stdout)]
 async fn run() -> anyhow::Result<ExitCode> {
     let argv = match collect_args() {
         Ok(a) => a,
@@ -235,7 +238,7 @@ async fn run() -> anyhow::Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if has_flag(&argv, &["-V", "--version"]) {
-        println!("phase1_gate {}", env!("CARGO_PKG_VERSION"));
+        println!("code {}", env!("CARGO_PKG_VERSION"));
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -290,6 +293,7 @@ async fn run() -> anyhow::Result<ExitCode> {
         let _ = stdout.flush();
     }
 
+    #[allow(clippy::cast_sign_loss)]
     Ok(ExitCode::from(report.exit_code().clamp(0, 255) as u8))
 }
 

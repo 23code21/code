@@ -1400,16 +1400,12 @@ impl SemanticDiff {
         Ok(report)
     }
 
-    // ------------------------------------------------------------------
+// ------------------------------------------------------------------
     // CLASSIFICATION
     // ------------------------------------------------------------------
-
+ 
     fn classify_added(&self, e: &SemanticEntity) -> Change {
-        let impact = if e.visibility.is_external() && self.config.treat_public_changes_as_breaking {
-            ChangeImpact::Additive
-        } else {
-            ChangeImpact::Additive
-        };
+        let impact = ChangeImpact::Additive;
         Change {
             kind: ChangeKind::Added,
             impact,

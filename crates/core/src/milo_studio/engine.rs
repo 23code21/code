@@ -2788,9 +2788,13 @@ pub async fn view(session: &StudioSession, project_id: i64) -> Result<Production
     let progress_percent = if total == 0 {
         0
     } else {
-        ((done as f64 / total as f64) * 100.0)
-            .round()
-            .clamp(0.0, 100.0) as u8
+        // Clamp ensures 0-100, so u8 is safe
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            ((done as f64 / total as f64) * 100.0)
+                .round()
+                .clamp(0.0, 100.0) as u8
+        }
     };
 
     Ok(ProductionView {

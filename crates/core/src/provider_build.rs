@@ -405,9 +405,8 @@ pub fn bind_custom(
 /// bundle-build time.
 pub fn find_custom_model_env(env: &dyn EnvSource, model_id: &str) -> Option<CustomModel> {
     for n in 1..=MAX_CUSTOM_MODELS {
-        let cm = match read_custom_model(env, n) {
-            Some(c) => c,
-            None => break,
+        let Some(cm) = read_custom_model(env, n) else {
+            break;
         };
         if cm.model == model_id {
             return Some(cm);

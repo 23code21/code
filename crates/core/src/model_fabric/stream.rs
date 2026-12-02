@@ -240,6 +240,7 @@ impl SseParser {
 
     fn drain_events(&mut self) -> Vec<SseEvent> {
         let mut out = Vec::new();
+        #[allow(clippy::while_let_loop)]
         loop {
             let Some((sep_pos, sep_len)) = find_separator(&self.buf) else {
                 break;

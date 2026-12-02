@@ -55,12 +55,12 @@ use std::time::Duration;
 pub mod env_keys {
     /// The provider API key. Absent or empty = the Video Studio refuses
     /// to submit and says why. Never a "demo mode", never a mock.
-    pub const PROVIDER_API_KEY: &str = "MILO_VIDEO_API_KEY";
+    pub const PROVIDER_API_KEY: &str = "CODE_VIDEO_API_KEY";
 
     /// The key variable reAPI's own documentation uses.
     ///
     /// Accepted as an equal first-class name, checked BEFORE
-    /// `MILO_VIDEO_API_KEY`, because that is the name an operator who
+    /// `CODE_VIDEO_API_KEY`, because that is the name an operator who
     /// signed up at reapi.ai will have in their shell. One key, two
     /// spellings, one precedence order — so a user who sets both gets a
     /// defined answer rather than whichever read happened to run last.
@@ -69,16 +69,16 @@ pub mod env_keys {
     /// Which tier to submit. Defaults to the ECONOMY tier
     /// (`doubao-seedance-2.5-eco`), which is what this product is
     /// configured for.
-    pub const PROVIDER_TIER: &str = "MILO_VIDEO_TIER";
+    pub const PROVIDER_TIER: &str = "CODE_VIDEO_TIER";
 
     /// Base URL override, for an operator pointing at a different
     /// deployment of the same API.
-    pub const PROVIDER_BASE_URL: &str = "MILO_VIDEO_BASE_URL";
+    pub const PROVIDER_BASE_URL: &str = "CODE_VIDEO_BASE_URL";
 
     /// Host suffix generated media is served from. Overridable because
     /// the CDN hostname is a provider detail, but constrained by the same
     /// download guard either way.
-    pub const PROVIDER_CDN_SUFFIX: &str = "MILO_VIDEO_CDN_SUFFIX";
+    pub const PROVIDER_CDN_SUFFIX: &str = "CODE_VIDEO_CDN_SUFFIX";
 
     /// Where the reseller's terms for API processing live.
     ///
@@ -87,7 +87,7 @@ pub mod env_keys {
     /// build that invents a terms URL produces a disclosure that looks
     /// authoritative and is not, and a commercial user relying on that is
     /// relying on nothing.
-    pub const PROVIDER_TERMS_URL: &str = "MILO_VIDEO_TERMS_URL";
+    pub const PROVIDER_TERMS_URL: &str = "CODE_VIDEO_TERMS_URL";
 
     /// An extra host that must be recognised as ReAPI.
     ///
@@ -106,7 +106,7 @@ pub mod env_keys {
     /// request body and the id the price row is looked up under. They read
     /// the same resolver for the same reason the base URL does — two
     /// resolvers is how a quote and an invoice start disagreeing.
-    pub const PROVIDER_MODEL: &str = "MILO_VIDEO_MODEL";
+    pub const PROVIDER_MODEL: &str = "CODE_VIDEO_MODEL";
 
     /// Publicly reachable base URL for reference media.
     ///
@@ -118,7 +118,7 @@ pub mod env_keys {
     ///
     /// Declared here rather than invented at the call site so the error a
     /// user sees names a variable they can actually set.
-    pub const PUBLIC_MEDIA_BASE_URL: &str = "MILO_VIDEO_PUBLIC_MEDIA_BASE_URL";
+    pub const PUBLIC_MEDIA_BASE_URL: &str = "CODE_VIDEO_PUBLIC_MEDIA_BASE_URL";
 }
 
 /// Maximum bytes read from any provider response body.
@@ -179,7 +179,7 @@ impl SeedanceProvider {
     /// ---------------------------------
     /// `REAPI_API_KEY` is read FIRST, because that is the name ReAPI's own
     /// documentation uses and therefore the name an operator who signed up
-    /// at reapi.ai will already have in their shell. `MILO_VIDEO_API_KEY`
+    /// at reapi.ai will already have in their shell. `CODE_VIDEO_API_KEY`
     /// is the product's own spelling and is read second, so a user who sets
     /// both gets a defined answer rather than whichever read happened to run
     /// last. The body used to read only the second variable while this
@@ -1035,6 +1035,7 @@ fn parse_job_document(text: &str) -> Result<ProviderJob, ProviderError> {
     // Progress is clamped to 0..=100 and rejected when it is not a
     // finite number. A NaN or a 1e9 from a confused provider must not
     // become a progress bar pinned at full.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let progress = doc
         .progress
         .filter(|p| p.is_finite())
@@ -1121,7 +1122,7 @@ pub struct ProviderHealth {
 
 /// The health of an UNCONFIGURED provider. Constructed rather than
 /// returned as `None` all the way to the UI, so the interface can render
-/// a real "not configured, set MILO_VIDEO_API_KEY" state instead of an
+/// a real "not configured, set CODE_VIDEO_API_KEY" state instead of an
 /// empty panel.
 pub fn unconfigured_health() -> ProviderHealth {
     ProviderHealth {
@@ -1828,3 +1829,4 @@ mod tests {
         );
     }
 }
+

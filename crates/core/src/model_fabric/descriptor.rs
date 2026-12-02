@@ -868,14 +868,15 @@ impl CostProfile {
     }
 
     /// Effective input rate accounting for expected cache hit ratio.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn effective_input_rate(&self, hit_ratio: f32) -> u64 {
         let h = hit_ratio.clamp(0.0, 1.0) as f64;
         let cached = self
             .cached_input_micros_per_mtok
             .unwrap_or(self.input_micros_per_mtok) as f64;
         let plain = self.input_micros_per_mtok as f64;
-        ((plain * (1.0 - h) + cached * h).clamp(0.0, u64::MAX as f64)).clamp(0.0, u64::MAX as f64)
-            as u64
+        let val = (plain * (1.0 - h) + cached * h).clamp(0.0, u64::MAX as f64);
+        val as u64
     }
 
     /// Cheapness score in [0,1]: 1.0 is free.
@@ -956,6 +957,7 @@ impl ReliabilityProfile {
 
     /// Wilson score lower bound for the success rate at ~95%.
     /// 0.0 when there are no samples.
+    #[allow(clippy::cast_possible_truncation)]
     pub fn wilson_lower(&self) -> f32 {
         if self.samples == 0 {
             return 0.0;
@@ -966,7 +968,8 @@ impl ReliabilityProfile {
         let denom = 1.0 + z * z / n;
         let center = p + z * z / (2.0 * n);
         let margin = z * ((p * (1.0 - p) + z * z / (4.0 * n)) / n).sqrt();
-        (((center - margin) / denom).clamp(0.0, 1.0)).clamp(f32::MIN as f64, f32::MAX as f64) as f32
+        let val = ((center - margin) / denom).clamp(0.0, 1.0);
+        val as f32
     }
 
     /// Trust score in [0,1]: Wilson bound blended with sample mass.

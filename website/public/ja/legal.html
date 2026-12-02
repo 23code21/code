@@ -1,0 +1,263 @@
+{{#layout}}
+<section class="section" style="padding-top: 60px; padding-bottom: 100px;">
+  <div class="container">
+    <div style="display: grid; grid-template-columns: 280px 1fr; gap: 40px; max-width: 1000px; margin: 0 auto;">
+      <nav class="legal-toc">
+        <h3>プライバシーポリシー</h3>
+        <a href="#data-controller">Data Controller</a>
+        <a href="#data-collected">Data We Collect</a>
+        <a href="#legal-basis">Legal Basis</a>
+        <a href="#data-sharing">Data Sharing</a>
+        <a href="#retention">Retention</a>
+        <a href="#rights">Your Rights</a>
+        <a href="#security">Security</a>
+        <a href="#international">International Transfers</a>
+        <a href="#contact-privacy">Contact</a>
+        <h3 style="margin-top: 24px;">利用規約</h3>
+        <a href="#acceptance">Acceptance</a>
+        <a href="#license">License</a>
+        <a href="#user-obligations">User Obligations</a>
+        <a href="#billing-terms">Billing</a>
+        <a href="#termination">Termination</a>
+        <a href="#warranty">Disclaimer</a>
+        <a href="#liability">Limitation of Liability</a>
+        <a href="#changes">Changes</a>
+        <h3 style="margin-top: 24px;">データ処理契約</h3>
+        <a href="#dpa-subject">Subject Matter</a>
+        <a href="#dpa-obligations">Controller Obligations</a>
+        <a href="#dpa-processor">Processor Obligations</a>
+        <a href="#dpa-security">Security Measures</a>
+        <a href="#dpa-subprocessors">Subprocessors</a>
+        <a href="#dpa-rights">Data Subject Rights</a>
+        <a href="#dpa-breach">Breach Notification</a>
+        <a href="#dpa-term">Term</a>
+      </nav>
+      <div class="legal-content">
+        <!-- Privacy Policy -->
+        <section id="data-controller">
+          <h2>プライバシーポリシー</h2>
+          <p style="color: var(--fg-muted); margin-bottom: 24px;">Effective: December 1, 2026 | Version 1.0</p>
+          
+          <h3 id="data-controller">1. Data Controller</h3>
+          <p><strong>code</strong> (represented by Paweł Walawski) is the data controller for personal data processed through the code website, CLI, and desktop application.</p>
+          <p>Contact: <a href="mailto:privacy@code.local">privacy@code.local</a></p>
+
+          <h3 id="data-collected">2. Data We Collect</h3>
+          <h4>Account Data</h4>
+          <ul>
+            <li>Email address (for authentication, billing, notifications)</li>
+            <li>Name (display name in UI, optional)</li>
+            <li>Google OAuth profile (if used): email, name, picture</li>
+            <li>Password hash (if email/password auth, never stored in plaintext)</li>
+          </ul>
+          <h4>Billing Data</h4>
+          <ul>
+            <li>Stripe customer ID, subscription status, price ID</li>
+            <li>Payment method details (tokenized by Stripe, never touch our servers)</li>
+            <li>Invoice history, credit balances, usage records</li>
+            <li>Team membership, role, seat allocation</li>
+          </ul>
+          <h4>Usage Data</h4>
+          <ul>
+            <li>Command invocations (type, timestamp, success/failure)</li>
+            <li>Token counts, model used, cost per run</li>
+            <li>Evidence bundle metadata (hashes, timestamps — not content)</li>
+            <li>Isolation tier selected, sandbox backend</li>
+          </ul>
+          <h4>Technical Data</h4>
+          <ul>
+            <li>IP address (for geo-routing, fraud prevention — hashed after 30 days)</li>
+            <li>User agent, OS, client version</li>
+            <li>Crash reports (opt-in): stack traces, environment info</li>
+            <li>Feature flags, A/B test assignments</li>
+          </ul>
+          <h4>What We Do NOT Collect</h4>
+          <ul>
+            <li>Your source code (never leaves your machine)</li>
+            <li>File contents, git history, workspace structure</li>
+            <li>Environment variables, secrets, API keys</li>
+            <li>Terminal output, editor content</li>
+          </ul>
+
+          <h3 id="legal-basis">3. Legal Basis (GDPR Art. 6)</h3>
+          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.875rem;">
+            <thead><tr style="border-bottom: 2px solid var(--border);"><th style="padding: 12px; text-align: left;">Purpose</th><th style="padding: 12px; text-align: left;">Legal Basis</th></tr></thead>
+            <tbody>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Authentication & account management</td><td style="padding: 12px;">Contract (Art. 6(1)(b))</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Billing & payments</td><td style="padding: 12px;">Contract (Art. 6(1)(b))</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Fraud prevention, security</td><td style="padding: 12px;">Legitimate interest (Art. 6(1)(f))</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Product improvement (opt-in telemetry)</td><td style="padding: 12px;">Consent (Art. 6(1)(a))</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Legal compliance (tax, audit)</td><td style="padding: 12px;">Legal obligation (Art. 6(1)(c))</td></tr>
+            </tbody>
+          </table>
+
+          <h3 id="data-sharing">4. Data Sharing</h3>
+          <ul>
+            <li><strong>Stripe:</strong> Payment processing, subscription management (PCI-DSS compliant)</li>
+            <li><strong>Google:</strong> OAuth authentication (only with explicit consent)</li>
+            <li><strong>Cloudflare:</strong> Hosting, CDN, DDoS protection, analytics (EU data centers available)</li>
+            <li><strong>Model providers (BFL, BytePlus/ReAPI, DeepSeek):</strong> Only when you invoke /picture, /video, or use cloud models — request/response data only</li>
+            <li><strong>Legal authorities:</strong> Only when required by law</li>
+          </ul>
+          <p>We do NOT sell personal data. No advertising, no tracking pixels, no third-party analytics.</p>
+
+          <h3 id="retention">5. Retention</h3>
+          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.875rem;">
+            <thead><tr style="border-bottom: 2px solid var(--border);"><th style="padding: 12px; text-align: left;">Data Category</th><th style="padding: 12px; text-align: left;">Retention Period</th></tr></thead>
+            <tbody>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Account data</td><td style="padding: 12px;">Duration of account + 30 days after deletion</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Billing records</td><td style="padding: 12px;">10 years (tax law)</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Usage logs</td><td style="padding: 12px;">13 months (billing reconciliation)</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Crash reports</td><td style="padding: 12px;">90 days</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">IP addresses</td><td style="padding: 12px;">30 days (then hashed)</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Evidence bundles</td><td style="padding: 12px;">Per workspace settings (default 1 year)</td></tr>
+            </tbody>
+          </table>
+
+          <h3 id="rights">6. Your Rights (GDPR)</h3>
+          <ul>
+            <li><strong>Access:</strong> Request a copy of all personal data we hold</li>
+            <li><strong>Rectification:</strong> Correct inaccurate data</li>
+            <li><strong>Erasure:</strong> Delete your account and data (except legal holds)</li>
+            <li><strong>Restriction:</strong> Limit processing</li>
+            <li><strong>Portability:</strong> Receive data in machine-readable format</li>
+            <li><strong>Objection:</strong> Object to legitimate-interest processing</li>
+            <li><strong>Withdraw consent:</strong> For telemetry, marketing (anytime)</li>
+          </ul>
+          <p>Exercise rights via: <a href="/api/gdpr/export">Data Export</a>, <a href="/dashboard#settings">Account Settings</a>, or email <a href="mailto:privacy@code.local">privacy@code.local</a>. Response within 30 days.</p>
+
+          <h3 id="security">7. Security</h3>
+          <ul>
+            <li>TLS 1.3 for all traffic</li>
+            <li>Passwords: Argon2id (OWASP recommended)</li>
+            <li>Secrets: Encrypted at rest (AES-256-GCM)</li>
+            <li>API keys: Never logged, masked in all outputs</li>
+            <li>Evidence bundles: Signed (Ed25519), tamper-evident</li>
+            <li>Regular dependency audits, SAST/DAST in CI</li>
+          </ul>
+
+          <h3 id="international">8. International Transfers</h3>
+          <p>Primary hosting: EU (Cloudflare EU data centers). Subprocessors may process data in US under Standard Contractual Clauses (SCCs) + UK Addendum. You can request EU-only processing for Enterprise+ tier.</p>
+
+          <h3 id="contact-privacy">9. Contact</h3>
+          <p>Data Protection Officer: Paweł Walawski<br>
+          Email: <a href="mailto:privacy@code.local">privacy@code.local</a></p>
+        </section>
+
+        <!-- Terms of Service -->
+        <section id="acceptance" style="margin-top: 60px; padding-top: 40px; border-top: 2px solid var(--border);">
+          <h2>利用規約</h2>
+          <p style="color: var(--fg-muted); margin-bottom: 24px;">Effective: December 1, 2026 | Version 1.0</p>
+
+          <h3 id="acceptance">1. Acceptance</h3>
+          <p>By creating an account, using the CLI, desktop app, or accessing code services, you agree to these Terms. If you disagree, do not use the service.</p>
+
+          <h3 id="license">2. License Grant</h3>
+          <p>Subject to these Terms, we grant you a non-exclusive, non-transferable license to:</p>
+          <ul>
+            <li>Download and run the code CLI and desktop app</li>
+            <li>Use the service for personal or commercial purposes per your tier</li>
+            <li>Access updates during active subscription</li>
+          </ul>
+          <p>The software contains open-source components under their respective licenses (MIT, Apache-2.0, etc.). The proprietary components are licensed, not sold.</p>
+
+          <h3 id="user-obligations">3. User Obligations</h3>
+          <ul>
+            <li>Provide accurate registration info</li>
+            <li>Keep credentials secure; notify us of unauthorized access</li>
+            <li>Comply with applicable laws and third-party terms (model providers, Stripe)</li>
+            <li>No reverse engineering, decompilation, or extraction of proprietary components</li>
+            <li>No reselling, sublicensing, or hosting as a service without Enterprise+ agreement</li>
+            <li>Respect rate limits and fair-use policies</li>
+          </ul>
+
+          <h3 id="billing-terms">4. Billing & Subscriptions</h3>
+          <ul>
+            <li>Prices in EUR, VAT added where applicable</li>
+            <li>Monthly plans auto-renew; yearly plans renew annually</li>
+            <li>Cancel anytime — access continues until period ends</li>
+            <li>No refunds for partial periods (except EU 14-day right of withdrawal for consumers)</li>
+            <li>Credits expire 12 months after purchase; subscription credits reset each cycle</li>
+            <li>Team seats: prorated on add/remove; owner responsible for all charges</li>
+            <li>Payment failures: 7-day grace period, then suspension</li>
+          </ul>
+
+          <h3 id="termination">5. Termination</h3>
+          <p>We may suspend/terminate for: material breach, non-payment, legal requirement, or service discontinuation (90 days notice). You may terminate anytime via dashboard or email. On termination: account disabled, data retained per retention policy, no refunds except as required by law.</p>
+
+          <h3 id="warranty">6. Disclaimer of Warranties</h3>
+          <p>THE SERVICE IS PROVIDED "AS IS" WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. WE DO NOT WARRANT UNINTERRUPTED OR ERROR-FREE OPERATION. AI-GENERATED CONTENT MAY BE INACCURATE, BIASED, OR INFRINGING — YOU ARE RESPONSIBLE FOR REVIEW.</p>
+
+          <h3 id="liability">7. Limitation of Liability</h3>
+          <p>TO THE MAXIMUM EXTENT PERMITTED BY LAW, IN NO EVENT SHALL CODE BE LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR LOSS OF PROFITS, DATA, OR BUSINESS OPPORTUNITIES. TOTAL LIABILITY SHALL NOT EXCEED THE GREATER OF: (A) FEES PAID IN PRIOR 12 MONTHS, OR (B) €100. SOME JURISDICTIONS LIMIT THIS; YOUR STATUTORY RIGHTS APPLY.</p>
+
+          <h3 id="changes">8. Changes</h3>
+          <p>We may update these Terms with 30 days notice (email, in-app banner). Continued use after notice = acceptance. Material billing changes require explicit consent.</p>
+        </section>
+
+        <!-- Data Processing Agreement -->
+        <section id="dpa-subject" style="margin-top: 60px; padding-top: 40px; border-top: 2px solid var(--border);">
+          <h2>データ処理契約</h2>
+          <p style="color: var(--fg-muted); margin-bottom: 24px;">Version 1.0 | Effective: December 1, 2026</p>
+
+          <h3 id="dpa-subject">1. Subject Matter & Duration</h3>
+          <p>This DPA governs processing of personal data by <strong>code</strong> (Processor) on behalf of <strong>Customer</strong> (Controller) in connection with the Subscription Agreement. It applies for the duration of the Agreement.</p>
+
+          <h3 id="dpa-obligations">2. Controller Obligations</h3>
+          <p>Customer warrants: (a) lawful basis for all processing instructions; (b) provided required notices to data subjects; (c) will not instruct processing violating GDPR.</p>
+
+          <h3 id="dpa-processor">3. Processor Obligations</h3>
+          <ul>
+            <li>Process only on documented instructions (including this DPA)</li>
+            <li>Ensure confidentiality commitments for all personnel</li>
+            <li>Implement Art. 32 security measures (see §4)</li>
+            <li>Assist with data subject rights requests within 10 business days</li>
+            <li>Delete/return all personal data at end of Agreement (Customer chooses)</li>
+            <li>Provide information for Art. 28 compliance audits</li>
+          </ul>
+
+          <h3 id="dpa-security">4. Security Measures (Art. 32)</h3>
+          <ul>
+            <li>Encryption in transit (TLS 1.3) and at rest (AES-256-GCM)</li>
+            <li>Pseudonymization: IPs hashed after 30 days; user IDs in logs</li>
+            <li>Access control: least privilege, MFA for admin, regular reviews</li>
+            <li>Incident response: documented plan, tested quarterly</li>
+            <li>Availability: daily encrypted backups, RPO 24h, RTO 4h</li>
+            <li>Resilience: multi-AZ deployment, automated failover</li>
+          </ul>
+
+          <h3 id="dpa-subprocessors">5. Subprocessors</h3>
+          <p>Current subprocessors (may update with 30 days notice):</p>
+          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.875rem;">
+            <thead><tr style="border-bottom: 2px solid var(--border);"><th style="padding: 12px; text-align: left;">Subprocessor</th><th style="padding: 12px; text-align: left;">Purpose</th><th style="padding: 12px; text-align: left;">Location</th></tr></thead>
+            <tbody>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Stripe Inc.</td><td style="padding: 12px;">Payments, subscriptions</td><td style="padding: 12px;">US (SCCs)</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Cloudflare Inc.</td><td style="padding: 12px;">Hosting, CDN, WAF</td><td style="padding: 12px;">EU/US (SCCs)</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Google LLC</td><td style="padding: 12px;">OAuth authentication</td><td style="padding: 12px;">US (SCCs)</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">Black Forest Labs</td><td style="padding: 12px;">Image generation (/picture)</td><td style="padding: 12px;">DE/US</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">BytePlus / ReAPI</td><td style="padding: 12px;">Video generation (/video)</td><td style="padding: 12px;">SG/US</td></tr>
+              <tr style="border-bottom: 1px solid var(--border);"><td style="padding: 12px;">DeepSeek</td><td style="padding: 12px;">LLM inference (cloud models)</td><td style="padding: 12px;">CN/US</td></tr>
+            </tbody>
+          </table>
+          <p>Customer may object to new subprocessors within 30 days. If objection cannot be resolved, either party may terminate.</p>
+
+          <h3 id="dpa-rights">6. Data Subject Rights Assistance</h3>
+          <p>Processor will: (a) notify Controller of requests within 48h; (b) provide tools for access, rectification, erasure, portability; (c) not respond directly to data subjects without Controller authorization.</p>
+
+          <h3 id="dpa-breach">7. Breach Notification</h3>
+          <p>Processor will notify Controller within 72 hours of becoming aware of a personal data breach, including: nature, categories affected, likely consequences, measures taken. Processor will cooperate in Controller's notification to authorities/subjects.</p>
+
+          <h3 id="dpa-term">8. Term & Termination</h3>
+          <p>This DPA survives Agreement termination until all personal data is deleted/returned. On termination, Processor will: (a) cease processing; (b) delete or return data per Controller's written instruction within 30 days; (c) certify completion in writing.</p>
+
+          <p style="margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);">
+            <strong>Signed on behalf of code:</strong><br>
+            Paweł Walawski, Data Protection Officer<br>
+            Date: December 1, 2026
+          </p>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+{{/layout}}

@@ -523,14 +523,14 @@ fn strip_visibility(line: &str, lang: Language) -> String {
                     rest.find(')')
                         .map(|close| rest.get(close + 1..).unwrap_or_default().trim_start())
                 } else {
-                    s.strip_prefix("pub ").map(|rest| rest)
+                    s.strip_prefix("pub ")
                 }
             }
             Language::TypeScript | Language::JavaScript => {
                 if let Some(rest) = s.strip_prefix("export default ") {
                     Some(rest)
                 } else {
-                    s.strip_prefix("export ").map(|rest| rest)
+                    s.strip_prefix("export ")
                 }
             }
             Language::Python => None,

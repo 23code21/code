@@ -78,59 +78,17 @@ pub const MAX_RESERVATIONS: usize = 256;
 /// Maximum bytes of a reservation id or run id stored in the ledger.
 pub const MAX_RUN_ID_BYTES: usize = 128;
 
-/// Credit plans (v1, fixed).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Plan {
-    Starter,
-    Pro,
-    Team,
-}
-
-impl Plan {
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::Starter => "starter",
-            Self::Pro => "pro",
-            Self::Team => "team",
-        }
-    }
-
-    pub fn credits_micros(self) -> i64 {
-        match self {
-            Self::Starter => 5_000_000,
-            Self::Pro => 30_000_000,
-            Self::Team => 150_000_000,
-        }
-    }
-
-    pub fn price_label(self) -> &'static str {
-        match self {
-            Self::Starter => "€5",
-            Self::Pro => "€25",
-            Self::Team => "€99",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_lowercase().as_str() {
-            "starter" => Some(Self::Starter),
-            "pro" => Some(Self::Pro),
-            "team" => Some(Self::Team),
-            _ => None,
-        }
-    }
-
-    pub fn all() -> &'static [Self] {
-        &[Self::Starter, Self::Pro, Self::Team]
-    }
-}
-
-/// Subscription tiers (custom: +++ 5000€, ++ 10000€, + 25000€).
+/// Subscription tiers (Monthly only: 20€, 50€, 100€, 500€, 1000€, 2500€, 5000€, 10000€, 25000€/mo).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SubscriptionTier {
     Free,
+    Starter,
+    Pro,
+    Power,
+    Builder,
+    Enterprise,
+    Ultimate,
     PlusPlusPlus,
     PlusPlus,
     Plus,
@@ -140,15 +98,27 @@ impl SubscriptionTier {
     pub fn id(self) -> &'static str {
         match self {
             Self::Free => "free",
-            Self::PlusPlusPlus => "+++",
-            Self::PlusPlus => "++",
-            Self::Plus => "+",
+            Self::Starter => "starter",
+            Self::Pro => "pro",
+            Self::Power => "power",
+            Self::Builder => "builder",
+            Self::Enterprise => "enterprise",
+            Self::Ultimate => "ultimate",
+            Self::PlusPlusPlus => "plus_plus_plus",
+            Self::PlusPlus => "plus_plus",
+            Self::Plus => "plus",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Free => "Free",
+            Self::Starter => "Starter (20€/mo)",
+            Self::Pro => "Pro (50€/mo)",
+            Self::Power => "Power (100€/mo)",
+            Self::Builder => "Builder (500€/mo)",
+            Self::Enterprise => "Enterprise (1000€/mo)",
+            Self::Ultimate => "Ultimate (2500€/mo)",
             Self::PlusPlusPlus => "+++ (5000€/mo)",
             Self::PlusPlus => "++ (10000€/mo)",
             Self::Plus => "+ (25000€/mo)",
@@ -158,6 +128,12 @@ impl SubscriptionTier {
     pub fn price_cents(self) -> u64 {
         match self {
             Self::Free => 0,
+            Self::Starter => 2_000,
+            Self::Pro => 5_000,
+            Self::Power => 10_000,
+            Self::Builder => 50_000,
+            Self::Enterprise => 100_000,
+            Self::Ultimate => 250_000,
             Self::PlusPlusPlus => 500_000,
             Self::PlusPlus => 1_000_000,
             Self::Plus => 2_500_000,
@@ -168,44 +144,68 @@ impl SubscriptionTier {
     ///
     /// One credit is worth €0.10 (10 credits per euro), so a €100
     /// subscription grants 1,000 credits — exactly the face value of the
-    /// payment. The 25% platform margin is realised in the metering
+    /// payment. The 33.3% platform margin is realised in the metering
     /// markup (see `metering::DEFAULT_MARKUP_BPS`), never by shrinking
     /// the customer's balance.
     pub fn credits_micros(self) -> u64 {
         self.price_cents().saturating_mul(10_000)
     }
 
-    /// The part of the face value that funds model inference (75%).
+    /// The part of the face value that funds model inference (66.7%).
     pub fn deepseek_value_micros(self) -> u64 {
-        self.credits_micros() * 3 / 4
+        self.credits_micros() * 2 / 3
     }
 
-    /// The platform margin included in the face value (25%).
+    /// The platform margin included in the face value (33.3%).
     pub fn platform_margin_micros(self) -> u64 {
-        self.credits_micros() / 4
+        self.credits_micros() / 3
     }
 
-    /// Custom model profiles are a +++ tier capability.
+    /// Custom model profiles are available from Pro tier up.
     pub fn allows_custom_models(self) -> bool {
-        matches!(self, Self::PlusPlusPlus | Self::PlusPlus | Self::Plus)
+        matches!(self, Self::Pro | Self::Power | Self::Builder | Self::Enterprise | Self::Ultimate | Self::PlusPlusPlus | Self::PlusPlus | Self::Plus)
     }
 
     pub fn priority_support(self) -> bool {
-        matches!(self, Self::PlusPlusPlus | Self::PlusPlus | Self::Plus)
+        matches!(self, Self::Builder | Self::Enterprise | Self::Ultimate | Self::PlusPlusPlus | Self::PlusPlus | Self::Plus)
+    }
+
+    pub fn sso_enabled(self) -> bool {
+        matches!(self, Self::Enterprise | Self::Ultimate | Self::PlusPlusPlus | Self::PlusPlus | Self::Plus)
+    }
+
+    pub fn audit_logs(self) -> bool {
+        matches!(self, Self::Enterprise | Self::Ultimate | Self::PlusPlusPlus | Self::PlusPlus | Self::Plus)
+    }
+
+    pub fn on_prem_eligible(self) -> bool {
+        matches!(self, Self::Ultimate | Self::PlusPlusPlus | Self::PlusPlus | Self::Plus)
     }
 
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_lowercase().as_str() {
             "free" => Some(Self::Free),
-            "+++" => Some(Self::PlusPlusPlus),
-            "++" => Some(Self::PlusPlus),
-            "+" => Some(Self::Plus),
+            "starter" => Some(Self::Starter),
+            "pro" => Some(Self::Pro),
+            "power" => Some(Self::Power),
+            "builder" => Some(Self::Builder),
+            "enterprise" => Some(Self::Enterprise),
+            "ultimate" => Some(Self::Ultimate),
+            "plus_plus_plus" => Some(Self::PlusPlusPlus),
+            "plus_plus" => Some(Self::PlusPlus),
+            "plus" => Some(Self::Plus),
             _ => None,
         }
     }
 
     pub fn paid_tiers() -> &'static [Self] {
         &[
+            Self::Starter,
+            Self::Pro,
+            Self::Power,
+            Self::Builder,
+            Self::Enterprise,
+            Self::Ultimate,
             Self::PlusPlusPlus,
             Self::PlusPlus,
             Self::Plus,
@@ -270,7 +270,11 @@ impl SubscriptionTier {
         let monthly = self.price_cents();
         match cycle {
             BillingCycle::Monthly => monthly,
-            BillingCycle::Yearly => (monthly as f64 * 12.0 * cycle.price_factor()).round() as u64,
+            BillingCycle::Yearly => {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let yearly = (monthly as f64 * 12.0 * cycle.price_factor()).round() as u64;
+                yearly
+            }
         }
     }
 
@@ -279,23 +283,35 @@ impl SubscriptionTier {
         self.credits_micros() * cycle.months()
     }
 
-    /// DeepSeek value for the billing cycle (75% of cycle credits).
+    /// DeepSeek value for the billing cycle (66.7% of cycle credits).
     pub fn cycle_deepseek_value_micros(self, cycle: BillingCycle) -> u64 {
-        self.cycle_credits_micros(cycle) * 3 / 4
+        self.cycle_credits_micros(cycle) * 2 / 3
     }
 
-    /// Platform margin for the billing cycle (25% of cycle credits).
+    /// Platform margin for the billing cycle (33.3% of cycle credits).
     pub fn cycle_platform_margin_micros(self, cycle: BillingCycle) -> u64 {
-        self.cycle_credits_micros(cycle) / 4
+        self.cycle_credits_micros(cycle) / 3
     }
 
     /// Stripe price ID env var key for this tier + cycle.
     pub fn stripe_price_env_key(self, cycle: BillingCycle) -> &'static str {
         match (self, cycle) {
-            (Self::PlusPlusPlus, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_PLUSPLUSPLUS_MONTHLY",
-            (Self::PlusPlusPlus, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_PLUSPLUSPLUS_YEARLY",
-            (Self::PlusPlus, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_PLUSPLUS_MONTHLY",
-            (Self::PlusPlus, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_PLUSPLUS_YEARLY",
+            (Self::Starter, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_STARTER_MONTHLY",
+            (Self::Starter, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_STARTER_YEARLY",
+            (Self::Pro, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_PRO_MONTHLY",
+            (Self::Pro, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_PRO_YEARLY",
+            (Self::Power, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_POWER_MONTHLY",
+            (Self::Power, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_POWER_YEARLY",
+            (Self::Builder, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_BUILDER_MONTHLY",
+            (Self::Builder, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_BUILDER_YEARLY",
+            (Self::Enterprise, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_ENTERPRISE_MONTHLY",
+            (Self::Enterprise, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_ENTERPRISE_YEARLY",
+            (Self::Ultimate, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_ULTIMATE_MONTHLY",
+            (Self::Ultimate, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_ULTIMATE_YEARLY",
+            (Self::PlusPlusPlus, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_PLUS_PLUS_PLUS_MONTHLY",
+            (Self::PlusPlusPlus, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_PLUS_PLUS_PLUS_YEARLY",
+            (Self::PlusPlus, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_PLUS_PLUS_MONTHLY",
+            (Self::PlusPlus, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_PLUS_PLUS_YEARLY",
             (Self::Plus, BillingCycle::Monthly) => "CODE_STRIPE_PRICE_PLUS_MONTHLY",
             (Self::Plus, BillingCycle::Yearly) => "CODE_STRIPE_PRICE_PLUS_YEARLY",
             _ => "CODE_STRIPE_PRICE_UNKNOWN",
@@ -757,12 +773,14 @@ impl BillingState {
         // Subscriber without credits: auto-switch to free tier
         if tier != SubscriptionTier::Free && self.available_micros() == 0 {
             let would_exceed = self.free_tier_usage.would_exceed(&limits, estimated_tokens);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let usage_percent = ((self.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
             return (!would_exceed, usage_percent.min(100), true);
         }
         
         // Free tier user: check limits
         let would_exceed = self.free_tier_usage.would_exceed(&limits, estimated_tokens);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let usage_percent = ((self.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
         (!would_exceed, usage_percent.min(100), false)
     }
@@ -882,15 +900,6 @@ pub struct StripeConfig {
 
 pub fn stripe_config() -> Option<StripeConfig> {
     non_empty_env("CODE_STRIPE_SECRET_KEY").map(|secret_key| StripeConfig { secret_key })
-}
-
-pub fn price_id_for(plan: Plan) -> Option<String> {
-    let key = match plan {
-        Plan::Starter => "CODE_STRIPE_PRICE_STARTER",
-        Plan::Pro => "CODE_STRIPE_PRICE_PRO",
-        Plan::Team => "CODE_STRIPE_PRICE_TEAM",
-    };
-    non_empty_env(key)
 }
 
 /// One credit is €0.10, i.e. 100,000 micro-EUR.
@@ -1085,10 +1094,12 @@ pub async fn status(dir: &Path) -> BillingStatus {
     st.free_tier_usage.maybe_reset();
     
     let (free_usage_percent, is_auto_switched) = if current_tier == SubscriptionTier::Free {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let usage = ((st.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
         (usage.min(100), false)
     } else if st.available_micros() == 0 {
         // Subscriber auto-switched to free tier
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let usage = ((st.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
         (usage.min(100), true)
     } else {
@@ -1104,12 +1115,12 @@ pub async fn status(dir: &Path) -> BillingStatus {
         credits_micros: st.credits_micros,
         credits_label: credits_label(st.credits_micros),
         stripe_configured: configured,
-        plans: Plan::all()
+        plans: SubscriptionTier::paid_tiers()
             .iter()
-            .map(|p| PlanInfo {
-                id: p.id().into(),
-                price_label: p.price_label().into(),
-                credits_label: credits_label(p.credits_micros()),
+            .map(|t| PlanInfo {
+                id: t.id().into(),
+                price_label: t.label().into(),
+                credits_label: credits_label(t.credits_micros().cast_signed()),
             })
             .collect(),
         packs: CreditPack::all()
@@ -1550,28 +1561,29 @@ pub async fn post_checkout_session(
     Ok(CheckoutSession { id: out.id, url })
 }
 
-/// Creates a real Stripe Checkout Session for `plan` and returns the
+/// Creates a real Stripe Checkout Session for `tier` and returns the
 /// hosted `url` plus the session `id`. Requires `CODE_STRIPE_SECRET_KEY` +
-/// `CODE_STRIPE_PRICE_<PLAN>` + a success/cancel URL pair
+/// `CODE_STRIPE_PRICE_<TIER>_MONTHLY` + a success/cancel URL pair
 /// (`CODE_BILLING_SUCCESS_URL` / `CODE_BILLING_CANCEL_URL`, falling
 /// back to loopback). The caller opens the URL in the system browser.
 pub async fn create_checkout_session(
-    plan: Plan,
+    tier: SubscriptionTier,
     customer_email: Option<&str>,
 ) -> std::result::Result<CheckoutSession, BillingError> {
     let cfg = stripe_config().ok_or(BillingError::NotConfigured)?;
-    let price = price_id_for(plan).ok_or(BillingError::NotConfigured)?;
+    let price_key = tier.stripe_price_env_key(BillingCycle::Monthly);
+    let price = non_empty_env(price_key).ok_or(BillingError::NotConfigured)?;
     let success_url = non_empty_env("CODE_BILLING_SUCCESS_URL")
-        .unwrap_or_else(|| "http://127.0.0.1:17123/billing/success".into());
+        .unwrap_or_else(|| "http://127.0.1:17123/billing/success".into());
     let cancel_url = non_empty_env("CODE_BILLING_CANCEL_URL")
-        .unwrap_or_else(|| "http://127.0.0.1:17123/billing/cancel".into());
+        .unwrap_or_else(|| "http://127.0.1:17123/billing/cancel".into());
     let mut form: Vec<(String, String)> = vec![
         ("mode".into(), "subscription".into()),
         ("line_items[0][price]".into(), price),
         ("line_items[0][quantity]".into(), "1".into()),
         ("success_url".into(), success_url),
         ("cancel_url".into(), cancel_url),
-        ("metadata[plan]".into(), plan.id().into()),
+        ("metadata[plan]".into(), tier.id().into()),
     ];
     if let Some(email) = customer_email {
         let e = email.trim().to_string();
@@ -2060,6 +2072,7 @@ pub async fn confirm_and_grant(
             resp.status()
         )));
     }
+    #[allow(clippy::items_after_statements)]
     #[derive(Deserialize)]
     struct Session {
         #[serde(default)]
@@ -2090,9 +2103,9 @@ pub async fn confirm_and_grant(
     //    from the amount STRIPE SAYS was charged, cross-checked against
     //    the metadata and against the recomputed total.
     let reason = format!("stripe:{id}");
-    let (grant_micros, set_plan): (i64, Option<&'static str>) =
-        if let Some(plan) = Plan::parse(&s.metadata.plan) {
-            (plan.credits_micros(), Some(plan.id()))
+    let (grant_micros, set_tier): (i64, Option<&'static str>) =
+        if let Some(tier) = SubscriptionTier::parse(&s.metadata.plan) {
+            (tier.credits_micros().cast_signed(), Some(tier.id()))
         } else if let Some(pack) = CreditPack::parse(&s.metadata.pack) {
             let claimed = s.metadata.credits_micros.trim().parse::<i64>().ok();
             if let Some(c) = claimed {
@@ -2160,8 +2173,8 @@ pub async fn confirm_and_grant(
     let mut st = apply_grant(dir, grant_micros, &reason)
         .await
         .map_err(|e| BillingError::Storage(format!("{e:#}")))?;
-    if let Some(plan_id) = set_plan {
-        st.plan = plan_id.into();
+    if let Some(tier_id) = set_tier {
+        st.plan = tier_id.into();
         save_state(dir, &st)
             .await
             .map_err(|e| BillingError::Storage(format!("{e:#}")))?;
@@ -2612,9 +2625,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn plans_parse() {
-        assert_eq!(Plan::parse("pro"), Some(Plan::Pro));
-        assert_eq!(Plan::parse("nope"), None);
+    fn subscription_tier_parse() {
+        assert_eq!(SubscriptionTier::parse("pro"), Some(SubscriptionTier::Pro));
+        assert_eq!(SubscriptionTier::parse("nope"), None);
     }
 
     #[test]
@@ -2629,7 +2642,7 @@ mod tests {
 
     #[test]
     fn labels_stable() {
-        assert_eq!(Plan::Starter.id(), "starter");
+        assert_eq!(SubscriptionTier::Starter.id(), "starter");
         assert!(credits_label(1_500_000).contains("15.00"));
     }
 
@@ -2704,37 +2717,42 @@ mod tests {
 
     #[test]
     fn subscription_tier_allotment_and_split() {
-        let s = SubscriptionTier::PlusPlusPlus;
-        assert_eq!(s.id(), "+++");
-        assert_eq!(s.price_cents(), 500_000);
-        // €5000 = 50,000 credits = 5,000,000,000 micro-EUR.
-        assert_eq!(s.credits_micros(), 5_000_000_000);
-        assert_eq!(s.deepseek_value_micros(), 3_750_000_000);
-        assert_eq!(s.platform_margin_micros(), 1_250_000_000);
+        let s = SubscriptionTier::Plus;
+        assert_eq!(s.id(), "plus");
+        assert_eq!(s.price_cents(), 2_500_000);
+        // €25000 = 250,000 credits = 25,000,000,000 micro-EUR.
+        assert_eq!(s.credits_micros(), 25_000_000_000);
+        assert_eq!(s.deepseek_value_micros(), 16_666_666_666);
+        assert_eq!(s.platform_margin_micros(), 8_333_333_333);
         assert!(s.allows_custom_models());
         assert!(s.priority_support());
 
-        let u = SubscriptionTier::Plus;
-        assert_eq!(u.price_cents(), 2_500_000);
-        // €25,000 = 250,000 credits.
-        assert_eq!(u.credits_micros(), 25_000_000_000);
-        assert_eq!(u.deepseek_value_micros(), 18_750_000_000);
-        assert_eq!(u.platform_margin_micros(), 6_250_000_000);
+        let u = SubscriptionTier::Builder;
+        assert_eq!(u.price_cents(), 50_000);
+        // €500 = 5,000 credits.
+        assert_eq!(u.credits_micros(), 500_000_000);
+        assert_eq!(u.deepseek_value_micros(), 333_333_333);
+        assert_eq!(u.platform_margin_micros(), 166_666_666);
         assert!(u.allows_custom_models());
         assert!(u.priority_support());
 
-        // Custom models start at +++ tier.
+        // Custom models start at Pro tier.
+        assert!(SubscriptionTier::Pro.allows_custom_models());
+        assert!(SubscriptionTier::Power.allows_custom_models());
+        assert!(SubscriptionTier::Builder.allows_custom_models());
+        assert!(SubscriptionTier::Enterprise.allows_custom_models());
+        assert!(SubscriptionTier::Ultimate.allows_custom_models());
         assert!(SubscriptionTier::PlusPlusPlus.allows_custom_models());
         assert!(SubscriptionTier::PlusPlus.allows_custom_models());
         assert!(SubscriptionTier::Plus.allows_custom_models());
 
         assert_eq!(
-            SubscriptionTier::parse("+"),
-            Some(SubscriptionTier::Plus)
+            SubscriptionTier::parse("pro"),
+            Some(SubscriptionTier::Pro)
         );
         assert_eq!(SubscriptionTier::parse("NOPE"), None);
         assert!(!SubscriptionTier::Free.allows_custom_models());
-        assert!(SubscriptionTier::paid_tiers().contains(&SubscriptionTier::PlusPlusPlus));
+        assert!(SubscriptionTier::paid_tiers().contains(&SubscriptionTier::Plus));
         assert!(!SubscriptionTier::paid_tiers().contains(&SubscriptionTier::Free));
     }
 
@@ -2765,16 +2783,16 @@ mod tests {
 
     #[test]
     fn billing_cycle_yearly_is_twenty_percent_off() {
-        let tier = SubscriptionTier::PlusPlusPlus;
+        let tier = SubscriptionTier::Enterprise;
         let yearly = tier.effective_price_cents(BillingCycle::Yearly);
-        // €5000 * 12 * 0.8 = €48000
-        assert_eq!(yearly, 48_000_00);
+        // €1000 * 12 * 0.8 = €9600
+        assert_eq!(yearly, 96_000_00);
     }
 
     #[test]
     fn billing_cycle_credits_scale_with_months() {
-        let tier = SubscriptionTier::PlusPlusPlus;
-        let monthly_credits = tier.credits_micros(); // 5B
+        let tier = SubscriptionTier::Enterprise;
+        let monthly_credits = tier.credits_micros(); // 1B
         let yearly_credits = tier.cycle_credits_micros(BillingCycle::Yearly);
         assert_eq!(yearly_credits, monthly_credits * 12);
     }

@@ -553,7 +553,7 @@ async fn upload_asset(ctx: &JobContext, asset_id: i64) -> Result<UploadedReferen
     //
     // The configured reseller fetches public HTTP(S) URLs and publishes no
     // upload endpoint. When the operator has mirrored the media directory
-    // to a bucket and set `MILO_VIDEO_PUBLIC_MEDIA_BASE_URL`, the asset
+    // to a bucket and set `CODE_VIDEO_PUBLIC_MEDIA_BASE_URL`, the asset
     // already HAS an address, so resolve it instead of uploading bytes the
     // provider never asked for.
     //
@@ -982,3 +982,4 @@ mod public_reference_url_tests {
         assert_eq!(public_reference_url("", "ab/sha.png"), None);
     }
 }
+

@@ -1,0 +1,277 @@
+{{#layout}}
+<section class="section" style="padding-top: 60px;">
+  <div class="container">
+    <div class="section-header">
+      <h2>Simple, transparent pricing</h2>
+      <p>All tiers include the full CLI + Desktop. Pay yearly and save 20%.</p>
+    </div>
+
+    <div class="pricing-toggle">
+      <span class="toggle-label monthly">Monthly</span>
+      <label class="toggle">
+        <input type="checkbox" id="billing-toggle" onchange="toggleBilling()">
+        <span class="toggle-slider"></span>
+        <span class="yearly-badge">Save 20%</span>
+      </label>
+      <span class="toggle-label yearly">Yearly</span>
+    </div>
+
+    <div class="pricing-grid" id="pricing-grid">
+      <!-- Rendered by JS -->
+    </div>
+  </div>
+</section>
+
+<section class="section" style="background: var(--bg-secondary);">
+  <div class="container">
+    <h2 style="text-align: center; margin-bottom: 40px;">What's included in every tier</h2>
+    <div class="features-grid">
+      <article class="feature-card">
+        <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+        <h3>Local-first execution</h3>
+        <p>Code runs on your machine. Optional cloud bursts for heavy workloads.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg></div>
+        <h3>43 slash commands</h3>
+        <p>/status, /plan, /execute, /diff, /verify, /picture, /video, /team, /billing…</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
+        <h3>Metered runs</h3>
+        <p>Pay per execution with credit reservation/settlement. No surprise bills.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+        <h3>Evidence bundles</h3>
+        <p>Every run produces attested evidence: policy fingerprint, quote inputs, ledger read-back.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+        <h3>Desktop + CLI</h3>
+        <p>Same command surface in Tauri desktop app and standalone CLI binary.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+        <h3>6 languages</h3>
+        <p>EN, DE, ES, FR, PT, JA — full UI and docs localization.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container" style="text-align: center; max-width: 700px;">
+    <h2>Need custom terms?</h2>
+    <p style="margin-bottom: 24px;">Enterprise+ includes dedicated support, on-prem deployment, custom SLAs, and volume discounts. <a href="/contact" style="color: var(--accent); font-weight: 500;">Contact sales</a> for a tailored agreement.</p>
+    <a href="/contact" class="btn btn-outline">Talk to sales</a>
+  </div>
+</section>
+
+<script>
+const TIERS = [
+  {
+    id: 'free',
+    nameKey: 'pricing.free',
+    monthly: 0,
+    yearly: 0,
+    seats: 1,
+    features: [
+      'Local-first CLI + Desktop',
+      '43 slash commands',
+      'DeepSeek Flash v4.1 (daily limit)',
+      'Basic evidence bundles',
+      'Community support'
+    ],
+    ctaKey: 'pricing.getStarted',
+    popular: false
+  },
+  {
+    id: 'starter',
+    nameKey: 'pricing.starter',
+    monthly: 20,
+    yearly: 192,
+    seats: 1,
+    features: [
+      'Everything in Free',
+      'Unlimited DeepSeek Flash v4.1',
+      '/picture (Flux 1.1 Pro Ultra)',
+      '/video (Seedance 2.5)',
+      'Custom models (BYO)',
+      'Priority email support'
+    ],
+    ctaKey: 'pricing.startTrial',
+    popular: false
+  },
+  {
+    id: 'pro',
+    nameKey: 'pricing.pro',
+    monthly: 50,
+    yearly: 480,
+    seats: 1,
+    features: [
+      'Everything in Starter',
+      'Higher media generation limits',
+      'Advanced custom models',
+      'Priority email support'
+    ],
+    ctaKey: 'pricing.startTrial',
+    popular: true
+  },
+  {
+    id: 'power',
+    nameKey: 'pricing.power',
+    monthly: 100,
+    yearly: 960,
+    seats: 5,
+    features: [
+      'Everything in Pro',
+      '5 seats included (Team)',
+      'Shared credit pool',
+      'Team roles (owner/admin/member)',
+      'Centralized Stripe billing',
+      'Team audit logs'
+    ],
+    ctaKey: 'pricing.startTrial',
+    popular: false
+  },
+  {
+    id: 'builder',
+    nameKey: 'pricing.builder',
+    monthly: 500,
+    yearly: 4800,
+    seats: 20,
+    features: [
+      'Everything in Power',
+      '20 seats included (Business)',
+      'SSO (SAML/OIDC)',
+      'Advanced audit logs',
+      'Dedicated support channel',
+      'SLA: 99.9% uptime'
+    ],
+    ctaKey: 'pricing.contactSales',
+    popular: false
+  },
+  {
+    id: 'enterprise',
+    nameKey: 'pricing.enterprise',
+    monthly: 1000,
+    yearly: 9600,
+    seats: 100,
+    features: [
+      'Everything in Builder',
+      '100 seats included (Enterprise)',
+      'On-prem deployment',
+      'Custom model hosting',
+      'Data residency controls',
+      'SLA: 99.95% uptime'
+    ],
+    ctaKey: 'pricing.contactSales',
+    popular: false
+  },
+  {
+    id: 'ultimate',
+    nameKey: 'pricing.ultimate',
+    monthly: 2500,
+    yearly: 24000,
+    seats: '∞',
+    features: [
+      'Everything in Enterprise',
+      'Unlimited seats (Enterprise+)',
+      'Custom SLAs',
+      'Dedicated infrastructure',
+      'Co-engineering support',
+      'Source code escrow'
+    ],
+    ctaKey: 'pricing.contactSales',
+    popular: false
+  },
+  {
+    id: '+++',
+    nameKey: 'pricing.plusPlusPlus',
+    monthly: 5000,
+    yearly: 48000,
+    seats: '∞',
+    features: [
+      'Everything in Ultimate',
+      'Volume discounts',
+      'Priority feature requests',
+      'Direct engineering access'
+    ],
+    ctaKey: 'pricing.contactSales',
+    popular: false
+  },
+  {
+    id: '++',
+    nameKey: 'pricing.plusPlus',
+    monthly: 10000,
+    yearly: 96000,
+    seats: '∞',
+    features: [
+      'Everything in +++',
+      'Custom contract terms',
+      'Dedicated account team'
+    ],
+    ctaKey: 'pricing.contactSales',
+    popular: false
+  },
+  {
+    id: '+',
+    nameKey: 'pricing.plus',
+    monthly: 25000,
+    yearly: 240000,
+    seats: '∞',
+    features: [
+      'Everything in ++',
+      'Unlimited everything',
+      'White-glove onboarding',
+      'Strategic partnership'
+    ],
+    ctaKey: 'pricing.contactSales',
+    popular: false
+  }
+];
+
+const I18N = {{i18n | safe}};
+
+function t(lang, key) {
+  const keys = key.split('.');
+  let obj = I18N[lang] || I18N.en;
+  for (const k of keys) { if (!obj) return key; obj = obj[k]; }
+  return obj || key;
+}
+
+function renderPricing() {
+  const lang = document.documentElement.lang || 'en';
+  const yearly = document.getElementById('billing-toggle').checked;
+  const grid = document.getElementById('pricing-grid');
+  
+  grid.innerHTML = TIERS.map(tier => {
+    const price = yearly ? tier.yearly : tier.monthly;
+    const period = yearly ? '/yr' : '/mo';
+    const displayPrice = price === 0 ? 'Free' : `€${price.toLocaleString()}`;
+    
+    return `
+      <article class="pricing-card${tier.popular ? ' popular' : ''}">
+        ${tier.popular ? '<span class="popular-badge">Most Popular</span>' : ''}
+        <h3 class="pricing-name">{{t(lang, tier.nameKey)}}</h3>
+        <div class="pricing-price">
+          <span class="pricing-amount">${displayPrice}</span>
+          <span class="pricing-period">${price > 0 ? period : ''}</span>
+        </div>
+        <p class="pricing-desc">${tier.seats === '∞' ? 'Unlimited seats' : tier.seats + ' seat' + (tier.seats > 1 ? 's' : '') + ' included'}</p>
+        <ul class="pricing-features">
+          ${tier.features.map(f => `<li>${f}</li>`).join('')}
+        </ul>
+        <a href="${tier.id === 'free' ? '#download' : tier.ctaKey === 'pricing.contactSales' ? '/contact' : '/login?plan=' + tier.id}" class="btn ${tier.popular ? 'btn-primary' : 'btn-outline'} pricing-btn">
+          ${t(lang, tier.ctaKey)}
+        </a>
+      </article>
+    `;
+  }).join('');
+}
+
+function toggleBilling() { renderPricing(); }
+document.addEventListener('DOMContentLoaded', renderPricing);
+</script>
+{{/layout}}

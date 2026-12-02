@@ -827,9 +827,10 @@ impl PolicyStore {
         if let Ok(single) = toml::from_str::<Single>(s) {
             let mut store = Self::new();
             store.insert(single.policy)?;
-            return Ok(store);
+return Ok(store);
         }
-
+ 
+        #[allow(clippy::items_after_statements)]
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Multi {

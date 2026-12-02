@@ -984,7 +984,7 @@ impl Provider {
                 client,
                 request_timeout,
             },
-            other => other,
+            other @ (Self::Mock(_) | Self::Ollama { .. } | Self::OpenAiCompat { .. } | Self::Fabric { .. }) => other,
         }
     }
 
@@ -2300,10 +2300,10 @@ async fn stream_ollama(
     // Two knobs, both Ollama's own, and both per call - the decision
     // belongs to the caller that has the contract.
     //
-    // `MILO_OLLAMA_NO_THINK=1` is the operator's switch for the whole
+    // `CODE_OLLAMA_NO_THINK=1` is the operator's switch for the whole
     // app; the per-call option is the caller's.
     let no_think = opts.no_think
-        || std::env::var("MILO_OLLAMA_NO_THINK")
+        || std::env::var("CODE_OLLAMA_NO_THINK")
             .ok()
             .map(|v| v.trim() == "1")
             .unwrap_or(false);
@@ -2369,6 +2369,7 @@ async fn stream_ollama(
         }
 
         // Split on newlines.
+        #[allow(clippy::while_let_loop)]
         loop {
             let Some(nl) = buffer.iter().position(|&b| b == b'\n') else {
                 break;

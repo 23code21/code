@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="color-scheme" content="dark light" />
   <meta name="description" content="MYLO - autonomous engineering workbench." />
-  <title>MYLO</title>
+  <title>code</title>
   <link rel="icon" type="image/png" href="milo.png" />
   <link rel="stylesheet" href="ide.css" />
   <!-- Engineering views (ide-engineering.js). Loaded unconditionally so the
@@ -14,16 +14,6 @@
        'self'` has no 'unsafe-inline', so this has to be a real file rather than
        a <style> element the module injects. -->
   <link rel="stylesheet" href="ide-engineering.css" />
-  <!-- The studios rail button. The button itself is part of the markup
-       below (MYLO Studios is a view, not a window), but the launcher
-       module still owns a fallback button for a host without one, and
-       this is that button's stylesheet. -->
-  <link rel="stylesheet" href="milo-studios-rail.css" />
-  <!-- MYLO Studios now lives INSIDE this surface: the same module, the same
-       stylesheet, mounted into the `view-studios` panel below. Its rules are
-       namespaced `.ms-*`, and the one host rule it needs (the panel fills the
-       view instead of the window) lives in ide.css under `#view-studios`. -->
-  <link rel="stylesheet" href="milo-studios.css" />
   <!-- Video Studio (video-studio.js). Same rule as the add-on above: a
        real stylesheet, because `style-src 'self'` carries no
        'unsafe-inline', and loaded last so its namespaced rules win. -->
@@ -37,7 +27,7 @@
      a minimum, not a maximum. -->
 <div id="splash" aria-hidden="true">
   <div class="splash-mark"><img src="milo.png" alt="" draggable="false" /></div>
-  <div class="splash-word">MYLO</div>
+  <div class="splash-word">code</div>
   <div class="splash-line"><i></i></div>
 </div>
 
@@ -49,8 +39,8 @@
 <!-- ===================== navigation rail ===================== -->
 <aside id="rail" aria-label="Navigation">
   <div class="rail-top" data-tauri-drag-region>
-    <span class="mark" title="MYLO"><img src="milo.png" alt="MYLO" draggable="false" /></span>
-    <span class="wordmark" aria-hidden="true">MYLO</span>
+    <span class="mark" title="code"><img src="milo.png" alt="code" draggable="false" /></span>
+    <span class="wordmark" aria-hidden="true">code</span>
   </div>
 
   <nav class="rail-nav" role="tablist" aria-orientation="vertical" aria-label="Views">
@@ -62,19 +52,9 @@
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12v8H8.5L4 16z"/></svg>
       <span>Chat</span>
     </button>
-    <!-- MYLO Studios is a VIEW, not a second window. It sits directly under
-         Chat because the two things a person opens MYLO to do - "have it
-         build something" and "have it make something" - belong next to each
-         other at the top of the rail. The panel is `#view-studios` further
-         down, and the module that fills it is `milo-studios.js`. -->
-    <button type="button" class="nav-btn" role="tab" data-view="studios" id="tab-studios" aria-selected="false" aria-controls="view-studios" title="MYLO Studios (Ctrl+2)">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v9h-13zM3.5 5.5l2.5-2.5h13v2.5M16.5 14.5l2.5-2.5h-13v2.5M7 8.5l6 3.5-6 3.5z"/></svg>
-      <span>MYLO Studios</span>
-    </button>
-
     <!-- The model lab: the catalog, custom model profiles and the
          connection surface for your own models. -->
-    <button type="button" class="nav-btn" role="tab" data-view="models" id="tab-models" aria-selected="false" aria-controls="view-models" title="Models (Ctrl+0)">
+    <button type="button" class="nav-btn" role="tab" data-view="models" id="tab-models" aria-selected="false" aria-controls="view-models" title="Models (Ctrl+2)">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h16l-8 7zM2 17h16l-8-7z"/></svg>
       <span>Models</span>
     </button>
@@ -262,21 +242,6 @@
     <div class="sheet" id="plan-body"></div>
   </section>
 
-  <!-- ---------- MYLO Studios ----------
-       The ONE chat panel moves here while this view is open (moved, not
-       copied). The view is CHAT, 1:1: same transcript, same composer, same
-       spacing. The only difference is the model picker, which offers video
-       generator models instead of the chat catalog. The production stage
-       (`#studio-root`) still exists for the module to mount into, but it
-       is not shown - a second layout beside the chat would be a second
-       surface, and this view must read as one. -->
-  <section id="view-studios" class="view" role="tabpanel" aria-labelledby="tab-studios" hidden>
-    <div class="studios-wrap">
-      <div class="studios-stage" id="studio-root"></div>
-      <div id="studio-chat" class="studio-chat" aria-label="Chat"></div>
-    </div>
-  </section>
-
 <footer id="foot">
     <button type="button" id="foot-workspace" class="foot-btn" title="Workspace" data-i18n="foot.workspace">No folder</button>
     <button type="button" id="foot-rights" class="foot-btn" title="Rights in this workspace" data-i18n="foot.rights">Standard</button>
@@ -310,13 +275,19 @@
       </button>
     </div>
     <div id="foot-account" class="foot-account">
-      <button type="button" id="foot-login" class="foot-login-btn" title="Account" data-i18n="account.login">
-        <span id="foot-avatar" class="foot-avatar" aria-hidden="true">M</span>
-        <span id="foot-login-label" data-i18n="account.login">Sign in</span>
+      <button type="button" id="foot-login" class="foot-login-btn" title="Sign in with Google" data-i18n="account.google_login">
+        <svg viewBox="0 0 20 20" aria-hidden="true" class="google-icon">
+          <path fill="#4285F4" d="M10 0C4.48 0 0 4.48 0 10s4.48 10 10 10 10-4.48 10-10S15.52 0 10 0z"/>
+          <path fill="#34A853" d="M10 2c2.21 0 4 1.79 4 4s-1.79 4-4 4-4-1.79-4-4 1.79-4 4-4zm0 1c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
+          <path fill="#FBBC05" d="M14 10c0 1.1-.36 2.11-.97 2.86l2.14 2.14c.85-.72 1.43-1.74 1.43-2.99 0-2.34-1.58-4.27-3.71-4.89V6h2.79c.58-.38 1.23-.61 1.94-.61 3.31 0 6 2.69 6 6 0 .62-.11 1.22-.29 1.78z"/>
+          <path fill="#EA4335" d="M10 18c2.86 0 5.24-1.52 6.54-3.76l-2.14-2.14c-.72 1.11-1.95 1.86-3.4 1.86-2.47 0-4.55-2.01-4.55-4.5 0-.71.13-1.39.38-2.01H4.23v2.86c-.74.7-1.13 1.64-1.13 2.65 0 3.31 2.69 6 6 6z"/>
+        </svg>
+        <span id="foot-login-label" data-i18n="account.google_login">Sign in with Google</span>
       </button>
       <span id="foot-update-badge" class="update-badge" title="Update available" data-i18n="account.update_available" hidden>&#128206;</span>
     </div>
     <div class="grow"></div>
+    <div id="foot-madeby" class="foot-madeby" data-i18n="foot.made_by">Made by Paweł Walawski</div>
   </div>
 
   <!-- Account / profile popup. Opens from the account chip, the gear or
@@ -358,10 +329,10 @@
     </div>
   </div>
 
-  <!-- Login / register modal. -->
-  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Sign in or register">
+  <!-- Login / register modal (Google OAuth). -->
+  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Sign in with Google">
     <div class="dialog narrow">
-      <h2 id="auth-title" data-i18n="auth.welcome">Welcome to MYLO</h2>
+      <h2 id="auth-title" data-i18n="auth.welcome">Welcome to code</h2>
       <p class="auth-note" data-i18n="auth.note">Sign in to buy credits, save your name, and link devices.</p>
       <div id="auth-user" class="auth-user" hidden>
         <span id="auth-user-name">—</span>
@@ -370,48 +341,33 @@
         <button type="button" id="auth-logout" class="auth-tiny auth-danger" data-i18n="account.logout">Sign out</button>
       </div>
       <div id="auth-forms" class="auth-forms">
-        <div class="auth-tabs">
-          <button type="button" class="auth-tab on" id="auth-tab-login" data-i18n="auth.tab_login">Sign in</button>
-          <button type="button" class="auth-tab" id="auth-tab-register" data-i18n="auth.tab_register">Register</button>
-        </div>
-        <div id="auth-login-panel" class="auth-panel">
-          <label class="vh" for="auth-email" data-i18n="auth.email">Email</label>
-          <input id="auth-email" type="email" placeholder="Email" autocomplete="email" spellcheck="false" data-i18n="auth.email" />
-          <label class="vh" for="auth-password" data-i18n="auth.password">Password</label>
-          <input id="auth-password" type="password" placeholder="Password" autocomplete="current-password" spellcheck="false" data-i18n="auth.password" />
-          <div class="auth-row">
-            <button type="button" id="auth-go-login" class="btn solid auth-go" data-i18n="auth.login_btn">Sign in</button>
-            <button type="button" id="auth-cancel-login" class="btn" data-i18n="common.cancel">Cancel</button>
-          </div>
-          <p id="auth-login-error" class="auth-error" hidden></p>
-        </div>
-        <div id="auth-register-panel" class="auth-panel hidden">
-          <label class="vh" for="auth-reg-name" data-i18n="auth.name">Your name</label>
-          <input id="auth-reg-name" type="text" placeholder="Your name" autocomplete="name" spellcheck="false" maxlength="60" data-i18n="auth.name" />
-          <label class="vh" for="auth-reg-email" data-i18n="auth.email">Email</label>
-          <input id="auth-reg-email" type="email" placeholder="Email" autocomplete="email" spellcheck="false" data-i18n="auth.email" />
-          <label class="vh" for="auth-reg-password" data-i18n="auth.password">Password</label>
-          <input id="auth-reg-password" type="password" placeholder="Password (min. 12 chars)" autocomplete="new-password" spellcheck="false" data-i18n="auth.password" />
-          <div class="auth-row">
-            <button type="button" id="auth-go-register" class="btn solid auth-go" data-i18n="auth.register_btn">Create account</button>
-            <button type="button" id="auth-cancel-register" class="btn" data-i18n="common.cancel">Cancel</button>
-          </div>
-          <p id="auth-register-error" class="auth-error" hidden></p>
-        </div>
-        <hr class="auth-divider" />
-        <p class="auth-or" data-i18n="auth.or">or continue with</p>
-        <div class="auth-social">
-          <button type="button" class="auth-social-btn" title="Sign in with Google"><span class="soc">G</span><span class="vh" data-i18n="auth.google">Google</span></button>
-          <button type="button" class="auth-social-btn" title="Sign in with X"><span class="soc">X</span><span class="vh" data-i18n="auth.x">X</span></button>
-          <button type="button" class="auth-social-btn" title="Sign in with Telegram"><span class="soc">&#128173;</span><span class="vh" data-i18n="auth.telegram">Telegram</span></button>
-          <button type="button" class="auth-social-btn" title="Sign in with Discord"><span class="soc">&#128325;</span><span class="vh" data-i18n="auth.discord">Discord</span></button>
-          <button type="button" class="auth-social-btn" title="Sign in with GitHub"><span class="soc">&#128303;</span><span class="vh" data-i18n="auth.github">GitHub</span></button>
-          <button type="button" class="auth-social-btn" title="Sign in with Apple"><span class="soc">&#127969;</span><span class="vh" data-i18n="auth.apple">Apple</span></button>
-        </div>
+        <button type="button" id="auth-google-btn" class="btn solid auth-google-btn" title="Sign in with Google">
+          <svg viewBox="0 0 20 20" aria-hidden="true" class="google-icon">
+            <path fill="#4285F4" d="M10 0C4.48 0 0 4.48 0 10s4.48 10 10 10 10-4.48 10-10S15.52 0 10 0z"/>
+            <path fill="#34A853" d="M10 2c2.21 0 4 1.79 4 4s-1.79 4-4 4-4-1.79-4-4 1.79-4 4-4zm0 1c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
+            <path fill="#FBBC05" d="M14 10c0 1.1-.36 2.11-.97 2.86l2.14 2.14c.85-.72 1.43-1.74 1.43-2.99 0-2.34-1.58-4.27-3.71-4.89V6h2.79c.58-.38 1.23-.61 1.94-.61 3.31 0 6 2.69 6 6 0 .62-.11 1.22-.29 1.78z"/>
+            <path fill="#EA4335" d="M10 18c2.86 0 5.24-1.52 6.54-3.76l-2.14-2.14c-.72 1.11-1.95 1.86-3.4 1.86-2.47 0-4.55-2.01-4.55-4.5 0-.71.13-1.39.38-2.01H4.23v2.86c-.74.7-1.13 1.64-1.13 2.65 0 3.31 2.69 6 6 6z"/>
+          </svg>
+          <span data-i18n="auth.google">Continue with Google</span>
+        </button>
         <p class="auth-terms" data-i18n="auth.terms">By continuing you agree to the Terms of Service and Privacy Policy.</p>
       </div>
       <div class="auth-foot">
         <button type="button" id="auth-close" class="btn" data-i18n="common.close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (comprehensive, like Claude) -->
+  <div id="settings-modal" class="modal wide hidden" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="dialog wide">
+      <div class="settings-header">
+        <h2 data-i18n="settings.title">Settings</h2>
+      </div>
+      <div class="settings-body" id="settings-modal-body"></div>
+      <div class="settings-footer">
+        <button type="button" class="btn" id="settings-cancel" data-i18n="common.cancel">Cancel</button>
+        <button type="button" class="btn solid" id="settings-save" data-i18n="common.save">Save</button>
       </div>
     </div>
   </div>
@@ -530,12 +486,7 @@
         <button type="button" id="project-kind-chat" class="btn choice" role="radio" aria-checked="false" title="Chat - coding, writing, reasoning">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12v8H8.5L4 16z"/></svg>
           <span class="choice-name" data-i18n="project.kind_chat">Chat</span>
-          <span class="choice-note" data-i18n="project.chat_desc">Talk to MYLO, build and write</span>
-        </button>
-        <button type="button" id="project-kind-studios" class="btn choice" role="radio" aria-checked="false" title="MYLO Studios - video generation">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v9h-13zM3.5 5.5l2.5-2.5h13v2.5M16.5 14.5l2.5-2.5h-13v2.5M7 8.5l6 3.5-6 3.5z"/></svg>
-          <span class="choice-name" data-i18n="project.kind_studios">MYLO Studios</span>
-          <span class="choice-note" data-i18n="project.studios_desc">Generate video with the studio models</span>
+          <span class="choice-note" data-i18n="project.chat_desc">Talk to code, build and write</span>
         </button>
       </div>
     </div>
@@ -581,7 +532,6 @@
 
 <div id="notice" class="notice hidden" role="status"></div>
 
-<script type="module" src="milo-studios.js"></script>
 <script type="module" src="ide.js"></script>
 </body>
 </html>

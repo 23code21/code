@@ -141,7 +141,7 @@ fn run(args: &[&str], timeout: Duration) -> Outcome {
 fn run_without_a_model(args: &[&str], timeout: Duration) -> Outcome {
     let mut cmd = Command::new(BIN);
     cmd.args(args)
-        .env("MILO_OLLAMA_URL", "http://127.0.0.1:1")
+        .env("CODE_OLLAMA_URL", "http://127.0.0.1:1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

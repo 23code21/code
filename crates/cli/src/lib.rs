@@ -1,32 +1,34 @@
-// Milo — Local-first coding agent.
-// Copyright (c) Milo. All rights reserved.
+// code — Local-first coding agent.
+// Copyright (c) code. All rights reserved.
+//
+#![allow(clippy::print_stderr, clippy::print_stdout, clippy::field_reassign_with_default)]
 
 use anyhow::{anyhow, Context, Result};
 use clap::{Args, Subcommand, ValueEnum};
-use milo_core::agent::{Agent, AgentEvent, ConsentLevel, ConsentPolicy, ConsentResponse};
-use milo_core::agent_wiring_v2::{
+use code_core::agent::{Agent, AgentEvent, ConsentLevel, ConsentPolicy, ConsentResponse};
+use code_core::agent_wiring_v2::{
     WiredAgentV2, WiringConfigV2, DEFAULT_CONSENT_APPROVAL_DEADLINE_SECS,
 };
-use milo_core::bench_corpus::BenchCorpus;
-use milo_core::bench_real_world::{BenchConfig, BenchRunner as RealBenchRunner};
-use milo_core::benchmarks::{self, BenchRunner};
-use milo_core::bootstrap::{self, BootstrapConfig};
-use milo_core::critic::Critic;
-use milo_core::index::RepoIndex;
-use milo_core::isolation::{
+use code_core::bench_corpus::BenchCorpus;
+use code_core::bench_real_world::{BenchConfig, BenchRunner as RealBenchRunner};
+use code_core::benchmarks::{self, BenchRunner};
+use code_core::bootstrap::{self, BootstrapConfig};
+use code_core::critic::Critic;
+use code_core::index::RepoIndex;
+use code_core::isolation::{
     IsolationEnforcer, IsolationPolicy, IsolationProof, IsolationRequest, IsolationTier,
 };
-use milo_core::llm::Provider;
-use milo_core::observability::MetricsRecorder;
-use milo_core::orchestrator::Orchestrator;
-use milo_core::regression::{
+use code_core::llm::Provider;
+use code_core::observability::MetricsRecorder;
+use code_core::orchestrator::Orchestrator;
+use code_core::regression::{
     RegressionConfig, RegressionDetector, TestResult, TestStatus, TestSuiteRun,
 };
-use milo_core::tools::ToolContext;
+use code_core::tools::ToolContext;
 
-use milo_core::task_state::{AutonomyBudget, TaskMachine};
-use milo_core::test_graph::{TestGraph, TestGraphConfig};
-use milo_core::test_impact::{
+use code_core::task_state::{AutonomyBudget, TaskMachine};
+use code_core::test_graph::{TestGraph, TestGraphConfig};
+use code_core::test_impact::{
     cochange_from_git, ChangeSet, ImpactAnalyzer, ImpactConfig, DEFAULT_MAX_COCHANGE_COMMITS,
     MAX_COCHANGE_PAIRS,
 };
@@ -45,16 +47,16 @@ use tokio::sync::mpsc;
 // its own file because it is a self-contained operator tool: no run
 // path calls it, and it calls no run path. The split keeps argv
 // parsing out of `lib.rs` and keeps the ledger rules in
-// `milo_core::billing` / `milo_core::metering`, where they are proven.
+// `code_core::billing` / `code_core::metering`, where they are proven.
 pub mod credits;
 // The Video Studio operator surface. Same split and same reason: the
-// pricing, job and media rules live in `milo_core::video_studio`, and
+// pricing, job and media rules live in `code_core::video_studio`, and
 // this file only owns argv, exit codes and formatting. It reads the same
 // database and the same ledger the desktop charges from, so the terminal
 // and the app cannot answer "how much did we make" differently.
 pub mod video;
 // The product's slash commands, as the terminal shows them. The FACTS
-// live in `milo_core::command_registry` — the one table the desktop's
+// live in `code_core::command_registry` — the one table the desktop's
 // palette reads too — and this module owns only the layout. It holds no
 // command name and no section order of its own.
 pub mod registry;
@@ -91,7 +93,7 @@ pub const EXIT_INTERRUPTED: u8 = 130;
 //
 // The helpers below are deliberately thin. Policy resolution,
 // locality, pricing, and the reserve/settle cycle all live in
-// `milo_core::metering`; the CLI only translates argv and prints. If a
+// `code_core::metering`; the CLI only translates argv and prints. If a
 // second copy of the pricing rule appeared here, the CLI and the
 // desktop could charge two different prices for the same model, which
 // is the one bug this work exists to make impossible.
@@ -99,12 +101,12 @@ pub const EXIT_INTERRUPTED: u8 = 130;
 /// Directory holding the credit ledger (`billing.json`).
 ///
 /// Resolves to the same path the desktop uses, so a balance bought in
-/// the app is the balance spent from the terminal. `MILO_DATA_DIR`
+/// the app is the balance spent from the terminal. `CODE_DATA_DIR`
 /// wins for a self-hosted deployment.
-/// `MILO_CREDITS_DIR` is honoured here, not only in `milo credits`.
+/// `CODE_CREDITS_DIR` is honoured here, not only in `code credits`.
 ///
 /// It was previously read by the `credits` command alone, which made
-/// `milo credits status` answer about one ledger while `milo exec` spent
+/// `code credits status` answer about one ledger while `code exec` spent
 /// from another — the exact "the number is not the number" failure a
 /// money surface must not have. An operator who points the ledger
 /// somewhere must point every reader and writer at the same place.
@@ -112,7 +114,7 @@ pub const EXIT_INTERRUPTED: u8 = 130;
 /// Public because the operator surface (`credits`, `doctor`) and the run
 /// paths must resolve it the SAME way. One name, one rule.
 pub fn ledger_dir() -> Result<PathBuf> {
-    ledger_dir_from("", std::env::var("MILO_CREDITS_DIR").ok().as_deref())
+    ledger_dir_from("", std::env::var("CODE_CREDITS_DIR").ok().as_deref())
 }
 
 /// Where the credit ledger lives.
@@ -123,11 +125,11 @@ pub fn ledger_dir() -> Result<PathBuf> {
 /// to make impossible, and two copies of this precedence rule are two
 /// chances to drift apart.
 ///
-/// Precedence: the explicit flag, then `MILO_CREDITS_DIR`, then the
+/// Precedence: the explicit flag, then `CODE_CREDITS_DIR`, then the
 /// platform data directory.
 ///
 /// The pure part is separated out (`ledger_dir_from`) so the precedence
-/// can be TESTED. A test that set `MILO_CREDITS_DIR` would mutate the
+/// can be TESTED. A test that set `CODE_CREDITS_DIR` would mutate the
 /// process environment, and every other test in the crate would race
 /// it — so the variable is passed in, not read.
 pub fn ledger_dir_from(explicit: &str, env_value: Option<&str>) -> Result<PathBuf> {
@@ -143,7 +145,7 @@ pub fn ledger_dir_from(explicit: &str, env_value: Option<&str>) -> Result<PathBu
     // The fallback is the CORE's rule, not a second copy of it. The
     // core owns where the money lives, because the kernel's `doctor`
     // reads the same ledger from the same place.
-    milo_core::metering::ledger_dir()
+    code_core::metering::ledger_dir()
         .map_err(|e| anyhow!("cannot resolve the credit ledger directory: {e}"))
 }
 
@@ -154,14 +156,14 @@ pub fn ledger_dir_from(explicit: &str, env_value: Option<&str>) -> Result<PathBu
 /// user's `--max-cost-micros 1000000000000` down to the ceiling would
 /// silently make a run more expensive than the number they typed,
 /// which is the exact failure mode a billing surface must not have.
-pub fn meter_policy_for(max_cost_micros: u64) -> Result<milo_core::metering::MeterPolicy> {
-    let mut policy = milo_core::metering::MeterPolicy::from_env().map_err(|e| anyhow!("{e}"))?;
+pub fn meter_policy_for(max_cost_micros: u64) -> Result<code_core::metering::MeterPolicy> {
+    let mut policy = code_core::metering::MeterPolicy::from_env().map_err(|e| anyhow!("{e}"))?;
     if max_cost_micros > 0 {
-        if max_cost_micros > milo_core::metering::MAX_RUN_CAP_MICROS_USD {
+        if max_cost_micros > code_core::metering::MAX_RUN_CAP_MICROS_USD {
             return Err(anyhow!(
                 "--max-cost-micros {} exceeds the {} micro-USD ceiling",
                 max_cost_micros,
-                milo_core::metering::MAX_RUN_CAP_MICROS_USD
+                code_core::metering::MAX_RUN_CAP_MICROS_USD
             ));
         }
         policy.run_cap_micros_usd = max_cost_micros;
@@ -173,24 +175,25 @@ pub fn meter_policy_for(max_cost_micros: u64) -> Result<milo_core::metering::Met
 /// Open the credit meter for a run, or refuse the run.
 ///
 /// Returns `Ok(None)` when the run is not billed at all (local
-/// inference, or `MILO_METERING=off`) — in that case the caller has no
+/// inference, or `CODE_METERING=off`) — in that case the caller has no
 /// settlement to attach, which is itself the honest outcome.
 ///
 /// The policy line goes to stderr, never stdout, so `--json` stays
 /// machine-clean for a consumer parsing the event stream.
+#[allow(clippy::print_stderr)]
 pub async fn open_meter(
     dir: &std::path::Path,
-    policy: &milo_core::metering::MeterPolicy,
+    policy: &code_core::metering::MeterPolicy,
     run_id: &str,
-    provider: &Provider,
-) -> Result<Option<milo_core::metering::MeterLease>> {
+provider: &Provider,
+) -> Result<Option<code_core::metering::MeterLease>> {
     let meter =
-        milo_core::metering::MeteringGate::open(dir, policy, run_id, provider.meter_target())
+        code_core::metering::MeteringGate::open(dir, policy, run_id, provider.meter_target())
             .await?;
     eprintln!("{}", meter.render());
     match meter {
-        milo_core::metering::Meter::NotBilled { .. } => Ok(None),
-        milo_core::metering::Meter::Tracked(lease) => Ok(Some(lease)),
+        code_core::metering::Meter::NotBilled { .. } => Ok(None),
+        code_core::metering::Meter::Tracked(lease) => Ok(Some(lease)),
     }
 }
 
@@ -200,10 +203,11 @@ pub async fn open_meter(
 /// was done, and reporting a failed task because the ledger write
 /// failed would be a second lie on top of the first. It does print,
 /// loudly, because an unsettled hold is money that stays frozen.
+#[allow(clippy::print_stderr)]
 pub async fn settle_meter(
-    lease: &mut milo_core::metering::MeterLease,
+    lease: &mut code_core::metering::MeterLease,
     cost_micros_usd: u64,
-) -> Result<milo_core::metering::Settlement> {
+) -> Result<code_core::metering::Settlement> {
     let settlement = lease
         .settle(cost_micros_usd)
         .await
@@ -246,7 +250,7 @@ pub async fn settle_meter(
 // afterwards is the only ordering that is both truthful and
 // backward-compatible with the run attestation's hash.
 
-use milo_core::credit_evidence::CreditContext;
+use code_core::credit_evidence::CreditContext;
 
 /// Record a run that the meter REFUSED, so the credit history has no
 /// holes at exactly the point a customer argues about.
@@ -260,13 +264,14 @@ pub async fn record_refused_run(
     run_id: &str,
     goal: &str,
     provider: &Provider,
-    err: &milo_core::metering::MeterError,
+err: &code_core::metering::MeterError,
 ) {
-    use milo_core::credit_evidence as ce;
+    use code_core::credit_evidence as ce;
 
     let reason = ce::RefusalReason::from_meter_error(err);
+    #[allow(clippy::wildcard_enum_match_arm)]
     let (available, required) = match err {
-        milo_core::metering::MeterError::Insufficient { have, need, .. } => {
+        code_core::metering::MeterError::Insufficient { have, need, .. } => {
             (Some(*have), Some(*need))
         }
         _ => (None, None),
@@ -343,8 +348,8 @@ pub async fn record_refused_run(
 /// that already holds `billing.json` would make "the evidence" and "the
 /// state" indistinguishable to anyone reading the folder later.
 fn evidence_dir() -> Result<PathBuf> {
-    // Beside the ledger it evidences, not beside a fixed data dir: if
-    // `MILO_CREDITS_DIR` moved the ledger, the bundles must follow, or
+// Beside the ledger it evidences, not beside a fixed data dir: if
+    // `CODE_CREDITS_DIR` moved the ledger, the bundles must follow, or
     // `credits history` reads an empty directory while charges exist.
     Ok(ledger_dir()?.join("evidence"))
 }
@@ -352,18 +357,19 @@ fn evidence_dir() -> Result<PathBuf> {
 /// Record one run's credit evidence and return the bundle path.
 ///
 /// The bundle layout, the digest linking, the chaining and the
-/// filename guard all live in [`milo_core::credit_evidence`]. This is a
+/// filename guard all live in [`code_core::credit_evidence`]. This is a
 /// thin adapter: the CLI's job is to decide *where* a CLI run's bundle
 /// goes and to say who built the run, not to reimplement the storage
 /// contract. The desktop shell uses the same function, so the two
 /// surfaces cannot write divergent bundles.
+#[allow(clippy::string_slice)]
 pub async fn record_credit_evidence(
     dir: &std::path::Path,
     task_id: &str,
     goal: &str,
     provider: &str,
     model: &str,
-    settlement: &milo_core::metering::Settlement,
+    settlement: &code_core::metering::Settlement,
 ) -> Result<PathBuf> {
     let ctx = CreditContext {
         run_id: &settlement.run_id,
@@ -389,7 +395,7 @@ pub async fn record_credit_evidence(
         // attestation is honestly unsigned, and `milo evidence verify`
         // will (correctly) refuse to call it verified.
         let signing_key = resolve_signing_key("")?;
-        milo_core::credit_evidence::record_settlement_in_bundle(
+        code_core::credit_evidence::record_settlement_in_bundle(
             dir,
             &ctx,
             settlement,
@@ -401,7 +407,7 @@ pub async fn record_credit_evidence(
     // The head of the bundle chain, read back from the file the write
     // produced: the recording function returns the PATH, and the head is
     // what a reader can check the bundle against.
-    let head = milo_core::credit_evidence::load_bundle_chain(dir)
+    let head = code_core::credit_evidence::load_bundle_chain(dir)
         .await
         .map(|c| c.head_hash().to_string())
         .unwrap_or_else(|_| "unavailable".to_string());
@@ -468,8 +474,8 @@ pub struct ExecArgs {
     /// run when it is reached, and `metering` holds that many credits
     /// so a metered run can never spend past the balance mid-flight.
     ///
-    /// `0` means "use the policy default"
-    /// (`MILO_MAX_COST_MICROS_PER_RUN`, otherwise
+/// `0` means "use the policy default"
+    /// (`CODE_MAX_COST_MICROS_PER_RUN`, otherwise
     /// `metering::DEFAULT_RUN_CAP_MICROS_USD`). `u64::MAX` is NOT
     /// accepted as "no cap": an uncapped metered run would reserve the
     /// entire balance and block every other run.
@@ -753,7 +759,7 @@ pub enum PipelineChoice {
 ///
 /// ## R1 — this is a THIN DELEGATE, and that is the point
 ///
-/// The implementation moved to [`milo_core::provider_build`] because
+/// The implementation moved to [`code_core::provider_build`] because
 /// the desktop shell needs the identical logic and does not depend on
 /// this crate. Keeping a copy here would recreate exactly the
 /// twin-builder drift R1 exists to remove: two definitions of "read
@@ -763,7 +769,7 @@ pub enum PipelineChoice {
 /// The mapping between clap's `ProviderChoice` and the canonical one
 /// is the only thing this function still owns.
 pub fn build_provider(choice: ProviderChoice) -> Result<Provider> {
-    milo_core::provider_build::build_provider(canonical_choice(choice))
+    code_core::provider_build::build_provider(canonical_choice(choice))
 }
 
 /// The one place clap's provider enum maps onto the canonical one.
@@ -772,8 +778,8 @@ pub fn build_provider(choice: ProviderChoice) -> Result<Provider> {
 /// core must not depend on clap; the translation is a single
 /// `match`, and it is exhaustive without a wildcard so a new variant
 /// cannot silently inherit a wrong mapping.
-fn canonical_choice(choice: ProviderChoice) -> milo_core::provider_build::ProviderChoice {
-    use milo_core::provider_build::ProviderChoice as Canonical;
+fn canonical_choice(choice: ProviderChoice) -> code_core::provider_build::ProviderChoice {
+    use code_core::provider_build::ProviderChoice as Canonical;
     match choice {
         ProviderChoice::Local => Canonical::Local,
         ProviderChoice::Turbo => Canonical::Turbo,
@@ -783,9 +789,9 @@ fn canonical_choice(choice: ProviderChoice) -> milo_core::provider_build::Provid
     }
 }
 
-/// Parse an optional timeout override (`MILO_DEEPSEEK_TIMEOUT_SECS`).
+/// Parse an optional timeout override (`CODE_DEEPSEEK_TIMEOUT_SECS`).
 /// Pure (no env access) so it is unit-testable; the single env read
-/// stays in `milo_core::provider_build`. Absent → `None` (caller
+/// stays in `code_core::provider_build`. Absent → `None` (caller
 /// defaults silently); present + numeric → the raw value (clamped
 /// later by `with_request_timeout`); present + garbage/empty → `None`
 /// (caller warns + defaults).
@@ -835,23 +841,23 @@ pub fn policy_for(choice: ConsentChoice) -> ConsentPolicy {
 /// policy: if the fence is tightened it is tightened everywhere, and a
 /// fourth command cannot silently opt out by forgetting a line.
 ///
-/// Roadmap D11. The POLICY — including the `MILO_CACHE_VERIFY` override —
-/// lives in `milo_core::cache::ResultCache::for_workspace_from_env`, not
+/// Roadmap D11. The POLICY — including the `CODE_CACHE_VERIFY` override —
+/// lives in `code_core::cache::ResultCache::for_workspace_from_env`, not
 /// here, because the desktop builds the same kind of cache and a policy that
 /// lives in one front-end is a policy the other one will not honour.
-fn result_cache_for(workspace: &std::path::Path) -> Arc<milo_core::cache::ResultCache> {
-    Arc::new(milo_core::cache::ResultCache::for_workspace_from_env(
+fn result_cache_for(workspace: &std::path::Path) -> Arc<code_core::cache::ResultCache> {
+    Arc::new(code_core::cache::ResultCache::for_workspace_from_env(
         workspace.to_path_buf(),
     ))
 }
 
 fn data_dir() -> Result<PathBuf> {
-    let base = std::env::var("MILO_DATA_DIR")
+    let base = std::env::var("CODE_DATA_DIR")
         .ok()
         .map(PathBuf::from)
         .or_else(dirs_data_dir)
         .ok_or_else(|| anyhow!("cannot resolve data dir"))?;
-    Ok(base.join("Milo"))
+    Ok(base.join("code"))
 }
 
 /// Install crash reporting for this process. Best effort by
@@ -860,7 +866,7 @@ fn data_dir() -> Result<PathBuf> {
 /// observes — failures resolve to "no hook", never to an error.
 pub fn install_crash_hook() {
     if let Ok(dir) = data_dir() {
-        milo_core::crash_report::install_hook(dir, env!("CARGO_PKG_VERSION"));
+        code_core::crash_report::install_hook(dir, env!("CARGO_PKG_VERSION"));
     }
 }
 
@@ -1119,7 +1125,7 @@ async fn cmd_exec_inner(
     args: ExecArgs,
     json: bool,
     quiet: bool,
-    provider_override: Option<Provider>,
+provider_override: Option<Provider>,
 ) -> Result<u8> {
     // Inert-flag honesty (same pattern as `regress --provider`):
     // stderr only, so `--json` on stdout stays machine-clean. Said
@@ -1213,7 +1219,7 @@ async fn cmd_exec_inner(
             // evidence row can name the actual refusal (insufficient balance,
             // unpriced model) instead of a rendered string. A failure that is
             // not a meter refusal has no credit event to record.
-            if let Some(refusal) = e.downcast_ref::<milo_core::metering::MeterError>() {
+            if let Some(refusal) = e.downcast_ref::<code_core::metering::MeterError>() {
                 record_refused_run(&run_id, &args.prompt, &provider, refusal).await;
             }
             eprintln!("credits: {e}");
@@ -1226,11 +1232,11 @@ async fn cmd_exec_inner(
         // P2 §5.3: install the canonical price source so the run's
         // `cost_micros` is a real number instead of "unknown".
         // Without it the counters stay 0 and the CLI says so.
-        .with_cost_source(milo_core::model_cost::descriptor_cost_fn())
+        .with_cost_source(code_core::model_cost::descriptor_cost_fn())
         // The per-model history (`cost_per_success_micros`,
         // token totals). Without this the tracker never saw a
         // single call: `record_success` had zero production callers.
-        .with_cost_tracker(Arc::new(milo_core::model_cost::ModelCost::new()))
+        .with_cost_tracker(Arc::new(code_core::model_cost::ModelCost::new()))
         // Roadmap D11/D12: the epoch-fenced, content-addressed result cache.
         // Unwired before this line, which is why `Agent::result_cache` was
         // permanently `None` and the cache's put/invalidate blocks were dead.
@@ -1241,9 +1247,10 @@ async fn cmd_exec_inner(
     // The budget cap and the reserved hold are the SAME number. The
     // agent stops the run at the cap and the meter holds the cap, so
     // the reserved worst case and the enforced worst case can never
-    // drift — which is what makes `capped` in the settlement an
+// drift — which is what makes `capped` in the settlement an
     // unreachable state in a correctly configured deployment rather
     // than a silent overcharge path.
+    #[allow(clippy::cast_possible_truncation)]
     let budget = AutonomyBudget {
         max_wall_secs: args.timeout_secs,
         max_tool_calls: (args.max_iterations as u64).saturating_mul(8).max(64),
@@ -1266,9 +1273,9 @@ async fn cmd_exec_inner(
         use_trust_graph: true,
         verify_claims: true,
         use_attestation: true,
-        use_team_policy: std::env::var("MILO_TEAM_POLICY").is_ok(),
-        use_approval_engine: std::env::var("MILO_APPROVAL_ENGINE").is_ok(),
-        use_dependency_audit: std::env::var("MILO_DEPENDENCY_AUDIT").is_ok(),
+use_team_policy: std::env::var("CODE_TEAM_POLICY").is_ok(),
+        use_approval_engine: std::env::var("CODE_APPROVAL_ENGINE").is_ok(),
+        use_dependency_audit: std::env::var("CODE_DEPENDENCY_AUDIT").is_ok(),
         fail_on_dependency_audit: false,
         use_continuous_scan: false,
         require_clean_tree: false,
@@ -1490,7 +1497,7 @@ async fn cmd_exec_inner(
         // is a borrow-after-move and the crate does not compile. Every
         // other read of the same agent in this function already goes
         // through `wired.agent` (usage, pending_graph, run_graph), so
-        // this is the same source and not a second one.
+// this is the same source and not a second one.
         if let Some(cs) = wired.agent.cache_stats().await {
             if cs.total_lookups() > 0 {
                 eprintln!("{}", redact_display(format!("\n{}", cs.render_detail())));
@@ -1498,6 +1505,7 @@ async fn cmd_exec_inner(
         }
     }
 
+    #[allow(clippy::cast_sign_loss)]
     Ok(exit.clamp(0, 255) as u8)
 }
 
@@ -1570,7 +1578,7 @@ pub async fn cmd_orchestrate(args: OrchestrateArgs, json: bool, quiet: bool) -> 
             // evidence row can name the actual refusal (insufficient balance,
             // unpriced model) instead of a rendered string. A failure that is
             // not a meter refusal has no credit event to record.
-            if let Some(refusal) = e.downcast_ref::<milo_core::metering::MeterError>() {
+            if let Some(refusal) = e.downcast_ref::<code_core::metering::MeterError>() {
                 record_refused_run(&run_id, &args.prompt, &provider, refusal).await;
             }
             eprintln!("credits: {e}");
@@ -1589,7 +1597,7 @@ pub async fn cmd_orchestrate(args: OrchestrateArgs, json: bool, quiet: bool) -> 
         // `result_cache_for`. A second construction site with a second set
         // of defaults is how two front-ends drift apart.
         .with_result_cache(result_cache_for(&workspace))
-        .with_cost_source(milo_core::model_cost::descriptor_cost_fn());
+        .with_cost_source(code_core::model_cost::descriptor_cost_fn());
 
     agent.policy = policy_for(args.consent);
 
@@ -1833,6 +1841,7 @@ pub fn emit_event(ev: &AgentEvent, json: bool, quiet: bool) {
     println!("{}", redact(&text));
 }
 
+#[allow(clippy::string_slice)]
 fn first_line(s: &str) -> String {
     let line = s.lines().next().unwrap_or("").trim();
     if line.len() > 160 {
@@ -1858,7 +1867,7 @@ fn first_line(s: &str) -> String {
 ///    substring is present. Catches the common vendor prefixes without
 ///    paying for a regex sweep on every line.
 /// 2. **Exact-value registry** —
-///    [`milo_core::hardening::redaction::redact`], which masks any
+///    [`code_core::hardening::redaction::redact`], which masks any
 ///    provider key the process actually loaded, regardless of its
 ///    format. This is the layer that covers self-hosted gateways and
 ///    enterprise proxies, whose bearer tokens have no recognizable
@@ -1870,6 +1879,7 @@ fn first_line(s: &str) -> String {
 /// The registry layer is deliberately in the middle: it is exact and
 /// cannot produce a false positive, so running it before the
 /// format-based layers can only help.
+#[allow(clippy::unwrap_used)]
 pub fn redact(s: &str) -> String {
     let mut out = s.to_string();
     // Fast layer (test-pinned): only run the regexes when a shape
@@ -1906,7 +1916,7 @@ pub fn redact(s: &str) -> String {
     // loaded, whatever its shape. See the function doc for why this
     // layer exists — it is what turns "we scrub known formats" into
     // "the key this process holds cannot reach a sink".
-    out = milo_core::hardening::redaction::redact(&out);
+    out = code_core::hardening::redaction::redact(&out);
     // Union with the canonical fabric redactor (P0 §2.2 — one
     // redaction truth, two layers): the fabric pass adds the
     // assignment shapes (`password=`, `secret=`, further prefixes)
@@ -1914,7 +1924,7 @@ pub fn redact(s: &str) -> String {
     // (`[REDACTED]` vs `[redacted]`) — both mean redacted, and
     // unifying the token would break the pinned test, so the
     // tokens stay while the coverage merges.
-    milo_core::model_fabric::error::redact_secrets(&out)
+    code_core::model_fabric::error::redact_secrets(&out)
 }
 
 // ============================================================================
@@ -1938,7 +1948,7 @@ pub async fn cmd_index(args: IndexArgs, json: bool) -> Result<u8> {
 
     match args.action {
         IndexAction::Rebuild => {
-            let idx = RepoIndex::build(workspace.clone(), milo_core::index::IndexConfig::default())
+            let idx = RepoIndex::build(workspace.clone(), code_core::index::IndexConfig::default())
                 .await?;
 
             idx.save(&index_path).await?;
@@ -2051,6 +2061,7 @@ pub async fn cmd_tests(args: TestsArgs, json: bool) -> Result<u8> {
             workspace.display()
         ));
     }
+    #[allow(clippy::string_slice)]
     let path = test_graph_path()?;
 
     match args.action {
@@ -2107,12 +2118,14 @@ pub async fn cmd_tests(args: TestsArgs, json: bool) -> Result<u8> {
                         "tests": graph.test_count(),
                     })
                 );
-            } else {
+} else {
+                #[allow(clippy::string_slice)]
+                let hash = &graph.content_hash()[..16.min(graph.content_hash().len())];
                 println!(
                     "test graph verified: {} files, {} tests, hash {}",
                     graph.file_count(),
                     graph.test_count(),
-                    &graph.content_hash()[..16.min(graph.content_hash().len())],
+                    hash,
                 );
             }
         }
@@ -2312,12 +2325,13 @@ pub async fn cmd_find(args: FindArgs, json: bool) -> Result<u8> {
 /// and prints a snapshot (`CoreCommand::Status`). This stays as the
 /// library surface (same `branch:`/`clean` vocabulary the desktop
 /// `/status` arm emits, so one UI parser serves both shapes).
+#[allow(clippy::manual_let_else)]
 pub async fn cmd_status(args: StatusArgs, json: bool) -> Result<u8> {
     let workspace = args
         .workspace
         .canonicalize()
         .context("workspace does not exist")?;
-    let repo = match milo_core::git::GitRepo::open(&workspace)? {
+    let repo = match code_core::git::GitRepo::open(&workspace)? {
         Some(r) => r,
         None => {
             if json {
@@ -2428,7 +2442,7 @@ pub struct BenchRealArgs {
 ///
 /// Cost honesty: every task drives real model calls through the chosen
 /// provider. `Local` needs an Ollama endpoint, cloud choices need their
-/// `MILO_*_KEY`. Tight defaults (`max_parallel = 1`, 180 s/task, no
+/// `CODE_*_KEY`. Tight defaults (`max_parallel = 1`, 180 s/task, no
 /// retries) bound a run; a 20-task cloud run still costs real money.
 pub async fn cmd_bench_real(args: BenchRealArgs, json: bool) -> Result<u8> {
     let provider = build_provider(args.provider)?;
@@ -2454,7 +2468,7 @@ pub async fn cmd_bench_real(args: BenchRealArgs, json: bool) -> Result<u8> {
         tasks.truncate(args.limit);
     }
     let suite = {
-        let mut s = milo_core::bench_real_world::BenchSuite::new(
+        let mut s = code_core::bench_real_world::BenchSuite::new(
             corpus.name.clone(),
             corpus.version.clone(),
         )
@@ -2623,7 +2637,7 @@ pub struct CoverageArgs {
 
 #[derive(Args, Debug, Clone)]
 /// Thin CLI shim over the canonical review queue
-/// (`milo_core::review::ReviewQueue`, see `review_api_contract()`).
+/// (`code_core::review::ReviewQueue`, see `review_api_contract()`).
 /// Parses arguments and dispatches to `review` / `review_exec`;
 /// queue semantics MUST NOT be re-implemented here.
 pub struct ReviewArgs {
@@ -2691,7 +2705,7 @@ pub async fn cmd_sbom(args: SbomArgs, json: bool) -> Result<u8> {
             workspace.display()
         ));
     }
-    let report = milo_core::dependency_audit::export_sbom(&workspace, None).await?;
+    let report = code_core::dependency_audit::export_sbom(&workspace, None).await?;
     let out_dir = if args.out.trim().is_empty() {
         workspace.join("docs").join("verification")
     } else {
@@ -2722,7 +2736,7 @@ pub async fn cmd_sbom(args: SbomArgs, json: bool) -> Result<u8> {
 // RELEASE SIGNING
 // ============================================================================
 //
-// The user-facing surface of `milo_core::hardening::release_signing`.
+// The user-facing surface of `code_core::hardening::release_signing`.
 //
 // Two rules govern everything below:
 //
@@ -2745,8 +2759,8 @@ pub struct ReleaseSignArgs {
     /// Directory holding the release artifacts.
     #[arg(long, default_value = ".")]
     pub dir: PathBuf,
-    /// Signing key as 64 hex characters. Falls back to
-    /// `MILO_SIGNING_KEY`.
+/// Signing key as 64 hex characters. Falls back to
+    /// `CODE_SIGNING_KEY`.
     #[arg(long, default_value = "")]
     pub key: String,
     /// Mint a key when none is available.
@@ -2772,15 +2786,15 @@ pub struct ReleaseSignArgs {
     pub json: bool,
 }
 
-/// Arguments for `milo evidence verify`.
+/// Arguments for `code evidence verify`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct EvidenceVerifyArgs {
     /// Bundle directory (the one holding `attestation-chain.json`).
-    /// Defaults to `<MILO_DATA_DIR>/Milo/evidence`.
+    /// Defaults to `<CODE_DATA_DIR>/code/evidence`.
     #[arg(long, default_value = "")]
     pub dir: String,
     /// Trusted public key, 64 hex characters. Repeatable. Falls back to
-    /// `MILO_TRUSTED_KEYS`, comma-separated.
+    /// `CODE_TRUSTED_KEYS`, comma-separated.
     #[arg(long, value_name = "HEX", default_value = "")]
     pub trust: Vec<String>,
     /// Machine-readable output.
@@ -2818,7 +2832,7 @@ pub enum EvidenceSub {
 ///
 /// Exit codes: 0 verified, 1 not verified, 2 bad invocation.
 pub async fn cmd_evidence_verify(args: EvidenceVerifyArgs) -> Result<u8> {
-    use milo_core::credit_evidence as ce;
+    use code_core::credit_evidence as ce;
 
     let dir = if args.dir.trim().is_empty() {
         evidence_dir()?
@@ -2832,10 +2846,10 @@ pub async fn cmd_evidence_verify(args: EvidenceVerifyArgs) -> Result<u8> {
         ));
     }
 
-    let trusted = resolve_trusted_keys(&args.trust)?;
+let trusted = resolve_trusted_keys(&args.trust)?;
     if trusted.is_empty() {
         return Err(anyhow!(
-            "no trusted public keys: pass --trust <64 hex chars> or set MILO_TRUSTED_KEYS. \
+            "no trusted public keys: pass --trust <64 hex chars> or set CODE_TRUSTED_KEYS. \
              A bundle whose signatures were not checked is NOT verified."
         ));
     }
@@ -2882,8 +2896,8 @@ pub struct ReleaseVerifyArgs {
     /// Manifest path (default `<dir>/release.manifest.json`).
     #[arg(long, default_value = "")]
     pub manifest: String,
-    /// Trusted public key, 64 hex characters. Repeatable. Falls back
-    /// to `MILO_TRUSTED_KEYS`, comma-separated.
+/// Trusted public key, 64 hex characters. Repeatable. Falls back
+    /// to `CODE_TRUSTED_KEYS`, comma-separated.
     #[arg(long, value_name = "HEX", default_value = "")]
     pub trust: Vec<String>,
     /// Machine-readable output.
@@ -2893,19 +2907,19 @@ pub struct ReleaseVerifyArgs {
 
 /// The default manifest filename inside a release directory.
 ///
-/// Re-exported from [`milo_core::hardening::release_signing`] rather than
+/// Re-exported from [`code_core::hardening::release_signing`] rather than
 /// restated: the artifact walk skips exactly that name, so a second copy
 /// here could drift from the one the skip rule uses and every signed
 /// release would fail to verify.
-pub use milo_core::hardening::release_signing::RELEASE_MANIFEST_NAME;
+pub use code_core::hardening::release_signing::RELEASE_MANIFEST_NAME;
 
 /// Resolve a signing key from the flag, then the environment.
 ///
 /// Returns `None` when neither supplies one and `generate` is false, so
 /// the caller can produce a single, specific error rather than a chain
 /// of confusing ones.
-fn resolve_signing_key(flag: &str) -> Result<Option<milo_core::reproducibility_v2::SigningKey>> {
-    use milo_core::reproducibility_v2::SigningKey;
+fn resolve_signing_key(flag: &str) -> Result<Option<code_core::reproducibility_v2::SigningKey>> {
+    use code_core::reproducibility_v2::SigningKey;
 
     let hex_str = if !flag.trim().is_empty() {
         flag.trim().to_string()
@@ -2930,23 +2944,23 @@ fn resolve_signing_key(flag: &str) -> Result<Option<milo_core::reproducibility_v
         SigningKey::from_hex(cleaned).map_err(|e| anyhow!("signing key is not valid hex: {e}"))?;
     // Register the key so it can never reach a log via a later error
     // message that happens to embed it.
-    let _ = milo_core::hardening::redaction::register(key.to_hex().as_ref());
+    let _ = code_core::hardening::redaction::register(key.to_hex().as_ref());
     Ok(Some(key))
 }
 
 /// Collect trusted public keys from repeated `--trust` flags and the
-/// `MILO_TRUSTED_KEYS` environment variable.
+/// `CODE_TRUSTED_KEYS` environment variable.
 fn resolve_trusted_keys(
     flags: &[String],
-) -> Result<Vec<milo_core::reproducibility_v2::VerifyingKey>> {
-    use milo_core::reproducibility_v2::VerifyingKey;
+) -> Result<Vec<code_core::reproducibility_v2::VerifyingKey>> {
+    use code_core::reproducibility_v2::VerifyingKey;
 
     let mut raw: Vec<String> = flags
         .iter()
         .filter(|s| !s.trim().is_empty())
         .cloned()
         .collect();
-    if let Ok(env) = std::env::var("MILO_TRUSTED_KEYS") {
+    if let Ok(env) = std::env::var("CODE_TRUSTED_KEYS") {
         for part in env.split(',') {
             let p = part.trim();
             if !p.is_empty() {
@@ -2970,15 +2984,15 @@ fn resolve_trusted_keys(
 fn now_unix() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0)
 }
 
 /// `milo release sign` — hash every file under `--dir` and write a
 /// signed manifest.
 pub async fn cmd_release_sign(args: ReleaseSignArgs) -> Result<u8> {
-    use milo_core::hardening::release_signing as rs;
-    use milo_core::reproducibility_v2::SigningKey;
+    use code_core::hardening::release_signing as rs;
+    use code_core::reproducibility_v2::SigningKey;
 
     let dir = args.dir.canonicalize().with_context(|| {
         format!(
@@ -3009,8 +3023,8 @@ pub async fn cmd_release_sign(args: ReleaseSignArgs) -> Result<u8> {
             k
         }
         None => {
-            return Err(anyhow!(
-                "no signing key: pass --key <64 hex chars>, set MILO_SIGNING_KEY, \
+return Err(anyhow!(
+                "no signing key: pass --key <64 hex chars>, set CODE_SIGNING_KEY, \
                  or pass --generate to mint one"
             ))
         }
@@ -3090,7 +3104,7 @@ pub async fn cmd_release_sign(args: ReleaseSignArgs) -> Result<u8> {
 /// against a trusted key, every artifact matches, and the directory
 /// contains nothing the manifest does not list.
 pub async fn cmd_release_verify(args: ReleaseVerifyArgs) -> Result<u8> {
-    use milo_core::hardening::release_signing as rs;
+    use code_core::hardening::release_signing as rs;
 
     let dir = args.dir.canonicalize().with_context(|| {
         format!(
@@ -3116,10 +3130,10 @@ pub async fn cmd_release_verify(args: ReleaseVerifyArgs) -> Result<u8> {
     let manifest = rs::ReleaseManifest::from_json(&raw)
         .with_context(|| format!("parse {}", manifest_path.display()))?;
 
-    let trusted = resolve_trusted_keys(&args.trust)?;
+let trusted = resolve_trusted_keys(&args.trust)?;
     if trusted.is_empty() {
         return Err(anyhow!(
-            "no trusted public keys: pass --trust <64 hex chars> or set MILO_TRUSTED_KEYS"
+            "no trusted public keys: pass --trust <64 hex chars> or set CODE_TRUSTED_KEYS"
         ));
     }
 
@@ -3166,7 +3180,7 @@ pub async fn cmd_release_verify(args: ReleaseVerifyArgs) -> Result<u8> {
 
 /// `milo release keygen` — mint an Ed25519 signing key.
 pub fn cmd_release_keygen(json: bool) -> Result<u8> {
-    use milo_core::reproducibility_v2::SigningKey;
+    use code_core::reproducibility_v2::SigningKey;
 
     let key = SigningKey::generate();
     let public = key.verifying_key().to_hex();
@@ -3183,10 +3197,10 @@ pub fn cmd_release_keygen(json: bool) -> Result<u8> {
     Ok(EXIT_OK)
 }
 
-/// `milo release public-key` — derive the public half of a signing key.
+/// `code release public-key` — derive the public half of a signing key.
 pub fn cmd_release_public_key(key_flag: &str, json: bool) -> Result<u8> {
     let key = resolve_signing_key(key_flag)?.ok_or_else(|| {
-        anyhow!("no signing key: pass --key <64 hex chars> or set MILO_SIGNING_KEY")
+        anyhow!("no signing key: pass --key <64 hex chars> or set CODE_SIGNING_KEY")
     })?;
     let public = key.verifying_key().to_hex();
     if json {
@@ -3211,7 +3225,7 @@ pub struct HardeningAuditArgs {
     /// Write the JSON report under `<workspace>/docs/verification`.
     #[arg(long, default_value_t = false)]
     pub write: bool,
-    /// Sign the report with `--key` / `MILO_SIGNING_KEY` when available.
+    /// Sign the report with `--key` / `CODE_SIGNING_KEY` when available.
     #[arg(long, default_value = "")]
     pub key: String,
     /// Machine-readable output.
@@ -3224,7 +3238,7 @@ pub const HARDENING_REPORT_NAME: &str = "hardening-audit.json";
 
 /// `milo hardening audit` — run every production-gate audit and report.
 ///
-/// This is the operator-facing surface of `milo_core::hardening`. It runs
+/// This is the operator-facing surface of `code_core::hardening`. It runs
 /// the same three audits the crate's own tests run, so a green
 /// `milo hardening audit` and a green test suite are the same claim
 /// expressed twice:
@@ -3243,9 +3257,9 @@ pub const HARDENING_REPORT_NAME: &str = "hardening-audit.json";
 ///
 /// Exit 0 only when all three pass.
 pub async fn cmd_hardening_audit(args: HardeningAuditArgs) -> Result<u8> {
-    use milo_core::hardening::gate::{self, GateInput};
-    use milo_core::hardening::redaction;
-    use milo_core::hardening::{audit, AuditInput};
+    use code_core::hardening::gate::{self, GateInput};
+    use code_core::hardening::redaction;
+    use code_core::hardening::{audit, AuditInput};
 
     let root = args
         .workspace
@@ -3254,7 +3268,7 @@ pub async fn cmd_hardening_audit(args: HardeningAuditArgs) -> Result<u8> {
 
     // ---- 1. unsafe allowlist ------------------------------------------
     let mut unsafe_inputs: Vec<AuditInput> = Vec::new();
-    for prefix in milo_core::hardening::UNSAFE_FILE_PREFIXES {
+    for prefix in code_core::hardening::UNSAFE_FILE_PREFIXES {
         let p = root.join(prefix.trim_end_matches('/'));
         let Ok(src) = std::fs::read_to_string(&p) else {
             continue;
@@ -3301,7 +3315,7 @@ pub async fn cmd_hardening_audit(args: HardeningAuditArgs) -> Result<u8> {
         "passed": passed,
         "unsafe_allowlist": {
             "passed": unsafe_report.passed,
-            "declared_sites": milo_core::hardening::UNSAFE_SITE_IDS.len(),
+            "declared_sites": code_core::hardening::UNSAFE_SITE_IDS.len(),
             "scanned_sites": unsafe_report.scanned_sites.len(),
             "sites": unsafe_report.scanned_sites,
             "findings": unsafe_report
@@ -3417,9 +3431,9 @@ pub async fn cmd_iac(args: IacArgs, json: bool) -> Result<u8> {
     let kind = if args.kind.trim().is_empty() {
         None
     } else {
-        Some(milo_core::deployment::parse_iac_kind(&args.kind)?)
+        Some(code_core::deployment::parse_iac_kind(&args.kind)?)
     };
-    let results = milo_core::deployment::scan_iac_workspace(&workspace, &args.file, kind);
+    let results = code_core::deployment::scan_iac_workspace(&workspace, &args.file, kind);
     let errors: usize = results
         .iter()
         .map(|(_, r)| r.error_count())
@@ -3467,7 +3481,7 @@ pub async fn cmd_iac(args: IacArgs, json: bool) -> Result<u8> {
 /// the schema fingerprint); 1 when it runs but fails; `Err` on
 /// unreadable/oversize/unparseable/invalid specs (usage error).
 pub async fn cmd_migration(args: MigrationArgs, json: bool) -> Result<u8> {
-    use milo_core::verification::{MigrationRunner, MigrationSpec, VerificationRunner};
+    use code_core::verification::{MigrationRunner, MigrationSpec, VerificationRunner};
     const MAX_SPEC_BYTES: usize = 1024 * 1024;
     let workspace = args.workspace.canonicalize().with_context(|| {
         format!(
@@ -3572,7 +3586,7 @@ pub async fn cmd_skills(args: SkillsArgs, json: bool) -> Result<u8> {
     } else {
         PathBuf::from(&args.dir)
     };
-    let reg = milo_core::skills::SkillRegistry::load(&root);
+    let reg = code_core::skills::SkillRegistry::load(&root);
     if !args.show.trim().is_empty() {
         match reg.get(args.show.trim()) {
             None => {
@@ -3617,7 +3631,7 @@ pub async fn cmd_skills(args: SkillsArgs, json: bool) -> Result<u8> {
 /// `cmd_coverage`. Without the flag the bundle is exactly the
 /// persisted-governance slice (threat model + review queue).
 pub async fn cmd_docs(args: DocsArgs, json: bool) -> Result<u8> {
-    use milo_core::review::{canonical_queue_path, ReviewQueue};
+    use code_core::review::{canonical_queue_path, ReviewQueue};
     const MAX_EVIDENCE_INPUT_BYTES: usize = 8 * 1024 * 1024;
     let workspace = args.workspace.canonicalize().with_context(|| {
         format!(
@@ -3631,7 +3645,7 @@ pub async fn cmd_docs(args: DocsArgs, json: bool) -> Result<u8> {
             workspace.display()
         ));
     }
-    let model = milo_core::threat_model::canonical_threat_model();
+    let model = code_core::threat_model::canonical_threat_model();
     let queue_path = canonical_queue_path(&workspace);
     let queue = ReviewQueue::load(&queue_path)?;
 
@@ -3651,7 +3665,7 @@ pub async fn cmd_docs(args: DocsArgs, json: bool) -> Result<u8> {
                 args.evidence
             ));
         }
-        let snapshot: milo_core::evidence::EvidenceSnapshot =
+        let snapshot: code_core::evidence::EvidenceSnapshot =
             serde_json::from_slice(&evidence_bytes)
                 .with_context(|| format!("parse evidence file {}", args.evidence))?;
         let total = snapshot.claims.len();
@@ -3663,9 +3677,9 @@ pub async fn cmd_docs(args: DocsArgs, json: bool) -> Result<u8> {
         let refuted = snapshot
             .claims
             .iter()
-            .filter(|c| c.status == milo_core::evidence::ClaimStatus::Refuted)
+            .filter(|c| c.status == code_core::evidence::ClaimStatus::Refuted)
             .count();
-        let store = milo_core::evidence::EvidenceStore::from_snapshot(snapshot)
+        let store = code_core::evidence::EvidenceStore::from_snapshot(snapshot)
             .with_context(|| format!("invalid evidence snapshot {}", args.evidence))?;
         evidence_section.push_str("\n\n## Evidence\n\n");
         evidence_section.push_str(&store.render_markdown("Evidence"));
@@ -3743,8 +3757,8 @@ pub async fn cmd_docs(args: DocsArgs, json: bool) -> Result<u8> {
 /// supported requirements still exits 0 and reports honestly.
 /// Load/parse/schema failures are `Err` (classified exit).
 pub async fn cmd_coverage(args: CoverageArgs, json: bool) -> Result<u8> {
-    use milo_core::evidence::{EvidenceSnapshot, EvidenceStore};
-    use milo_core::mission::Mission;
+    use code_core::evidence::{EvidenceSnapshot, EvidenceStore};
+    use code_core::mission::Mission;
     const MAX_COVERAGE_INPUT_BYTES: usize = 8 * 1024 * 1024;
     const MAX_TABLE_ID_CHARS: usize = 64;
     if args.mission.trim().is_empty() {
@@ -3801,7 +3815,7 @@ pub async fn cmd_coverage(args: CoverageArgs, json: bool) -> Result<u8> {
     let supported = rows.iter().filter(|r| r.status.is_true()).count();
     let refuted = rows
         .iter()
-        .filter(|r| r.status == milo_core::evidence::ClaimStatus::Refuted)
+        .filter(|r| r.status == code_core::evidence::ClaimStatus::Refuted)
         .count();
     // Text table: sanitize ids so one hostile id cannot break rows.
     // Bound the table by the matrix cap (the store already bounds
@@ -3920,8 +3934,8 @@ pub struct ThresholdArgs {
 /// The bar is printed and digested into the report, because "met the
 /// threshold" is not interpretable without knowing which threshold.
 pub async fn cmd_threshold(args: ThresholdArgs, json: bool) -> Result<u8> {
-    use milo_core::evidence::EvidenceSnapshot;
-    use milo_core::proof_threshold::{evaluate, evaluate_store, ThresholdPolicy, MAX_REPORT_ROWS};
+    use code_core::evidence::EvidenceSnapshot;
+    use code_core::proof_threshold::{evaluate, evaluate_store, ThresholdPolicy, MAX_REPORT_ROWS};
 
     const MAX_THRESHOLD_INPUT_BYTES: usize = 8 * 1024 * 1024;
     const MAX_TABLE_ID_CHARS: usize = 64;
@@ -3970,18 +3984,18 @@ pub async fn cmd_threshold(args: ThresholdArgs, json: bool) -> Result<u8> {
     }
     let snapshot: EvidenceSnapshot = serde_json::from_slice(&bytes)
         .with_context(|| format!("parse evidence file {}", args.evidence))?;
-    let store = milo_core::evidence::EvidenceStore::from_snapshot(snapshot)
+    let store = code_core::evidence::EvidenceStore::from_snapshot(snapshot)
         .with_context(|| format!("invalid evidence snapshot {}", args.evidence))?;
 
     // `severity` needs per-claim policies, which the aggregate report
     // cannot express (it carries one policy). It is therefore evaluated
     // per claim and assembled here rather than being bolted into
     // `evaluate_store`.
-    let mut rows: Vec<milo_core::proof_threshold::ThresholdVerdict> = Vec::new();
+    let mut rows: Vec<code_core::proof_threshold::ThresholdVerdict> = Vec::new();
     let mut policies: Vec<ThresholdPolicy> = Vec::new();
     for claim in store.all_claims().into_iter().take(MAX_REPORT_ROWS) {
         let (policy, verdict) = if severity_mode {
-            milo_core::proof_threshold::evaluate_with_severity(claim)
+            code_core::proof_threshold::evaluate_with_severity(claim)
         } else {
             let policy = base.clone();
             let verdict = evaluate(claim, &policy);
@@ -4116,7 +4130,7 @@ pub enum SchedOp {
 }
 
 pub async fn cmd_sched(args: SchedArgs, json: bool) -> Result<u8> {
-    use milo_core::scheduler::{sched_path_for, Scheduler};
+    use code_core::scheduler::{sched_path_for, Scheduler};
     let workspace = args.workspace.canonicalize().with_context(|| {
         format!(
             "cannot canonicalize sched workspace: {}",
@@ -4170,12 +4184,12 @@ pub async fn cmd_sched(args: SchedArgs, json: bool) -> Result<u8> {
             }
             Ok(EXIT_OK)
         }
-        SchedOp::RunOnce => {
-            use milo_core::review::{canonical_queue_path, ReviewQueue};
+SchedOp::RunOnce => {
+            use code_core::review::{canonical_queue_path, ReviewQueue};
             let mut sched = Scheduler::load(&path)?;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
+                .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
                 .unwrap_or(0);
             let fingerprint = sched.fingerprint();
             let due: Vec<(String, String, String, String)> = sched
@@ -4199,7 +4213,7 @@ pub async fn cmd_sched(args: SchedArgs, json: bool) -> Result<u8> {
                     sid.clone(),
                     format!(
                         "Scheduled: {}",
-                        milo_core::bounded::safe_truncate_string(task.clone(), 120)
+                        code_core::bounded::safe_truncate_string(task.clone(), 120)
                     ),
                     format!("Scheduler fired '{sid}' at {now} (cron '{cron}')."),
                     String::new(),
@@ -4263,7 +4277,7 @@ fn redact_display(rendered: impl AsRef<str>) -> String {
 /// Build the `ToolContext` an agent run edits through.
 ///
 /// Every mutating tool call then runs inside an
-/// [`milo_core::edit_tx::EditTransaction`] — a durable lease on the path,
+/// [`code_core::edit_tx::EditTransaction`] — a durable lease on the path,
 /// a base-hash proof that the file is still what it was when the
 /// transaction opened, a hash-chained journal of what changed, and a
 /// restore path if any step fails. See `docs/EPIC_MAP.md` rows E03/E04/E06.
@@ -4273,7 +4287,7 @@ fn redact_display(rendered: impl AsRef<str>) -> String {
 /// is precisely the failure this layer exists to prevent — so the run
 /// stops with a named reason instead of degrading to unguarded writes.
 pub async fn transactional_tools(workspace: &std::path::Path, owner: &str) -> Result<ToolContext> {
-    let coordinator = milo_core::edit_tx::EditCoordinator::open(workspace, owner)
+    let coordinator = code_core::edit_tx::EditCoordinator::open(workspace, owner)
         .await
         .map_err(|e| anyhow!("cannot open the edit-transaction store: {e}"))?;
     Ok(ToolContext::new(workspace.to_path_buf()).with_transactions(Arc::new(coordinator)))
@@ -4297,7 +4311,7 @@ pub struct PruneArgs {
 /// what was executed. Saves only when something was removed. Exit 0
 /// (inventory maintenance, not a verdict).
 pub async fn cmd_prune(args: PruneArgs, json: bool) -> Result<u8> {
-    use milo_core::review::{canonical_queue_path, ReviewQueue};
+    use code_core::review::{canonical_queue_path, ReviewQueue};
     let workspace = args.workspace.canonicalize().with_context(|| {
         format!(
             "cannot canonicalize prune workspace: {}",
@@ -4333,7 +4347,7 @@ pub async fn cmd_prune(args: PruneArgs, json: bool) -> Result<u8> {
 }
 
 /// `milo tx` — inspect and drive the edit-transaction layer
-/// (`milo_core::edit_tx`: Epic E rows E03/E04/E06).
+/// (`code_core::edit_tx`: Epic E rows E03/E04/E06).
 ///
 /// Every action is an operator surface over state the running agent
 /// writes: leases show who is mid-edit on which file, `status` shows
@@ -4449,8 +4463,8 @@ fn tx_workspace(workspace: &std::path::Path) -> Result<PathBuf> {
 /// back the wrong transaction is exactly the mistake this whole feature
 /// exists to make impossible.
 fn resolve_tx_id(
-    manifests: &[milo_core::edit_tx::TxManifest],
-    corrupt: &[milo_core::edit_tx::RecoverySkip],
+    manifests: &[code_core::edit_tx::TxManifest],
+    corrupt: &[code_core::edit_tx::RecoverySkip],
     needle: &str,
     mutating: bool,
 ) -> Result<String> {
@@ -4472,12 +4486,12 @@ fn resolve_tx_id(
             ));
         }
     }
-    let exact: Vec<&milo_core::edit_tx::TxManifest> =
+    let exact: Vec<&code_core::edit_tx::TxManifest> =
         manifests.iter().filter(|m| m.id == needle).collect();
     if exact.len() == 1 {
         return Ok(exact[0].id.clone());
     }
-    let prefixed: Vec<&milo_core::edit_tx::TxManifest> = manifests
+    let prefixed: Vec<&code_core::edit_tx::TxManifest> = manifests
         .iter()
         .filter(|m| m.id.starts_with(&needle))
         .collect();
@@ -4492,13 +4506,13 @@ fn resolve_tx_id(
     }
 }
 
-/// `milo tx` — the operator surface over `milo_core::edit_tx`.
+/// `milo tx` — the operator surface over `code_core::edit_tx`.
 ///
 /// Read-only unless the action says otherwise, and it never boots a
 /// kernel, contacts a provider, or spends a credit: this is workspace
 /// bookkeeping.
 pub async fn cmd_tx(args: TxArgs, json: bool) -> Result<u8> {
-    use milo_core::edit_tx::{TransactionStore, TxPhase};
+    use code_core::edit_tx::{TransactionStore, TxPhase};
 
     let workspace = tx_workspace(&args.workspace)?;
 
@@ -4508,13 +4522,13 @@ pub async fn cmd_tx(args: TxArgs, json: bool) -> Result<u8> {
     // leave a tree behind - and the read-only actions below would be
     // lying. The mutating actions (`recover`, `rollback`, `rebase`, `gc`)
     // are allowed to initialise it, because they exist to change it.
-    let state_dir = workspace.join(milo_core::edit_tx::STATE_DIR);
+    let state_dir = workspace.join(code_core::edit_tx::STATE_DIR);
     if !state_dir.is_dir() {
         match &args.action {
             TxAction::Status { .. } => {
                 if json {
                     print_redacted_json(&serde_json::json!({
-                        "schema": milo_core::edit_tx::TX_SCHEMA_VERSION,
+                        "schema": code_core::edit_tx::TX_SCHEMA_VERSION,
                         "state_dir": state_dir.display().to_string(),
                         "count": 0,
                         "unreadable_manifests": [],
@@ -4563,7 +4577,7 @@ pub async fn cmd_tx(args: TxArgs, json: bool) -> Result<u8> {
                 .collect();
             if json {
                 print_redacted_json(&serde_json::json!({
-                    "schema": milo_core::edit_tx::TX_SCHEMA_VERSION,
+                    "schema": code_core::edit_tx::TX_SCHEMA_VERSION,
                     "state_dir": store.dir().display().to_string(),
                     "count": filtered.len(),
                     "unreadable_manifests": corrupt,
@@ -4606,7 +4620,7 @@ pub async fn cmd_tx(args: TxArgs, json: bool) -> Result<u8> {
         TxAction::Journal { id } => {
             let (manifests, corrupt) = store.list_detailed().await?;
             let full = resolve_tx_id(&manifests, &corrupt, &id, false)?;
-            let events = milo_core::edit_tx::read_journal(&store.journal_dir(), &full).await?;
+            let events = code_core::edit_tx::read_journal(&store.journal_dir(), &full).await?;
             if json {
                 print_redacted_json(&serde_json::json!({
                     "tx_id": full,
@@ -4791,7 +4805,7 @@ pub async fn cmd_tx(args: TxArgs, json: bool) -> Result<u8> {
             // does not hold the lease may not write the file, and a
             // resumed transaction holds none: the previous holder may be
             // gone, and its lease may have expired while it was.
-            tx.lease_all(milo_core::edit_tx::DEFAULT_LEASE_TTL_SECS)
+            tx.lease_all(code_core::edit_tx::DEFAULT_LEASE_TTL_SECS)
                 .await?;
             if tx.phase() == TxPhase::Open {
                 // A rebased transaction that was never prepared still has
@@ -4820,7 +4834,7 @@ pub async fn cmd_tx(args: TxArgs, json: bool) -> Result<u8> {
 }
 
 pub async fn cmd_review(args: ReviewArgs, json: bool) -> Result<u8> {
-    use milo_core::review::{canonical_queue_path, ReviewDecision, ReviewQueue};
+    use code_core::review::{canonical_queue_path, ReviewDecision, ReviewQueue};
     let workspace = args.workspace.canonicalize().with_context(|| {
         format!(
             "cannot canonicalize review workspace: {}",
@@ -4860,7 +4874,7 @@ pub async fn cmd_review(args: ReviewArgs, json: bool) -> Result<u8> {
             ));
         }
         let outcome =
-            milo_core::review_exec::execute_decision(&workspace, args.execute.trim()).await?;
+            code_core::review_exec::execute_decision(&workspace, args.execute.trim()).await?;
         if json {
             // Operator text (titles/notes) may carry pasted secrets.
             println!(
@@ -5020,7 +5034,7 @@ pub async fn cmd_replay(args: ReplayArgs, json: bool) -> Result<u8> {
         return Err(anyhow!("no trajectory log at {}", path.display()));
     }
 
-    let log = Arc::new(milo_core::trajectory::TrajectoryLog::open(&path).await?);
+    let log = Arc::new(code_core::trajectory::TrajectoryLog::open(&path).await?);
 
     let events = log.replay(&args.run_id).await?;
 
@@ -5073,6 +5087,7 @@ pub async fn cmd_regress(args: RegressArgs, json: bool) -> Result<u8> {
     // the result deterministically. Say so visibly instead of
     // silently swallowing the flag — stderr, so `--json` on stdout
     // stays machine-clean.
+    #[allow(clippy::cast_possible_truncation)]
     if args.provider != ProviderChoice::Local {
         eprintln!(
             "regress: --provider {:?} is accepted but unused — detection runs cargo test locally, no model calls",
@@ -5096,14 +5111,15 @@ pub async fn cmd_regress(args: RegressArgs, json: bool) -> Result<u8> {
 
     let started = std::time::Instant::now();
 
-    let output = milo_core::childproc::cmd_async("cargo")
+    let output = code_core::childproc::cmd_async("cargo")
         .current_dir(&workspace)
-        // `--locked`: reproducible deps like every other gate.
+// `--locked`: reproducible deps like every other gate.
         .args(["test", "--workspace", "--locked", "--no-fail-fast"])
         .output()
         .await
         .with_context(|| format!("failed to execute cargo test in {}", workspace.display()))?;
 
+    #[allow(clippy::cast_possible_truncation)]
     let duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
 
     let mut detail = String::new();
@@ -5172,7 +5188,7 @@ pub async fn cmd_doctor(args: DoctorArgs) -> Result<u8> {
     // count here is a bug report waiting to be read.
     let crash_reports: usize = data_dir()
         .ok()
-        .map(|d| milo_core::crash_report::count_reports(&d))
+        .map(|d| code_core::crash_report::count_reports(&d))
         .unwrap_or(0);
 
     // The credit state, in the same command. "Is this install healthy?"
@@ -5182,7 +5198,7 @@ pub async fn cmd_doctor(args: DoctorArgs) -> Result<u8> {
     //
     // The core owns the implementation, so the CLI and the kernel's
     // `doctor` report the same thing about the same ledger.
-    let credits = milo_core::commands::credits_doctor_output().await;
+    let credits = code_core::commands::credits_doctor_output().await;
 
     let snapshot = json!({
         "type": "doctor",
@@ -5197,10 +5213,10 @@ pub async fn cmd_doctor(args: DoctorArgs) -> Result<u8> {
         // that a second command exists. It never fails the command: an
         // unconfigured provider is a normal state for an install that
         // does not render video.
-        "video_studio": serde_json::to_value(milo_core::commands::video_studio_output())?,
+        "video_studio": serde_json::to_value(code_core::commands::video_studio_output())?,
     });
 
-    let studio = milo_core::commands::video_studio_output();
+    let studio = code_core::commands::video_studio_output();
 
     if args.json {
         println!("{}", redact(&serde_json::to_string_pretty(&snapshot)?));
@@ -5214,7 +5230,7 @@ pub async fn cmd_doctor(args: DoctorArgs) -> Result<u8> {
         // it; both belong in the health check.
         let balance = credits
             .balance_micros
-            .map(milo_core::billing::format_credits)
+            .map(code_core::billing::format_credits)
             .unwrap_or_else(|| "unreadable".to_string());
         println!(
             "credits: balance {balance}, ledger {}",
@@ -5261,7 +5277,7 @@ pub async fn cmd_critic(args: CriticArgs, json: bool) -> Result<u8> {
     } else {
         std::fs::read_to_string(&args.diff).context("read diff file")?
     };
-    let mut critic_config = milo_core::critic::CriticConfig::default();
+    let mut critic_config = code_core::critic::CriticConfig::default();
     critic_config.use_model = args.use_llm;
 
     let critic = Critic::new(build_provider(args.provider)?, critic_config)?;
@@ -5294,7 +5310,7 @@ pub fn is_root() -> bool {
     // That hand-written declaration is gone: a second copy of the same
     // FFI call is a second thing to audit, and
     // `docs/verification/hardening-gate-check.js` is what found it.
-    milo_core::hardening::uid::is_root()
+    code_core::hardening::uid::is_root()
 }
 
 #[cfg(not(unix))]
@@ -5370,7 +5386,7 @@ mod tests {
     #[test]
     fn release_sign_then_verify_succeeds_on_the_signed_directory() {
         let d = release_fixture();
-        let key = milo_core::reproducibility_v2::SigningKey::generate();
+        let key = code_core::reproducibility_v2::SigningKey::generate();
         // `to_hex` is zeroize-on-drop; the `String` the args require is a
         // copy. Acceptable for a throwaway key in a test, and it is the
         // only way to exercise the flag the way a caller does.
@@ -5392,7 +5408,7 @@ mod tests {
     #[test]
     fn release_verify_refuses_a_planted_file() {
         let d = release_fixture();
-        let key = milo_core::reproducibility_v2::SigningKey::generate();
+        let key = code_core::reproducibility_v2::SigningKey::generate();
         let secret = key.to_hex();
         let secret_hex = secret.as_str().to_string();
         let public_hex = key.verifying_key().to_hex();
@@ -5409,7 +5425,7 @@ mod tests {
     #[test]
     fn release_verify_refuses_a_modified_artifact() {
         let d = release_fixture();
-        let key = milo_core::reproducibility_v2::SigningKey::generate();
+        let key = code_core::reproducibility_v2::SigningKey::generate();
         let secret = key.to_hex();
         let secret_hex = secret.as_str().to_string();
         let public_hex = key.verifying_key().to_hex();
@@ -5423,12 +5439,12 @@ mod tests {
     #[test]
     fn release_verify_refuses_an_untrusted_signer() {
         let d = release_fixture();
-        let key = milo_core::reproducibility_v2::SigningKey::generate();
+        let key = code_core::reproducibility_v2::SigningKey::generate();
         let secret = key.to_hex();
         let secret_hex = secret.as_str().to_string();
         block_on(cmd_release_sign(sign_args(d.path(), &secret_hex))).expect("sign");
 
-        let stranger = milo_core::reproducibility_v2::SigningKey::generate();
+        let stranger = code_core::reproducibility_v2::SigningKey::generate();
         let stranger_hex = stranger.verifying_key().to_hex();
         let rc =
             block_on(cmd_release_verify(verify_args(d.path(), &stranger_hex))).expect("verify");
@@ -5446,10 +5462,10 @@ mod tests {
         let d = release_fixture();
         let err = block_on(cmd_release_sign(sign_args(d.path(), ""))).unwrap_err();
         let msg = format!("{err:#}");
-        assert!(
+assert!(
             msg.contains("no signing key"),
             "expected a refusal, got: {msg}\n\
-             (if MILO_SIGNING_KEY is set in your shell this test cannot \
+             (if CODE_SIGNING_KEY is set in your shell this test cannot \
              see the refusal — unset it)"
         );
         assert!(
@@ -5458,7 +5474,7 @@ mod tests {
         );
     }
 
-    // The credit-evidence tests live in `milo_core::credit_evidence`,
+    // The credit-evidence tests live in `code_core::credit_evidence`,
     // next to the money contract they describe. Testing the bundle
     // layout once, in core, is what keeps the CLI and the desktop shell
     // from writing divergent bundles.
@@ -5521,8 +5537,8 @@ mod tests {
 
     #[tokio::test]
     async fn coverage_joins_mission_with_evidence_snapshot() {
-        use milo_core::evidence::{ClaimKind, EvidenceKind, EvidenceStore, EvidenceStrength};
-        use milo_core::mission::{Epistemic, Mission, MissionRequirement, RequirementCategory};
+        use code_core::evidence::{ClaimKind, EvidenceKind, EvidenceStore, EvidenceStrength};
+        use code_core::mission::{Epistemic, Mission, MissionRequirement, RequirementCategory};
         let dir = tempfile::tempdir().unwrap();
         let ws = dir.path().join("ws");
         std::fs::create_dir_all(&ws).unwrap();
@@ -5599,7 +5615,7 @@ mod tests {
     async fn threshold_exits_non_zero_when_the_bar_is_not_met() {
         // The whole point of `threshold` over `coverage`: a CI job needs
         // a verdict. One untrusted hint must not exit 0.
-        use milo_core::evidence::{ClaimKind, EvidenceKind, EvidenceStore, EvidenceStrength};
+        use code_core::evidence::{ClaimKind, EvidenceKind, EvidenceStore, EvidenceStrength};
         let dir = tempfile::tempdir().unwrap();
         let ws = dir.path().join("ws");
         std::fs::create_dir_all(&ws).unwrap();
@@ -5632,19 +5648,19 @@ mod tests {
 
     #[tokio::test]
     async fn threshold_exits_zero_when_two_trusted_sources_agree() {
-        use milo_core::evidence::{ClaimKind, EvidenceKind, EvidenceStore, EvidenceStrength};
+        use code_core::evidence::{ClaimKind, EvidenceKind, EvidenceStore, EvidenceStrength};
         let dir = tempfile::tempdir().unwrap();
         let ws = dir.path().join("ws");
         std::fs::create_dir_all(&ws).unwrap();
         let mut store = EvidenceStore::new();
         for (reference, producer) in [("build.log", "ci"), ("review.log", "reviewer")] {
-            let e = milo_core::evidence::Evidence::new(
+            let e = code_core::evidence::Evidence::new(
                 store.next_id(),
                 ClaimKind::Compiles,
                 "R1",
                 EvidenceKind::CommandOutput,
                 EvidenceStrength::Authoritative,
-                milo_core::evidence::EvidenceDirection::Supports,
+                code_core::evidence::EvidenceDirection::Supports,
                 reference,
             )
             .with_producer(producer, true);
@@ -5703,7 +5719,7 @@ mod tests {
 
     #[tokio::test]
     async fn docs_appends_evidence_snapshot_when_passed() {
-        use milo_core::evidence::{ClaimKind, EvidenceKind, EvidenceStore, EvidenceStrength};
+        use code_core::evidence::{ClaimKind, EvidenceKind, EvidenceStore, EvidenceStrength};
         let dir = tempfile::tempdir().unwrap();
         let ws = dir.path().join("ws");
         std::fs::create_dir_all(&ws).unwrap();
@@ -5762,3 +5778,5 @@ mod tests {
         assert!(format!("{err:#}").contains("parse evidence file"));
     }
 }
+
+

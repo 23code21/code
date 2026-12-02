@@ -178,6 +178,7 @@ pub mod audit;
 #[cfg(feature = "mod-auth")]
 pub mod auth;
 pub mod account_profile;
+pub mod settings;
 pub mod authorized_executor;
 #[cfg(feature = "mod-autonomy_quality")]
 pub mod autonomy_quality;
@@ -187,6 +188,8 @@ pub mod benchmarks;
 pub mod billing;
 pub mod bootstrap;
 pub mod bounded;
+pub mod providers;
+pub mod team;
 #[cfg(feature = "mod-browser_agent")]
 pub mod browser_agent;
 #[cfg(feature = "mod-browser_isolation")]
@@ -261,7 +264,7 @@ pub mod env_engine;
 ///
 /// `.env.example` tells the user to copy it to `.env` and fill it in;
 /// nothing loaded it, so every value in it was ignored - including
-/// `MILO_VIDEO_API_KEY`, the one that decides whether a film can be
+/// `CODE_VIDEO_API_KEY`, the one that decides whether a film can be
 /// rendered at all. The process environment still wins over the file.
 pub mod env_file;
 #[cfg(feature = "mod-escape_suite")]
@@ -688,3 +691,4 @@ pub mod worktree;
 // last section - the production SRE loop, by name the newest and least
 // documented part of the crate - was not recovered. Anything claiming
 // to quote it is inventing it.
+

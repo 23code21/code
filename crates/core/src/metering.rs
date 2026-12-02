@@ -138,8 +138,8 @@ use crate::kill_switch;
 /// evidence bundles.
 pub const POLICY_SCHEMA: u32 = 1;
 
-/// Default platform margin on metered usage: 2_000 bps = 20.00%.
-pub const DEFAULT_MARKUP_BPS: u64 = 3_333;
+/// Default platform margin on metered usage: 5_000 bps = 50.00% markup (33.33% revenue share).
+pub const DEFAULT_MARKUP_BPS: u64 = 5_000;
 
 /// Hard ceiling on the markup: 10_000 bps = 100%. A policy above this
 /// is refused rather than clamped, because silently halving an
@@ -203,7 +203,7 @@ pub const BPS_PER_UNIT: u128 = 10_000;
 pub const MAX_LABEL_BYTES: usize = 256;
 
 /// The application directory name inside the platform data directory.
-pub const APP_DIR_NAME: &str = "Milo";
+pub const APP_DIR_NAME: &str = "code";
 
 /// Where the credit ledger lives.
 ///
@@ -214,21 +214,21 @@ pub const APP_DIR_NAME: &str = "Milo";
 /// exists to make impossible, and that is what two copies of this rule
 /// eventually produce.
 ///
-/// Precedence: `MILO_CREDITS_DIR` (the ledger somewhere else — an
+/// Precedence: `CODE_CREDITS_DIR` (the ledger somewhere else — an
 /// air-gapped deployment keeps it off the app data dir), then
-/// `MILO_DATA_DIR`, then the platform's data directory. The
+/// `CODE_DATA_DIR`, then the platform's data directory. The
 /// application directory is appended in the last two cases only: a
-/// `MILO_CREDITS_DIR` is taken literally, because the operator named
+/// `CODE_CREDITS_DIR` is taken literally, because the operator named
 /// the directory they meant.
 pub fn ledger_dir() -> Result<PathBuf, MeterError> {
-    if let Some(v) = env_non_empty("MILO_CREDITS_DIR") {
+    if let Some(v) = env_non_empty("CODE_CREDITS_DIR") {
         return Ok(PathBuf::from(v));
     }
-    let base = env_non_empty("MILO_DATA_DIR")
+    let base = env_non_empty("CODE_DATA_DIR")
         .map(PathBuf::from)
         .or_else(platform_data_dir)
         .ok_or(MeterError::Policy {
-            key: "MILO_DATA_DIR".into(),
+            key: "CODE_DATA_DIR".into(),
             detail: "cannot resolve the data directory".into(),
         })?;
     Ok(base.join(APP_DIR_NAME))

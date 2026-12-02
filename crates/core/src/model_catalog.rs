@@ -301,11 +301,14 @@ pub fn create_custom_model(
     }
     let created_at_unix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0);
     let digest = crate::billing::chain_entry_hash(created_at_unix, 0, &name, &prompt);
+    // digest is hex, so 8 chars = 4 bytes, safe to slice
+    #[allow(clippy::string_slice)]
+    let id = format!("custom-{}-{}", slug(&name), &digest[..8]);
     Ok(CustomModelProfile {
-        id: format!("custom-{}-{}", slug(&name), &digest[..8]),
+        id,
         name,
         base,
         system_prompt: prompt,
@@ -349,15 +352,14 @@ mod tests {
     }
 
     #[test]
-    fn custom_model_gated_to_enterprise_plus() {
+    fn custom_model_gated_to_pro_and_above() {
         use crate::billing::SubscriptionTier::*;
         assert!(!custom_model_allowed(Free));
-        assert!(!custom_model_allowed(Starter));
-        assert!(!custom_model_allowed(Pro));
-        assert!(!custom_model_allowed(Power));
-        assert!(!custom_model_allowed(Builder));
+        assert!(custom_model_allowed(Pro));
+        assert!(custom_model_allowed(Team));
+        assert!(custom_model_allowed(Business));
         assert!(custom_model_allowed(Enterprise));
-        assert!(custom_model_allowed(Ultimate));
+        assert!(custom_model_allowed(EnterprisePlus));
     }
 
     #[test]
@@ -371,20 +373,20 @@ mod tests {
     fn custom_profile_shape() {
         let r = create_custom_model(
             "My Reviewer".into(),
-            crate::billing::SubscriptionTier::PlusPlusPlus,
+            crate::billing::SubscriptionTier::Pro,
             None,
             None,
         )
         .unwrap();
         assert_eq!(r.base, "deepseek-v4-flash");
-        assert_eq!(r.tier_required, "+++");
+        assert_eq!(r.tier_required, "pro");
         assert!(r.id.starts_with("custom-my-reviewer-"));
         assert!(r.system_prompt.contains("My Reviewer"));
         assert!(r.max_tokens <= 8_192);
     }
 
     #[test]
-    fn custom_profile_refuses_below_enterprise() {
+    fn custom_profile_refuses_below_pro() {
         let r = create_custom_model(
             "Too Soon".into(),
             crate::billing::SubscriptionTier::Free,

@@ -1128,12 +1128,8 @@ impl CostAnalysis {
         }
 
         let n = outcomes.len() as u64;
-        let cost_per_success = if success_count == 0 {
-            0
-        } else {
-            total_cost / success_count
-        };
-        let cost_per_task = if n == 0 { 0 } else { total_cost / n };
+        let cost_per_success = total_cost.checked_div(success_count).unwrap_or(0);
+        let cost_per_task = total_cost.checked_div(n).unwrap_or(0);
 
         Self {
             total_cost_micros: total_cost,
@@ -1187,7 +1183,8 @@ impl TimeToResult {
             if times.len() == 1 {
                 return times[0];
             }
-            let rank = (q * (times.len() - 1) as f64)
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let rank = (q * (times.len().saturating_sub(1) as f64))
                 .round()
                 .clamp(0.0, usize::MAX as f64) as usize;
             times[rank.min(times.len() - 1)]
@@ -1310,7 +1307,7 @@ impl RegressionMetrics {
         if self.aec_delta < -0.05 {
             return true;
         }
-        if self.cost_delta_micros > 0 && self.cost_delta_micros > 5_000_000 {
+        if self.cost_delta_micros > 5_000_000 {
             return true;
         }
         false

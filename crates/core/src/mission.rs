@@ -1017,11 +1017,12 @@ impl Mission {
     /// Construct a minimal, honest mission for the fallback path.
     /// The mission contains exactly one `RequiresHumanDecision`
     /// requirement and exactly one human decision. It is not
-    /// ready — the gate will block it — but it is a valid mission.
+/// ready — the gate will block it — but it is a valid mission.
+    #[allow(clippy::field_reassign_with_default)]
     pub fn fallback(intent: impl Into<String>, reason: impl Into<String>) -> Self {
         let intent = truncate_string(intent.into(), MAX_INTENT_BYTES);
         let reason = truncate_string(reason.into(), MAX_SECTION_BYTES);
-
+ 
         let mut trace = MissionTrace::default();
         trace.json_parsing = JsonParsing::Failed;
         trace.push_warning(reason);
@@ -2141,8 +2142,9 @@ impl MissionCompiler {
         } else {
             Err(anyhow!("{reason}"))
         }
-    }
-
+}
+ 
+    #[allow(clippy::wrong_self_convention)]
     fn into_mission(&self, intent: &str, _context: &str, raw: RawMission) -> Mission {
         let title = if raw.title.trim().is_empty() {
             "Compiled mission".to_string()

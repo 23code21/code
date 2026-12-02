@@ -1247,16 +1247,12 @@ impl RepoIndex {
             };
 
             // Compute the score. Smaller paths and earlier chunks
-            // rank higher.
+// rank higher.
             let path_penalty = (chunk.file_path.len() as f32 / 512.0).min(0.5);
             let line_penalty = (chunk.start_line as f32 / 10_000.0).min(0.3);
             let score = (kind.weight() - path_penalty - line_penalty).max(0.0);
-
-            let match_line = if matches!(kind, MatchKind::Path | MatchKind::PathSuffix) {
-                chunk.preview.clone()
-            } else {
-                chunk.preview.clone()
-            };
+ 
+            let match_line = chunk.preview.clone();
 
             hits.push(SearchHit {
                 chunk_id: chunk.id,

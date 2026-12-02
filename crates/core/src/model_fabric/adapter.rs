@@ -553,11 +553,7 @@ pub struct StatEntry {
 
 impl StatEntry {
     pub fn avg_latency_ms(&self) -> u64 {
-        if self.requests == 0 {
-            0
-        } else {
-            self.total_latency_ms / self.requests
-        }
+        self.total_latency_ms.checked_div(self.requests).unwrap_or(0)
     }
 
     pub fn success_rate(&self) -> f64 {

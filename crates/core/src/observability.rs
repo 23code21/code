@@ -217,6 +217,7 @@ impl LatencyHistogram {
             return sorted[0];
         }
         let q = q.clamp(0.0, 1.0);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let rank = (q * (sorted.len() - 1) as f64)
             .round()
             .clamp(0.0, usize::MAX as f64) as usize;

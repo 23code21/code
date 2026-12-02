@@ -15,7 +15,7 @@
 // the product can do — and the user has no way to tell which one is
 // lying.
 //
-// THE ANSWER IS `milo_core::command_registry`
+// THE ANSWER IS `code_core::command_registry`
 //
 // That module is the canonical table: a closed `CommandId` enum, the
 // `SPECS` prose table, and the derived `section()` / `status()` that
@@ -46,7 +46,7 @@
 // THE TWO CLI SURFACES ARE NOT THE SAME THING
 //
 // `milo --help` lists this binary's own subcommands: the kernel
-// control plane (`milo_core::commands::Command`) — doctor, run,
+// control plane (`code_core::commands::Command`) — doctor, run,
 // deploy, vm-start. The registry above is the PRODUCT's slash
 // commands, the ones a user types into a chat. The two are separate
 // surfaces on purpose (`command_registry.rs` says so explicitly) and
@@ -71,7 +71,7 @@
 // ============================================================================
 
 use anyhow::Result;
-use milo_core::command_registry::{self, CommandEntry};
+use code_core::command_registry::{self, CommandEntry};
 
 /// The registry rows, in the registry's own order.
 ///
@@ -98,6 +98,7 @@ pub fn help_listing() -> String {
 /// Exit 0 in all non-error cases: this is an inventory, not a verdict.
 /// Nothing here can fail because a command is a stub — a stub is a
 /// fact the listing reports, not an error the command raises.
+#[allow(clippy::print_stdout)]
 pub fn cmd_commands(json: bool) -> Result<u8> {
     let entries = registry_entries();
     if json {
@@ -325,7 +326,7 @@ mod tests {
     // ones that must not.
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
-    use milo_core::command_registry::Section;
+    use code_core::command_registry::Section;
 
     /// The rows the listing is built from: the REAL registry, not a
     /// copy of it. A test that passes here therefore also holds
@@ -577,3 +578,5 @@ mod tests {
         }
     }
 }
+
+

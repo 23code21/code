@@ -1950,6 +1950,7 @@ impl VmPool {
         // Acquire a slot. Timeout-bounded.
         let sem = self.semaphore.clone();
         let deadline = Instant::now() + Duration::from_secs(self.config.start_timeout_secs);
+        #[allow(clippy::never_loop)]
         let permit = loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {

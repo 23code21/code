@@ -1018,6 +1018,7 @@ impl Db {
     ) -> Result<MessagePage> {
         // Clamp to a sane upper bound. The caller can page through
         // larger histories with the cursor.
+        #[allow(clippy::cast_possible_wrap)]
         let limit = limit.clamp(1, 10_000) as i64;
 
         if let Some(cursor) = after_id {
@@ -1202,6 +1203,7 @@ impl Db {
         limit: usize,
         vault: &Vault,
     ) -> Result<Vec<(i64, String, Option<String>, i64)>> {
+        #[allow(clippy::cast_possible_wrap)]
         let limit = limit.clamp(1, 10_000) as i64;
         let rows = sqlx::query(
             "SELECT id, event, payload_enc, created_at

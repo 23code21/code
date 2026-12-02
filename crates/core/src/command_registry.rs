@@ -239,6 +239,8 @@ pub enum CommandId {
     Replay,
     Export,
     Voice,
+    Picture,
+    Video,
 }
 
 impl CommandId {
@@ -287,6 +289,8 @@ impl CommandId {
             Self::Replay => "/replay",
             Self::Export => "/export",
             Self::Voice => "/voice",
+            Self::Picture => "/picture",
+            Self::Video => "/video",
         }
     }
 
@@ -339,6 +343,8 @@ impl CommandId {
             Self::Replay => "replay",
             Self::Export => "export",
             Self::Voice => "voice",
+            Self::Picture => "picture",
+            Self::Video => "video",
         }
     }
 
@@ -397,7 +403,9 @@ impl CommandId {
             | Self::Cancel
             | Self::Pr
             | Self::Handoff
-            | Self::Voice => Section::Unavailable,
+            | Self::Voice
+            | Self::Picture
+            | Self::Video => Section::Unavailable,
         }
     }
 
@@ -496,6 +504,12 @@ impl CommandId {
                 reason: "voice is the microphone and speaker controls in the top bar, not a slash \
                          command",
             },
+            Self::Picture => CommandStatus::Unavailable {
+                reason: "image generation requires BFL API key and Pro+ subscription",
+            },
+            Self::Video => CommandStatus::Unavailable {
+                reason: "video generation requires BytePlus API key and Pro+ subscription",
+            },
         }
     }
 
@@ -585,6 +599,10 @@ impl CommandId {
                 // mutation, so it answers through the same boundary as
                 // `/commit` and `/rollback`.
                 | Self::Test
+                // `/picture` and `/video` consume credits from the user's
+                // subscription pool — billing state mutation.
+                | Self::Picture
+                | Self::Video
         )
     }
 }
@@ -901,6 +919,18 @@ pub const SPECS: &[CommandSpec] = &[
         args: "",
         help: "Toggle voice interaction.",
         label: "Voice",
+    },
+    CommandSpec {
+        id: CommandId::Picture,
+        args: "<prompt>",
+        help: "Generate an image with Flux 1.1 Pro Ultra (BFL). Requires Pro+ subscription.",
+        label: "Picture",
+    },
+    CommandSpec {
+        id: CommandId::Video,
+        args: "<prompt>",
+        help: "Generate a video with Seedance 2.5 (BytePlus). Requires Pro+ subscription.",
+        label: "Video",
     },
 ];
 

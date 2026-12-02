@@ -171,8 +171,12 @@ impl PatchSnapshot {
         if self.patches == 0 {
             return 1.0;
         }
-        ((self.accepted as f64 / self.patches as f64).clamp(0.0, 1.0))
-            .clamp(f32::MIN as f64, f32::MAX as f64) as f32
+        {
+            #[allow(clippy::cast_possible_truncation)]
+            let v = ((self.accepted as f64 / self.patches as f64).clamp(0.0, 1.0))
+                .clamp(f32::MIN as f64, f32::MAX as f64) as f32;
+            v
+        }
     }
 
     /// Average cost per accepted patch. Returns 0 when no patch was
@@ -214,8 +218,11 @@ impl CostSnapshot {
             return 1.0;
         }
         let ok = self.calls.saturating_sub(self.failures);
-        ((ok as f64 / self.calls as f64).clamp(0.0, 1.0)).clamp(f32::MIN as f64, f32::MAX as f64)
-            as f32
+        {
+            #[allow(clippy::cast_possible_truncation)]
+            let v = ((ok as f64 / self.calls as f64).clamp(0.0, 1.0)).clamp(f32::MIN as f64, f32::MAX as f64) as f32;
+            v
+        }
     }
 
     /// Average cost per successful call. Returns 0 when there are no
@@ -565,17 +572,20 @@ impl ModelCost {
         self.total_cost_micros().await >= self.budget_micros
     }
 
-    /// Whether the total accumulated cost has reached
-    /// `NEAR_BUDGET_FRACTION` of the budget.
-    pub async fn is_near_budget(&self) -> bool {
-        if self.budget_micros == 0 {
-            return false;
+/// Whether the total accumulated cost has reached
+        /// `NEAR_BUDGET_FRACTION` of the budget.
+        pub async fn is_near_budget(&self) -> bool {
+            if self.budget_micros == 0 {
+                return false;
+            }
+            let total = self.total_cost_micros().await;
+            let threshold = {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let v = (self.budget_micros as f64 * NEAR_BUDGET_FRACTION).clamp(0.0, u64::MAX as f64) as u64;
+                v
+            };
+            total >= threshold && total < self.budget_micros
         }
-        let total = self.total_cost_micros().await;
-        let threshold =
-            (self.budget_micros as f64 * NEAR_BUDGET_FRACTION).clamp(0.0, u64::MAX as f64) as u64;
-        total >= threshold && total < self.budget_micros
-    }
 
     /// Remaining budget in micro-USD. Returns `u64::MAX` when the
     /// budget is unlimited.
