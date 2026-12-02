@@ -59,12 +59,12 @@
 #   * The toolchain is pinned to 1.75 via the action's input only.
 #   * `concurrency` cancels in-flight runs on the same ref.
 #   * `permissions: contents: read` is the minimum.
-#   * The cross-platform job's `milo doctor` step is non-strict,
+#   * The cross-platform job's `code doctor` step is non-strict,
 #     because the network boundary is Linux-only by design.
 #   * The Linux job runs the `#[ignore]`-marked slow suite.
-#   * `milo doctor` runs once via `tee`, capturing both the JSON
+#   * `code doctor` runs once via `tee`, capturing both the JSON
 #     artifact and the human-readable log.
-#   * `milo doctor` carries an explicit `timeout-minutes: 20`.
+#   * `code doctor` carries an explicit `timeout-minutes: 20`.
 #   * The cross-platform job documents why the slow suite is not
 #     run there.
 
@@ -237,15 +237,15 @@ jobs:
         # artifact set a user would install.
         run: cargo build --release --locked --workspace
 
-      - name: Run Phase-1 exit gate (milo doctor)
+      - name: Run Phase-1 exit gate (code doctor)
         id: gate
         shell: bash
         timeout-minutes: 20
         run: |
           set +e
-          BIN=target/release/milo
+          BIN=target/release/code
           if [ ! -x "$BIN" ]; then
-            echo "::error::milo binary not found at $BIN"
+            echo "::error::code binary not found at $BIN"
             echo "exit_code=1" >> "$GITHUB_OUTPUT"
             exit 1
           fi
@@ -257,12 +257,12 @@ jobs:
           "$BIN" doctor --json 2>&1 | tee phase1_report.json
           CODE=${PIPESTATUS[0]}
           if [ "$CODE" -ne 0 ]; then
-            echo "::warning::milo doctor --json exited $CODE; retrying in human mode"
+            echo "::warning::code doctor --json exited $CODE; retrying in human mode"
             "$BIN" doctor 2>&1 | tee phase1_report.json
             CODE=${PIPESTATUS[0]}
           fi
           echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "milo doctor exited with code $CODE"
+          echo "code doctor exited with code $CODE"
           exit "$CODE"
 
       - name: Upload Phase-1 report
@@ -282,7 +282,7 @@ jobs:
             echo "## Phase-1 Exit Gate (Linux)"
             echo ""
             echo "- Toolchain: \`1.75\`"
-            echo "- \`milo doctor\` exit code: \`${{ steps.gate.outputs.exit_code }}\`"
+            echo "- \`code doctor\` exit code: \`${{ steps.gate.outputs.exit_code }}\`"
             echo "- Report: \`phase1-report-linux\` artifact"
             echo ""
             if [ "${{ steps.gate.outputs.exit_code }}" = "0" ]; then
@@ -368,21 +368,21 @@ jobs:
       - name: Build binaries
         run: cargo build --release --locked --workspace
 
-      - name: Run `milo doctor` (non-strict)
+      - name: Run `code doctor` (non-strict)
         shell: bash
         run: |
           set +e
-          BIN=target/release/milo
+          BIN=target/release/code
           if [ ! -x "$BIN" ]; then
             # On a platform without the network boundary, a missing
             # binary is a warning, not a failure. This matches the
             # documented capability gap.
-            echo "::warning::milo binary not found at $BIN; skipping doctor"
+            echo "::warning::code binary not found at $BIN; skipping doctor"
             exit 0
           fi
           "$BIN" doctor --quiet
           CODE=$?
-          echo "milo doctor exited with code $CODE"
+          echo "code doctor exited with code $CODE"
           # Non-strict: the network boundary is Linux-only, so the
           # proof is expected to report partial coverage on macOS
           # and Windows. We do not gate the build on the exit code.
