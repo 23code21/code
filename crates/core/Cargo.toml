@@ -473,7 +473,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 ed25519-dalek = { version = "2", features = ["rand_core", "zeroize", "digest"] }
 
 # Diff
-similar = "2"
+similar = "3"
 
 # Persistence.
 #
