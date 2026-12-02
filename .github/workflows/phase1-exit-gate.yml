@@ -1,12 +1,12 @@
-# Milo Phase 1 — Exit Gate
+# code Phase 1 — Exit Gate
 #
 # Runs the full Phase-1 validation the hardening directive enumerates.
 # Every command runs as written. A failure is a failure; an unavailable
 # command is reported as unavailable, never as a pass.
 #
-# The workflow is a strict subset of `milo doctor`: it runs the
+# The workflow is a strict subset of `code doctor`: it runs the
 # compiler-level checks, then the crate tests, then the Phase-1
-# proof. `milo doctor` runs the proof on the current host; this
+# proof. `code doctor` runs the proof on the current host; this
 # workflow runs it on a clean runner.
 #
 # Contract:
@@ -27,19 +27,19 @@
 #
 #   * **FIXED (CI blocker, critical): the Phase-1 gate step now
 #     resolves the gate binary robustly.** The previous revision
-#     hard-coded `target/{debug,release}/milo`. This crate is named
-#     `milo-core`, so Cargo produces `target/{debug,release}/milo-core`
-#     — never `milo`. Unless the workspace contains a separate crate
-#     that produces a `milo` binary, the step failed with
-#     `::error::milo binary is UNAVAILABLE` before any proof ran.
-#     The step now prefers `milo` (user-facing CLI, when present)
+#     hard-coded `target/{debug,release}/code`. This crate is named
+#     `code-core`, so Cargo produces `target/{debug,release}/code-core`
+#     — never `code`. Unless the workspace contains a separate crate
+#     that produces a `code` binary, the step failed with
+#     `::error::code binary is UNAVAILABLE` before any proof ran.
+#     The step now prefers `code` (user-facing CLI, when present)
 #     and falls back to `phase1_gate` (the canonical Phase-1 binary
 #     from `crates/core/src/bin/phase1_gate.rs`, always present when
-#     `milo-core` is a workspace member). A clear error is emitted
+#     `code-core` is a workspace member). A clear error is emitted
 #     only if neither exists.
 #
 #   * **FIXED (narrow retry, moderate): the `phase1_gate` fallback
-#     retries only on internal errors.** The `milo` path retries on
+#     retries only on internal errors.** The `code` path retries on
 #     any non-zero exit (to obtain a human render for diagnosis).
 #     For `phase1_gate`, exit code 1 is a legitimate verdict
 #     ("proof failed") — retrying would be wasteful noise. Only exit
@@ -210,19 +210,19 @@ jobs:
       #
       # Two gate binaries are supported:
       #
-      #   1. `milo` — the user-facing CLI. If the workspace contains
+      #   1. `code` — the user-facing CLI. If the workspace contains
       #      a crate that produces this binary, its `doctor --json`
       #      subcommand is preferred: it exercises the full CLI
       #      surface, not just the proof.
       #
       #   2. `phase1_gate` — the canonical Phase-1 binary from
       #      `crates/core/src/bin/phase1_gate.rs`. It is always
-      #      present when `milo-core` is a workspace member. It
+      #      present when `code-core` is a workspace member. It
       #      runs the exact same proof; its `--json` flag produces
       #      a machine-readable report.
       #
-      # The step prefers `milo` and falls back to `phase1_gate`.
-      # The `milo` path retries in human mode on any non-zero exit,
+      # The step prefers `code` and falls back to `phase1_gate`.
+      # The `code` path retries in human mode on any non-zero exit,
       # to obtain a diagnostic render. The `phase1_gate` path
       # retries only on exit code 2 ("internal error"): exit code 1
       # is a legitimate verdict ("proof failed") and retrying it
@@ -249,20 +249,20 @@ jobs:
             return 1
           }
 
-          BIN_MILO=$(pick_bin target/release/milo target/debug/milo || true)
+          BIN_CODE=$(pick_bin target/release/code target/debug/code || true)
           BIN_PHASE1=$(pick_bin target/release/phase1_gate target/debug/phase1_gate || true)
 
-          if [ -n "$BIN_MILO" ]; then
-            echo "invoking: $BIN_MILO doctor --json"
-            "$BIN_MILO" doctor --json 2>&1 | tee phase1_report.json
+          if [ -n "$BIN_CODE" ]; then
+            echo "invoking: $BIN_CODE doctor --json"
+            "$BIN_CODE" doctor --json 2>&1 | tee phase1_report.json
             CODE=${PIPESTATUS[0]}
             if [ "$CODE" -ne 0 ]; then
-              echo "::warning::$BIN_MILO doctor --json exited $CODE; retrying in human mode"
-              "$BIN_MILO" doctor 2>&1 | tee phase1_report.json
+              echo "::warning::$BIN_CODE doctor --json exited $CODE; retrying in human mode"
+              "$BIN_CODE" doctor 2>&1 | tee phase1_report.json
               CODE=${PIPESTATUS[0]}
             fi
           elif [ -n "$BIN_PHASE1" ]; then
-            echo "invoking: $BIN_PHASE1 --json (milo binary not found)"
+            echo "invoking: $BIN_PHASE1 --json (code binary not found)"
             "$BIN_PHASE1" --json 2>&1 | tee phase1_report.json
             CODE=${PIPESTATUS[0]}
             if [ "$CODE" -eq 2 ]; then
@@ -271,7 +271,7 @@ jobs:
               CODE=${PIPESTATUS[0]}
             fi
           else
-            echo "::error::no Phase-1 gate binary is available (looked for target/{release,debug}/milo and target/{release,debug}/phase1_gate)"
+            echo "::error::no Phase-1 gate binary is available (looked for target/{release,debug}/code and target/{release,debug}/phase1_gate)"
             echo "exit_code=2" >> "$GITHUB_OUTPUT"
             exit 1
           fi
