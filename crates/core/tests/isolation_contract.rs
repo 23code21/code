@@ -2,8 +2,8 @@
 // report. The production paths these tests cover are the ones that must
 // not.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-// Milo — Local-first coding agent.
-// Copyright (c) Milo. All rights reserved.
+// code — Local-first coding agent.
+// Copyright (c) code. All rights reserved.
 //
 // ============================================================================
 // WP1 — ISOLATION, END TO END
@@ -24,12 +24,12 @@
 // the wiring is wrong, and the wiring is the entire point of the work
 // package.
 
-use milo_core::evidence::{ClaimKind, ClaimStatus, EvidenceDirection, EvidenceKind, EvidenceStore};
-use milo_core::isolation::{
+use code_core::evidence::{ClaimKind, ClaimStatus, EvidenceDirection, EvidenceKind, EvidenceStore};
+use code_core::isolation::{
     IsolationEnforcer, IsolationPolicy, IsolationProof, IsolationRequest, IsolationTier, Mechanism,
     TierAvailability, VmReceipt,
 };
-use milo_core::reproducibility_v2::{derive_slsa_level, AttestationBuilder, RunAttestation};
+use code_core::reproducibility_v2::{derive_slsa_level, AttestationBuilder, RunAttestation};
 
 // ============================================================================
 // HARNESS
@@ -54,8 +54,8 @@ fn attest(proof: &IsolationProof) -> RunAttestation {
     // attestation regardless of its claims, so an unsigned assertion
     // about L2 vs L3 would be vacuous.
     att.sign(
-        &milo_core::reproducibility_v2::SigningKey::generate(),
-        milo_core::reproducibility_v2::SignerRole::Builder { id: "test".into() },
+        &code_core::reproducibility_v2::SigningKey::generate(),
+        code_core::reproducibility_v2::SignerRole::Builder { id: "test".into() },
     )
     .expect("sign");
     att
@@ -167,7 +167,7 @@ fn a_mechanism_the_platform_could_not_install_is_named_in_the_attestation() {
 
     assert_eq!(
         derive_slsa_level(&att),
-        milo_core::reproducibility_v2::SlsaLevel::L2,
+        code_core::reproducibility_v2::SlsaLevel::L2,
         "one unverified mechanism must cap the chain at L2"
     );
 }
@@ -189,7 +189,7 @@ fn a_degraded_run_signs_l2_and_never_l3() {
     );
     assert_eq!(
         derive_slsa_level(&att),
-        milo_core::reproducibility_v2::SlsaLevel::L2
+        code_core::reproducibility_v2::SlsaLevel::L2
     );
 }
 
@@ -213,7 +213,7 @@ fn a_clean_firecracker_run_signs_l3() {
     let att = attest(&proof);
     assert_eq!(
         derive_slsa_level(&att),
-        milo_core::reproducibility_v2::SlsaLevel::L3,
+        code_core::reproducibility_v2::SlsaLevel::L3,
         "a fully-enforced Firecracker run must be able to reach L3"
     );
 
@@ -324,11 +324,11 @@ fn the_isolation_evidence_names_its_producer_and_kind() {
     assert_eq!(ev[0].kind, EvidenceKind::PolicyCheck);
     assert_eq!(
         ev[0].strength,
-        milo_core::evidence::EvidenceStrength::Authoritative
+        code_core::evidence::EvidenceStrength::Authoritative
     );
     assert_eq!(ev[0].direction, EvidenceDirection::Supports);
     assert!(ev[0].trusted, "the enforcer is a trusted producer");
-    assert_eq!(ev[0].producer, "milo::isolation");
+    assert_eq!(ev[0].producer, "code::isolation");
     assert!(ev[0].reference.starts_with("isolation://proof/"));
     assert_eq!(
         ev[0].content_hash.as_deref(),
@@ -435,3 +435,4 @@ fn a_request_without_a_microvm_configuration_is_refused_before_any_boot() {
     let req = IsolationRequest::new(IsolationTier::Container, std::env::temp_dir());
     assert!(req.validate().is_err());
 }
+

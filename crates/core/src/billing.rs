@@ -1597,7 +1597,7 @@ pub async fn create_checkout_session(
 /// Creates a real one-time Stripe Checkout Session for a credit pack.
 /// Uses inline `price_data` with the pack's exact integer cent total
 /// (base + 5% fee) so the charge can never drift from the labeled
-/// price. Requires only `MILO_STRIPE_SECRET_KEY` (no pre-created
+/// price. Requires only `CODE_STRIPE_SECRET_KEY` (no pre-created
 /// price id): top-ups must stay self-contained.
 pub async fn create_pack_checkout_session(
     pack: CreditPack,

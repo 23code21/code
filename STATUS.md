@@ -1,6 +1,6 @@
 # STATUS.md
 
-> Last updated: 24 November 2026
+> Last updated: 03 December 2026
 >
 > **Purpose.** Every claim below is labelled IMPLEMENTED, PROVEN, or NOT PROVEN.
 > IMPLEMENTED means the code exists. PROVEN means there is a passing,
@@ -28,8 +28,8 @@
 
 | Gate | State | Evidence |
 |---|---|---|
-| `cargo check --workspace --all-targets --locked` | PROVEN | Exits 0 (verified 24.11.2026) |
-| Release build (`cargo tauri build`) | PROVEN | `milo-desktop.exe` (21,4 MB) + NSIS installer (7,17 MB) built 24.11.2026 |
+| `cargo check --workspace --all-targets --locked` | PROVEN | Exits 0 (verified 03.12.2026) |
+| Release build (`cargo tauri build --debug`) | PROVEN | `code-desktop.exe` (47.6 MB) + NSIS installer (9.86 MB) + MSI (14.34 MB) built 03.12.2026 |
 
 Wrapper scripts:
 
@@ -54,7 +54,7 @@ Both scripts fail with non-zero exit if any stage fails.
 | Item | State | Notes |
 |---|---|---|
 | App no longer exits after 1 second | IMPLEMENTED | `AppState::new()` errors are captured in `state.init_error` and surfaced via `init_error` command instead of `process::exit(1)`. DB open failure falls back to `Db::ephemeral()` (in-memory). |
-| EXE at project root | PROVEN | `C:\SYSTEME\MYLO\Milo.exe` (21,4 MB), `MYLO.bat` launches it |
+| EXE at project root | PROVEN | `C:\SYSTEME\MYLO\code.exe` (47.6 MB, 03.12.2026), `code-setup.exe` (9.86 MB) |
 | App icon | PROVEN | `mylo.png` used for all icon sizes (32x32, 128x128, 128x128@2x, icon.ico, icon.icns) |
 
 ### Frontend UI
@@ -87,6 +87,7 @@ Both scripts fail with non-zero exit if any stage fails.
 | `billing_status` / `billing_checkout` / `billing_confirm` | IMPLEMENTED | Stripe checkout, hash-chained ledger |
 | `billing_topup_quote` / `billing_topup_checkout` | IMPLEMENTED | Custom credit amounts |
 | `model_catalog` command | IMPLEMENTED | Returns built-in model registry |
+| i18n.js valid syntax | PROVEN | `node --check apps/desktop/ui/i18n.js` exits 0 (03.12.2026) |
 
 ### Model catalog
 
@@ -110,9 +111,9 @@ Both scripts fail with non-zero exit if any stage fails.
 |---|---|---|---|
 | 1 | Test app launch (no 1-second crash) | High | KW 48/2026 |
 | 2 | End-to-end login/register flow with real backend | High | KW 48/2026 |
-| 3 | Credit purchase flow with Stripe (needs `MILO_STRIPE_SECRET_KEY`) | High | KW 48/2026 |
+| 3 | Credit purchase flow with Stripe (needs `CODE_STRIPE_SECRET_KEY`) | High | KW 48/2026 |
 | 4 | Real OAuth providers (Google configured, others pending) | Medium | KW 52/2026 |
-| 5 | Project creation: Chat vs MYLO Studios choice already in UI; verify end-to-end | Medium | KW 49/2026 |
+| 5 | Project creation: Chat vs code Studios choice already in UI; verify end-to-end | Medium | KW 49/2026 |
 | 6 | Funding / investor pitch preparation | High | After Phase A |
 
 ---
@@ -121,5 +122,5 @@ Both scripts fail with non-zero exit if any stage fails.
 
 - `auth_login`/`auth_register` use local file storage; passwords are not yet hashed (production should add argon2/bcrypt)
 - OAuth for X, Telegram, Discord, GitHub, Apple is local mock until backends are wired
-- Stripe billing requires `MILO_STRIPE_SECRET_KEY` environment variable
+- Stripe billing requires `CODE_STRIPE_SECRET_KEY` environment variable
 - App may run with in-memory DB if persistent DB cannot open; per-command errors surface instead of process exit

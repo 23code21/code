@@ -13,7 +13,7 @@
 //!     required-features = ["test-support"]
 //!
 //! The `required-features` entry is load-bearing. A `tests/` target
-//! compiles `milo-core` as an external dependency, where
+//! compiles `code-core` as an external dependency, where
 //! `#[cfg(test)]` is false, so `kill_switch::test_guard()` — required
 //! because the kill switch is process-global — is unreachable. The
 //! `test-support` feature publishes exactly that guard (and nothing
@@ -62,11 +62,11 @@
 //! Run only the fast suite (the default; the `#[ignore]` tests are
 //! skipped):
 //!
-//!     cargo test -p milo-core --test phase1_smoke
-//!
+//!     cargo test -p code-core --test phase1_smoke
+//! 
 //! Run the full suite, including the `#[ignore]` tests:
-//!
-//!     cargo test -p milo-core --test phase1_smoke -- --include-ignored
+//! 
+//!     cargo test -p code-core --test phase1_smoke -- --include-ignored
 //!
 //! **CI MUST pass `-- --include-ignored` for the `#[ignore]` tests
 //! to run.** The default `cargo test` invocation — and, in
@@ -136,11 +136,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use milo_core::bootstrap::{self, BootstrapConfig};
-use milo_core::commands::{run_command, BackendArg, Command, CommandContext, CommandError};
-use milo_core::deployment::{DeploymentConfig, DeploymentEngine};
-use milo_core::kernel::{KernelConfig, MiloKernel};
-use milo_core::microvm_orchestrator::VmPool;
+use code_core::bootstrap::{self, BootstrapConfig};
+use code_core::commands::{run_command, BackendArg, Command, CommandContext, CommandError};
+use code_core::deployment::{DeploymentConfig, DeploymentEngine};
+use code_core::kernel::{KernelConfig, MiloKernel};
+use code_core::microvm_orchestrator::VmPool;
 
 // ============================================================================
 // Helpers
@@ -184,7 +184,7 @@ impl ScratchDir {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let path = std::env::temp_dir().join(format!(
-            "milo-smoke-{tag}-{}-{nanos}-{n}",
+            "code-smoke-{tag}-{}-{nanos}-{n}",
             std::process::id()
         ));
         std::fs::create_dir_all(&path).expect("create scratch dir");
@@ -402,7 +402,7 @@ fn bootstrap_returns_a_verifiable_environment() {
     let scratch = ScratchDir::new("bootstrap-verify");
     let mut env = std::collections::BTreeMap::new();
     env.insert(
-        "MILO_STATE_DIR".to_string(),
+        "CODE_STATE_DIR".to_string(),
         scratch.path().display().to_string(),
     );
     let cfg = BootstrapConfig::new()
@@ -424,8 +424,8 @@ fn bootstrap_is_deterministic_for_the_same_inputs() {
     let state_dir = scratch.path().display().to_string();
     let make = || {
         let mut env = std::collections::BTreeMap::new();
-        env.insert("MILO_STATE_DIR".to_string(), state_dir.clone());
-        env.insert("MILO_SANDBOX_STRICT".to_string(), "true".to_string());
+        env.insert("CODE_STATE_DIR".to_string(), state_dir.clone());
+        env.insert("CODE_SANDBOX_STRICT".to_string(), "true".to_string());
         BootstrapConfig::new()
             .with_env(env)
             .with_kill_switch_check(false)
@@ -445,8 +445,8 @@ fn bootstrap_fingerprint_changes_with_config() {
     let state_dir = scratch.path().display().to_string();
     let make = |strict: &str| {
         let mut env = std::collections::BTreeMap::new();
-        env.insert("MILO_STATE_DIR".to_string(), state_dir.clone());
-        env.insert("MILO_SANDBOX_STRICT".to_string(), strict.to_string());
+        env.insert("CODE_STATE_DIR".to_string(), state_dir.clone());
+        env.insert("CODE_SANDBOX_STRICT".to_string(), strict.to_string());
         BootstrapConfig::new()
             .with_env(env)
             .with_kill_switch_check(false)
@@ -462,14 +462,14 @@ fn bootstrap_fingerprint_changes_with_config() {
 #[test]
 fn bootstrap_refuses_a_relative_state_dir() {
     let mut env = std::collections::BTreeMap::new();
-    env.insert("MILO_STATE_DIR".to_string(), "relative/path".to_string());
+    env.insert("CODE_STATE_DIR".to_string(), "relative/path".to_string());
     let cfg = BootstrapConfig::new()
         .with_env(env)
         .with_kill_switch_check(false);
     let r = bootstrap::boot(&cfg);
     assert!(
         r.is_err(),
-        "a relative MILO_STATE_DIR must be refused, got: {r:?}"
+        "a relative CODE_STATE_DIR must be refused, got: {r:?}"
     );
 }
 
@@ -490,7 +490,7 @@ fn bootstrap_refuses_a_relative_state_dir() {
 
 #[tokio::test]
 async fn kernel_boots_with_supplied_components() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("kernel-boot");
     let session = unique_session("kernel-boot");
     let kernel = boot_test_kernel(scratch.path(), &session).await;
@@ -502,7 +502,7 @@ async fn kernel_boots_with_supplied_components() {
 
 #[tokio::test]
 async fn kernel_shutdown_is_idempotent() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("kernel-shut");
     let session = unique_session("kernel-shut");
     let kernel = boot_test_kernel(scratch.path(), &session).await;
@@ -529,7 +529,7 @@ async fn kernel_shutdown_is_idempotent() {
 /// within a bounded wait.
 #[tokio::test]
 async fn kernel_guard_shuts_down_on_drop() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("guard-drop");
     let session = unique_session("guard-drop");
 
@@ -577,7 +577,7 @@ async fn kernel_guard_shuts_down_on_drop() {
 
 #[tokio::test]
 async fn status_without_a_kernel_returns_a_minimal_output() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let ctx = CommandContext::empty();
     let out = run_command(&ctx, Command::Status)
         .await
@@ -598,7 +598,7 @@ async fn status_without_a_kernel_returns_a_minimal_output() {
 
 #[tokio::test]
 async fn status_with_a_kernel_reports_live_subsystems() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("cmd-status");
     let session = unique_session("cmd-status");
     let kernel = boot_test_kernel(scratch.path(), &session).await;
@@ -622,7 +622,7 @@ async fn status_with_a_kernel_reports_live_subsystems() {
 
 #[tokio::test]
 async fn status_after_shutdown_reports_shutdown() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("cmd-status-shut");
     let session = unique_session("cmd-status-shut");
     let kernel = boot_test_kernel(scratch.path(), &session).await;
@@ -657,7 +657,7 @@ async fn status_after_shutdown_reports_shutdown() {
 
 #[tokio::test]
 async fn vm_start_with_a_mock_backend_succeeds() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("cmd-vm");
     let session = unique_session("cmd-vm");
     let kernel = boot_test_kernel(scratch.path(), &session).await;
@@ -689,7 +689,7 @@ async fn vm_start_with_a_mock_backend_succeeds() {
 
 #[tokio::test]
 async fn vm_start_rejects_an_empty_name() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("cmd-vm-empty");
     let session = unique_session("cmd-vm-empty");
     let kernel = boot_test_kernel(scratch.path(), &session).await;
@@ -715,7 +715,7 @@ async fn vm_start_rejects_an_empty_name() {
 
 #[tokio::test]
 async fn shutdown_command_is_idempotent() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("cmd-shut");
     let session = unique_session("cmd-shut");
     let kernel = boot_test_kernel(scratch.path(), &session).await;
@@ -744,7 +744,7 @@ async fn shutdown_command_is_idempotent() {
 
 #[tokio::test]
 async fn run_command_without_a_pipeline_refuses_real_mode() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     // No kernel and no pipeline in the context.
     let ctx = CommandContext::empty();
     let r = run_command(
@@ -780,7 +780,7 @@ async fn run_command_without_a_pipeline_refuses_real_mode() {
 #[tokio::test]
 #[ignore = "runs the full Phase-1 exit gate; invoke with --include-ignored"]
 async fn doctor_runs_the_full_exit_gate() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("doctor");
     let session = unique_session("doctor");
     let kernel = boot_test_kernel(scratch.path(), &session).await;
@@ -810,7 +810,7 @@ async fn doctor_runs_the_full_exit_gate() {
 #[tokio::test]
 #[ignore = "runs a real cargo build + test; invoke with --include-ignored"]
 async fn run_hermetic_proof_completes() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     let scratch = ScratchDir::new("run-proof");
     let session = unique_session("run-proof");
     let kernel = boot_test_kernel(scratch.path(), &session).await;
@@ -848,9 +848,9 @@ async fn run_hermetic_proof_completes() {
 
 #[tokio::test]
 async fn command_refuses_when_kill_switch_is_engaged() {
-    let _g = milo_core::kill_switch::test_guard();
+    let _g = code_core::kill_switch::test_guard();
     // Engage the switch.
-    milo_core::kill_switch::engage_hard("smoke test");
+    code_core::kill_switch::engage_hard("smoke test");
 
     let ctx = CommandContext::empty();
     let r = run_command(&ctx, Command::Status).await;
@@ -919,3 +919,4 @@ fn unique_session_ids_are_unique() {
     let b = unique_session("session-unique");
     assert_ne!(a, b, "two session ids with the same tag must not collide");
 }
+

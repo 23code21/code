@@ -17,7 +17,7 @@ use crate::llm::{Message, Provider, StreamOptions};
 #[tokio::test]
 #[ignore = "needs a local Ollama gateway on 127.0.0.1:11434; run with --ignored"]
 async fn the_transport_returns_a_json_object_when_asked_for_one() {
-    let model = std::env::var("MILO_STUDIO_LIVE_MODEL")
+    let model = std::env::var("CODE_STUDIO_LIVE_MODEL")
         .ok()
         .filter(|v| !v.trim().is_empty())
         .unwrap_or_else(|| "qwen2.5-coder:7b".to_string());

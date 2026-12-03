@@ -52,10 +52,10 @@
 //
 //   * `fx_eur_per_usd_ppm` — EUR per USD in parts per million
 //     (1_000_000 ppm = 1.00 EUR per USD). Default 900_000 (0.90).
-//     Overridable with `MILO_FX_EUR_PER_USD_PPM`.
+//     Overridable with `CODE_FX_EUR_PER_USD_PPM`.
 //   * `markup_bps` — the platform margin on metered usage, in basis
 //     points (10_000 bps = 100%). Default 2_000 (20%). Overridable
-//     with `MILO_CREDIT_MARKUP_BPS`.
+//     with `CODE_CREDIT_MARKUP_BPS`.
 //
 // Neither is a market quote and neither is fetched from the network:
 // this product does not claim to hold an FX feed, so it does not
@@ -313,7 +313,7 @@ pub enum MeterMode {
 }
 
 impl MeterMode {
-    /// Stable label, also the accepted value of `MILO_METERING`.
+    /// Stable label, also the accepted value of `CODE_METERING`.
     pub fn label(self) -> &'static str {
         match self {
             Self::Enforce => "enforce",
@@ -332,7 +332,7 @@ impl MeterMode {
         !matches!(self, Self::Off)
     }
 
-    /// Parse an `MILO_METERING` value. Case-insensitive.
+    /// Parse an `CODE_METERING` value. Case-insensitive.
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "enforce" | "on" | "strict" | "1" | "true" => Some(Self::Enforce),
@@ -384,39 +384,39 @@ impl MeterPolicy {
     /// [`MeterPolicy::default`] per field.
     ///
     /// A malformed value is an ERROR, not a fallback. Falling back on
-    /// `MILO_CREDIT_MARKUP_BPS=20000` would quietly charge double;
+    /// `CODE_CREDIT_MARKUP_BPS=20000` would quietly charge double;
     /// falling back on a malformed FX rate would quietly charge
     /// nothing. Both are worse than refusing to start.
     pub fn from_env() -> Result<Self, MeterError> {
         let mut p = Self::default();
-        if let Some(raw) = env_non_empty("MILO_METERING") {
+        if let Some(raw) = env_non_empty("CODE_METERING") {
             p.mode = MeterMode::parse(&raw).ok_or_else(|| MeterError::Policy {
-                key: "MILO_METERING".into(),
+                key: "CODE_METERING".into(),
                 detail: format!("'{raw}' is not one of enforce|warn|off"),
             })?;
         }
-        if let Some(raw) = env_non_empty("MILO_CREDIT_MARKUP_BPS") {
-            p.markup_bps = parse_bounded("MILO_CREDIT_MARKUP_BPS", &raw, 0, MAX_MARKUP_BPS)?;
+        if let Some(raw) = env_non_empty("CODE_CREDIT_MARKUP_BPS") {
+            p.markup_bps = parse_bounded("CODE_CREDIT_MARKUP_BPS", &raw, 0, MAX_MARKUP_BPS)?;
         }
-        if let Some(raw) = env_non_empty("MILO_FX_EUR_PER_USD_PPM") {
+        if let Some(raw) = env_non_empty("CODE_FX_EUR_PER_USD_PPM") {
             p.fx_eur_per_usd_ppm = parse_bounded(
-                "MILO_FX_EUR_PER_USD_PPM",
+                "CODE_FX_EUR_PER_USD_PPM",
                 &raw,
                 MIN_FX_EUR_PER_USD_PPM,
                 MAX_FX_EUR_PER_USD_PPM,
             )?;
         }
-        if let Some(raw) = env_non_empty("MILO_MAX_COST_MICROS_PER_RUN") {
+        if let Some(raw) = env_non_empty("CODE_MAX_COST_MICROS_PER_RUN") {
             p.run_cap_micros_usd = parse_bounded(
-                "MILO_MAX_COST_MICROS_PER_RUN",
+                "CODE_MAX_COST_MICROS_PER_RUN",
                 &raw,
                 1,
                 MAX_RUN_CAP_MICROS_USD,
             )?;
         }
-        if let Some(raw) = env_non_empty("MILO_RESERVATION_TTL_SECS") {
+        if let Some(raw) = env_non_empty("CODE_RESERVATION_TTL_SECS") {
             p.reservation_ttl_secs = parse_bounded(
-                "MILO_RESERVATION_TTL_SECS",
+                "CODE_RESERVATION_TTL_SECS",
                 &raw,
                 MIN_RESERVATION_TTL_SECS as u64,
                 MAX_RESERVATION_TTL_SECS as u64,
@@ -438,7 +438,7 @@ impl MeterPolicy {
         }
         if self.markup_bps > MAX_MARKUP_BPS {
             return Err(MeterError::Policy {
-                key: "MILO_CREDIT_MARKUP_BPS".into(),
+                key: "CODE_CREDIT_MARKUP_BPS".into(),
                 detail: format!(
                     "{} exceeds the {MAX_MARKUP_BPS} bps ceiling",
                     self.markup_bps
@@ -447,7 +447,7 @@ impl MeterPolicy {
         }
         if !(MIN_FX_EUR_PER_USD_PPM..=MAX_FX_EUR_PER_USD_PPM).contains(&self.fx_eur_per_usd_ppm) {
             return Err(MeterError::Policy {
-                key: "MILO_FX_EUR_PER_USD_PPM".into(),
+                key: "CODE_FX_EUR_PER_USD_PPM".into(),
                 detail: format!(
                     "{} is outside [{}, {}]",
                     self.fx_eur_per_usd_ppm, MIN_FX_EUR_PER_USD_PPM, MAX_FX_EUR_PER_USD_PPM
@@ -456,7 +456,7 @@ impl MeterPolicy {
         }
         if self.run_cap_micros_usd == 0 || self.run_cap_micros_usd > MAX_RUN_CAP_MICROS_USD {
             return Err(MeterError::Policy {
-                key: "MILO_MAX_COST_MICROS_PER_RUN".into(),
+                key: "CODE_MAX_COST_MICROS_PER_RUN".into(),
                 detail: format!(
                     "{} is outside [1, {}]",
                     self.run_cap_micros_usd, MAX_RUN_CAP_MICROS_USD
@@ -467,7 +467,7 @@ impl MeterPolicy {
             || self.reservation_ttl_secs > MAX_RESERVATION_TTL_SECS
         {
             return Err(MeterError::Policy {
-                key: "MILO_RESERVATION_TTL_SECS".into(),
+                key: "CODE_RESERVATION_TTL_SECS".into(),
                 detail: format!(
                     "{} is outside [{}, {}]",
                     self.reservation_ttl_secs, MIN_RESERVATION_TTL_SECS, MAX_RESERVATION_TTL_SECS
@@ -523,7 +523,7 @@ pub enum MeterError {
     KillSwitch(String),
     /// The model has no price in the fabric registry. Refused rather
     /// than assumed free.
-    #[error("no price for '{provider}/{model}': refusing to run an unpriced metered call (register the model, use a local provider, or set MILO_METERING=warn to accept an unmeasured charge)")]
+    #[error("no price for '{provider}/{model}': refusing to run an unpriced metered call (register the model, use a local provider, or set CODE_METERING=warn to accept an unmeasured charge)")]
     UnpricedModel { provider: String, model: String },
     /// The balance cannot cover the run's worst case.
     ///
@@ -813,9 +813,9 @@ pub enum NoChargeReason {
     LocalInference,
     /// The run was covered by the daily free tier (DeepSeek Flash v4.1).
     FreeTier,
-    /// `MILO_METERING=off`. The operator pays their own inference.
+    /// `CODE_METERING=off`. The operator pays their own inference.
     MeteringOff,
-    /// `MILO_METERING=warn`. Measured and recorded, deliberately not
+    /// `CODE_METERING=warn`. Measured and recorded, deliberately not
     /// charged and not blocked.
     WarnMode,
 }
@@ -1073,7 +1073,7 @@ impl MeteringGate {
                 });
             }
             tracing::warn!(
-                "metering: no price for '{}'; recording an uncharged run because MILO_METERING=warn",
+                "metering: no price for '{}'; recording an uncharged run because CODE_METERING=warn",
                 target.qualified()
             );
         }
@@ -1202,7 +1202,7 @@ impl MeterLease {
         let released = self.held_micros.saturating_sub(charged);
         if capped {
             tracing::warn!(
-                "metering: run '{}' measured {} which exceeds its {} hold; charged the hold (raise MILO_MAX_COST_MICROS_PER_RUN or the run cap)",
+                "metering: run '{}' measured {} which exceeds its {} hold; charged the hold (raise CODE_MAX_COST_MICROS_PER_RUN or the run cap)",
                 self.run_id,
                 format_usd(cost_micros_usd),
                 format_usd(self.policy.run_cap_micros_usd),
@@ -1529,11 +1529,11 @@ mod tests {
 
     /// Every environment variable `MeterPolicy::from_env` reads.
     const ENV_KEYS: &[&str] = &[
-        "MILO_METERING",
-        "MILO_CREDIT_MARKUP_BPS",
-        "MILO_FX_EUR_PER_USD_PPM",
-        "MILO_MAX_COST_MICROS_PER_RUN",
-        "MILO_RESERVATION_TTL_SECS",
+        "CODE_METERING",
+        "CODE_CREDIT_MARKUP_BPS",
+        "CODE_FX_EUR_PER_USD_PPM",
+        "CODE_MAX_COST_MICROS_PER_RUN",
+        "CODE_RESERVATION_TTL_SECS",
     ];
 
     fn env_lock() -> MutexGuard<'static, ()> {
@@ -1548,7 +1548,7 @@ mod tests {
     /// Clears every metering env var for one test, then restores them.
     ///
     /// This is not defensive tidiness. An operator running the suite
-    /// with a real `MILO_METERING=off` in their shell would otherwise
+    /// with a real `CODE_METERING=off` in their shell would otherwise
     /// have every enforcement test silently degrade into a no-op that
     /// still reports green — the precise failure mode this repository
     /// treats as a defect, reached from the test harness.
@@ -1872,18 +1872,18 @@ mod tests {
         // Falling back on a bad markup would quietly charge double;
         // falling back on a bad FX rate would quietly charge nothing.
         let _env = CleanEnv::new();
-        std::env::set_var("MILO_CREDIT_MARKUP_BPS", "not-a-number");
+        std::env::set_var("CODE_CREDIT_MARKUP_BPS", "not-a-number");
         assert!(MeterPolicy::from_env().is_err());
 
-        std::env::set_var("MILO_CREDIT_MARKUP_BPS", "99999");
+        std::env::set_var("CODE_CREDIT_MARKUP_BPS", "99999");
         assert!(MeterPolicy::from_env().is_err(), "out of range must refuse");
 
-        std::env::set_var("MILO_CREDIT_MARKUP_BPS", "1500");
-        std::env::set_var("MILO_FX_EUR_PER_USD_PPM", "0");
+        std::env::set_var("CODE_CREDIT_MARKUP_BPS", "1500");
+        std::env::set_var("CODE_FX_EUR_PER_USD_PPM", "0");
         assert!(MeterPolicy::from_env().is_err(), "zero FX must refuse");
 
-        std::env::set_var("MILO_FX_EUR_PER_USD_PPM", "950000");
-        std::env::set_var("MILO_METERING", "off");
+        std::env::set_var("CODE_FX_EUR_PER_USD_PPM", "950000");
+        std::env::set_var("CODE_METERING", "off");
         let p = MeterPolicy::from_env().expect("a fully specified policy loads");
         assert_eq!(p.markup_bps, 1_500);
         assert_eq!(p.fx_eur_per_usd_ppm, 950_000);
@@ -1896,7 +1896,7 @@ mod tests {
         // the one leniency, and it is the same one every other config
         // reader in the tree uses.
         let _env = CleanEnv::new();
-        std::env::set_var("MILO_CREDIT_MARKUP_BPS", "   ");
+        std::env::set_var("CODE_CREDIT_MARKUP_BPS", "   ");
         assert_eq!(
             MeterPolicy::from_env().expect("defaults").markup_bps,
             DEFAULT_MARKUP_BPS

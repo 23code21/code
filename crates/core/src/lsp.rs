@@ -106,7 +106,7 @@ const MAX_DIAGNOSTICS_PER_FILE: usize = 512;
 /// `root` is the workspace under inspection — i.e. an untrusted
 /// checkout — and `rust-analyzer` in particular runs build scripts and
 /// `rustc` against that tree. Every ambient host credential
-/// (`MILO_DEEPSEEK_KEY`, cloud tokens, `AWS_*`, proxy passwords) was
+/// (`CODE_DEEPSEEK_KEY`, cloud tokens, `AWS_*`, proxy passwords) was
 /// therefore reachable by code inside a repository the user merely
 /// opened.
 ///
@@ -1360,7 +1360,7 @@ mod tests {
     /// ambient host secret, and must still carry `PATH`.
     #[test]
     fn hardened_command_clears_ambient_environment() {
-        const SECRET: &str = "MILO_LSP_TEST_AMBIENT_SECRET_DO_NOT_LEAK";
+        const SECRET: &str = "CODE_LSP_TEST_AMBIENT_SECRET_DO_NOT_LEAK";
         let _guard = EnvGuard::set(SECRET, "s3cr3t-value");
         let dir = tempfile::tempdir().unwrap();
 
@@ -1393,7 +1393,7 @@ mod tests {
     /// what the child actually received.
     #[tokio::test]
     async fn spawned_lsp_child_does_not_receive_ambient_secret() {
-        const SECRET: &str = "MILO_LSP_E2E_AMBIENT_SECRET_DO_NOT_LEAK";
+        const SECRET: &str = "CODE_LSP_E2E_AMBIENT_SECRET_DO_NOT_LEAK";
         let _guard = EnvGuard::set(SECRET, "s3cr3t-lsp-e2e-value");
         let dir = tempfile::tempdir().unwrap();
 

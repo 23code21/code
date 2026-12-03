@@ -2,15 +2,15 @@
 // report. The production paths these tests cover are the ones that must
 // not.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-// Milo — CLI smoke tests.
+// code — CLI smoke tests.
 //
 // These tests use the mock provider, so they never touch the network.
 // Every test runs against a fresh temporary directory.
 
-use milo_cli::{
+use code_cli::{
     cmd_exec_with_provider, ConsentChoice, ExecArgs, ProviderChoice, EXIT_OK, EXIT_TIMEOUT,
 };
-use milo_core::llm::{MockProvider, MockTurn, Provider};
+use code_core::llm::{MockProvider, MockTurn, Provider};
 use std::sync::Arc;
 use tempfile::tempdir;
 
@@ -24,12 +24,12 @@ fn args_for(workspace: &std::path::Path, prompt: &str) -> ExecArgs {
         timeout_secs: 5,
         auto_test: false,
         plan: false,
-        sandbox: milo_cli::SandboxChoice::Auto,
+        sandbox: code_cli::SandboxChoice::Auto,
         print_sandbox_report: false,
         sandbox_memory_mb: 2048,
         sandbox_max_pids: 128,
         no_capabilities: false,
-        pipeline: milo_cli::PipelineChoice::Single,
+        pipeline: code_cli::PipelineChoice::Single,
         // Per-run metering cap in micro-USD. 0 = "use the metering
         // policy default". These tests run on the scripted mock
         // provider, whose traffic never leaves the process, so the run
@@ -188,3 +188,4 @@ async fn mock_receives_messages_in_order() {
         .iter()
         .any(|m| m.role == "user" && m.content == "one"));
 }
+

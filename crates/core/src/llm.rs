@@ -764,7 +764,7 @@ impl Provider {
     /// An Ollama provider against an explicit base URL and model.
     ///
     /// Added with R1 so `provider_build` can honour
-    /// `MILO_OLLAMA_URL` / `MILO_OLLAMA_MODEL` through the one
+    /// `CODE_OLLAMA_URL` / `CODE_OLLAMA_MODEL` through the one
     /// construction path instead of the desktop reaching into
     /// `Provider::Ollama`'s public fields — which is how a second,
     /// drifting definition of "what a local provider is" was possible
@@ -791,7 +791,7 @@ impl Provider {
 
     /// A DeepSeek provider with an explicit model label.
     /// Mirrors the Moonshot/Free override pattern: the caller owns
-    /// the label (usually `MILO_DEEPSEEK_MODEL`), the default stays
+    /// the label (usually `CODE_DEEPSEEK_MODEL`), the default stays
     /// `DEFAULT_DEEPSEEK_MODEL`. No validation here — the provider
     /// sends what it is told; an unknown label fails at the API,
     /// never as a silent local substitution.
@@ -806,7 +806,7 @@ impl Provider {
     }
 
     /// Override the request timeout (e.g. from
-    /// `MILO_DEEPSEEK_TIMEOUT_SECS`). Clamped into
+    /// `CODE_DEEPSEEK_TIMEOUT_SECS`). Clamped into
     /// `[1, MAX_REQUEST_TIMEOUT_SECS]`; the stored value always
     /// mirrors the rebuilt client. Composes with the `*_with_*`
     /// constructors (`deepseek_with_model(k, m).with_request_timeout(s)`).
@@ -2409,7 +2409,7 @@ async fn stream_ollama(
     if !saw.content && saw.thinking {
         return Err(anyhow!(
             "the model spent its whole budget thinking and never produced an answer; a\
-             reasoning model has to be told to answer directly (MILO_OLLAMA_NO_THINK=1,\
+             reasoning model has to be told to answer directly (CODE_OLLAMA_NO_THINK=1,\
              or a caller that asks for no_think)"
         ));
     }

@@ -9,7 +9,7 @@
 //   validated `LinkedAccount` file exists in the caller-provided
 //   directory.
 // - Google OAuth is configuration-gated: `google_config()` returns
-//   `None` unless `MILO_GOOGLE_CLIENT_ID` is set and non-empty. The
+//   `None` unless `CODE_GOOGLE_CLIENT_ID` is set and non-empty. The
 //   redirect is always the loopback `http://127.0.0.1:<port>/callback`
 //   (no external server, no embedded browser profile reuse).
 // - `exchange_code` performs a real HTTPS POST to
@@ -96,7 +96,7 @@ pub struct AccountStatus {
 
 #[derive(Debug, thiserror::Error)]
 pub enum IdentityError {
-    #[error("google sign-in is not configured (set MILO_GOOGLE_CLIENT_ID)")]
+    #[error("google sign-in is not configured (set CODE_GOOGLE_CLIENT_ID)")]
     NotConfigured,
     #[error("invalid email: {0}")]
     InvalidEmail(String),

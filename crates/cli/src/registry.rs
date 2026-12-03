@@ -177,7 +177,7 @@ pub fn render_listing(entries: &[CommandEntry]) -> String {
 /// registry that grows tomorrow must not make this line a lie.
 fn header(count: usize) -> String {
     format!(
-        "Milo slash commands (canonical registry, {count} command{}):",
+        "code slash commands (canonical registry, {count} command{}):",
         if count == 1 { "" } else { "s" }
     )
 }
@@ -362,7 +362,11 @@ mod tests {
     /// argument template — never by more name, so two names that share
     /// a prefix cannot claim each other's line.
     fn line_is_for(line: &str, entry: &CommandEntry) -> bool {
-        let rest = line.trim_start().strip_prefix(entry.name).unwrap_or("");
+        let trimmed = line.trim_start();
+        let rest = match trimmed.strip_prefix(entry.name) {
+            Some(r) => r,
+            None => return false,
+        };
         rest.is_empty() || rest.starts_with(' ')
     }
 
@@ -447,7 +451,7 @@ mod tests {
     }
 
     #[test]
-    fn the_groups_follow_the_registry_section_order() {
+fn the_groups_follow_the_registry_section_order() {
         let entries = real_entries();
         let text = render_listing(&entries);
         // The headings, in the order the listing prints them. A
@@ -458,6 +462,7 @@ mod tests {
             .lines()
             .skip(1)
             .filter(|line| !line.starts_with(' ') && line.ends_with(':'))
+            .map(|line| line.trim_end_matches(':'))
             .collect();
         // The sections the registry declares, in its order, narrowed to
         // the ones that hold a command. Derived, never written down.
@@ -478,7 +483,7 @@ mod tests {
         let text = render_listing(&entries);
         let header = text.lines().next().unwrap_or_default();
         assert!(
-            header.starts_with("Milo slash commands (canonical registry, "),
+            header.starts_with("code slash commands (canonical registry, "),
             "the header names the source: {header}"
         );
         assert!(

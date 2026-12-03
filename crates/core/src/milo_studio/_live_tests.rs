@@ -52,7 +52,7 @@ const GATEWAY_URL: &str = "http://127.0.0.1:11434";
 /// of thinking, and this test is about the pipeline, not about the model's
 /// cleverness. A bigger model is one environment variable away.
 fn model() -> String {
-    std::env::var("MILO_STUDIO_LIVE_MODEL")
+    std::env::var("CODE_STUDIO_LIVE_MODEL")
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())

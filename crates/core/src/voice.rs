@@ -98,7 +98,7 @@ const NO_SPEECH_MARKER: &str = "__MILO_NO_SPEECH__";
 /// A text-to-speech engine is an ordinary executable on the host: the
 /// PowerShell `System.Speech` assembly, macOS `say`, `espeak-ng`,
 /// `festival`. None of them needs an API key, and none of them should
-/// ever see one: the parent process holds `MILO_DEEPSEEK_KEY` and
+/// ever see one: the parent process holds `CODE_DEEPSEEK_KEY` and
 /// friends, and a speech engine that reads text from disk is exactly the
 /// kind of program that should not be handed the credentials of the
 /// session it happens to run in.
@@ -680,7 +680,7 @@ mod tests {
     /// set in the parent does not reach it.
     #[tokio::test]
     async fn a_speech_child_does_not_see_the_parent_environment() {
-        const CANARY: &str = "MILO_VOICE_ENV_CANARY";
+        const CANARY: &str = "CODE_VOICE_ENV_CANARY";
         // The process environment is global: the guard keeps this test
         // from racing another one that reads or writes it.
         let _g = crate::kill_switch::test_guard();
@@ -688,9 +688,9 @@ mod tests {
 
         let mut cmd = speech_command(if cfg!(windows) { "cmd" } else { "sh" });
         if cfg!(windows) {
-            cmd.arg("/c").arg("echo").arg("%MILO_VOICE_ENV_CANARY%");
+            cmd.arg("/c").arg("echo").arg("%CODE_VOICE_ENV_CANARY%");
         } else {
-            cmd.arg("-c").arg("echo $MILO_VOICE_ENV_CANARY");
+            cmd.arg("-c").arg("echo $CODE_VOICE_ENV_CANARY");
         }
         let out = cmd.output().await.expect("the child runs");
         std::env::remove_var(CANARY);

@@ -176,7 +176,7 @@
      "server.connect": "Connect",
      "chat.drop_hint": "You can also drop files straight into the chat.",
    },
-   de: {
+    de: {
      "nav.new_chat": "Neuer Chat",
      "nav.chat": "Chat",
      "nav.models": "Modelle",
@@ -328,53 +328,7 @@
      "server.args": "Argumente (je Zeile eins)",
      "server.env": "Umgebung (KEY=WERT je Zeile)",
      "server.connect": "Verbinden",
-     "chat.drop_hint": "Du kannst Dateien auch direkt in den Chat ziehen.",
-   },
-
-    "auth.welcome": "Willkommen bei code",
-    "auth.note": "Melde dich an, um Credits zu kaufen, deinen Namen zu speichern und Geräte zu verknüpfen.",
-    "auth.tab_login": "Anmelden",
-    "auth.tab_register": "Registrieren",
-    "auth.email": "E-Mail",
-    "auth.password": "Passwort",
-    "auth.name": "Dein Name",
-    "auth.login_btn": "Anmelden",
-    "auth.register_btn": "Konto erstellen",
-    "auth.cancel": "Abbrechen",
-    "auth.or": "oder direkt mit",
-    "auth.terms": "Mit dem Fortfahren stimmst du den Nutzungsbedingungen und der Datenschutzerklärung zu.",
-
-    "settings.title": "Einstellungen",
-    "settings.memory": "Globales Gedächtnis",
-    "settings.memory_desc": "Hier gespeicherte Erinnerungen gelten für alle Agenten und Projekte.",
-    "settings.memory_placeholder": "Erinnerung hinzufügen...",
-    "settings.save": "Speichern",
-    "settings.cancel": "Abbrechen",
-
-    "billing.title": "Abrechnung",
-    "billing.credits": "Credits",
-    "billing.subscriptions": "Abos",
-    "billing.free_tier": "Free",
-    "billing.tier_pro": "Pro",
-    "billing.tier_team": "Team",
-    "billing.tier_business": "Business",
-    "billing.tier_enterprise": "Enterprise",
-    "billing.tier_enterprise_plus": "Enterprise+",
-    "billing.daily_limit": "Tägliches Limit",
-    "billing.usage": "Nutzung",
-    "billing.upgrade": "Upgrade",
-    "billing.manage": "Abo verwalten",
-
-    "error.generic": "Ein Fehler ist aufgetreten",
-    "error.network": "Netzwerkfehler",
-    "error.auth_required": "Anmeldung erforderlich",
-
-    "common.ok": "OK",
-    "common.cancel": "Abbrechen",
-    "common.save": "Speichern",
-    "common.close": "Schließen",
-    "common.loading": "Lädt...",
-    "common.retry": "Erneut versuchen",
+    "chat.drop_hint": "Du kannst Dateien auch direkt in den Chat ziehen.",
   },
   es: {
     "nav.new_chat": "Nuevo chat",
@@ -489,7 +443,7 @@
     "common.loading": "Cargando...",
     "common.retry": "Reintentar",
   },
-  fr: {
+    fr: {
     "nav.new_chat": "Nouveau chat",
     "nav.chat": "Chat",
     "nav.studios": "code Studios",
@@ -602,7 +556,7 @@
     "common.loading": "Chargement...",
     "common.retry": "Réessayer",
   },
-pt: {
+    pt: {
     "nav.new_chat": "Novo chat",
     "nav.chat": "Chat",
     "nav.studios": "code Studios",
@@ -751,7 +705,7 @@ pt: {
     "common.loading": "Loading...",
     "common.retry": "Retry",
   },
-  ja: {
+    ja: {
     "nav.new_chat": "新しいチャット",
     "nav.chat": "チャット",
     "nav.studios": "code Studios",

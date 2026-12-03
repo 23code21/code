@@ -56,12 +56,12 @@ use crate::model_fabric::error::{FabricError, FabricResult};
 ///   * DeepSeek also documents `https://api.deepseek.com/v1` as the
 ///     OpenAI-compatible base. `crate::llm` defaults to that form
 ///     (`llm::DEFAULT_DEEPSEEK_URL`) and `.env.example` documents it
-///     for `MILO_DEEPSEEK_BASE_URL`.
+///     for `CODE_DEEPSEEK_BASE_URL`.
 ///
 /// Both forms are therefore correct, which is why the two layers may
 /// differ without either being wrong. What is genuinely configurable
 /// is the base, and it is configurable end to end:
-/// `MILO_DEEPSEEK_BASE_URL` → `bootstrap::env_keys::DEEPSEEK_BASE_URL`
+/// `CODE_DEEPSEEK_BASE_URL` → `bootstrap::env_keys::DEEPSEEK_BASE_URL`
 /// → `FabricConfig::with_deepseek_base_url` → `with_base_url` below.
 /// The operator-facing default is the provider-native form; a
 /// self-hosted proxy or the `/v1` form is a one-variable change.
@@ -124,7 +124,7 @@ impl DeepSeekAdapter {
     }
 
     /// Override the request timeout (e.g. from
-    /// `MILO_DEEPSEEK_TIMEOUT_SECS`). Clamped into
+    /// `CODE_DEEPSEEK_TIMEOUT_SECS`). Clamped into
     /// `[1, MAX_REQUEST_TIMEOUT_SECS]`; the stored value always
     /// mirrors the rebuilt client.
     pub fn with_request_timeout(mut self, secs: u64) -> Result<Self> {
@@ -414,7 +414,7 @@ mod tests {
     }
 
     /// The `/v1` form documented in `.env.example` — used by
-    /// `crate::llm` and settable through `MILO_DEEPSEEK_BASE_URL` —
+    /// `crate::llm` and settable through `CODE_DEEPSEEK_BASE_URL` —
     /// must resolve to the compatible endpoint, not to a doubled or
     /// mangled path.
     #[test]

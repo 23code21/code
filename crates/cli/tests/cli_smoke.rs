@@ -1,22 +1,22 @@
 //! CLI smoke tests.
 //!
-//! Tests the compiled `milo` binary as a black box. Every assertion
+//! Tests the compiled `code` binary as a black box. Every assertion
 //! is about what a user sees: exit codes, stdout/stderr separation,
 //! JSON mode, dry-run interception, and error paths.
 //!
 //! Run with:
 //!
-//!     cargo test -p milo-cli --test cli_smoke
+//!     cargo test -p code-cli --test cli_smoke
 //!
 //! Fast tests run by default. Four slow tests — the full Phase-1
 //! exit gate and the hermetic E2E proof — are `#[ignore]`-marked.
 //! CI runs them explicitly:
 //!
-//!     cargo test -p milo-cli --test cli_smoke -- --include-ignored
+//!     cargo test -p code-cli --test cli_smoke -- --include-ignored
 //!
-//! The binary path comes from Cargo's `CARGO_BIN_EXE_milo` env var,
+//! The binary path comes from Cargo's `CARGO_BIN_EXE_code` env var,
 //! which Cargo sets for integration tests of a crate that produces a
-//! binary named `milo`. This avoids any dependency on the working
+//! binary named `code`. This avoids any dependency on the working
 //! directory or on `PATH`.
 //!
 //! Every subprocess call runs under a wall-clock timeout. A hang
@@ -56,7 +56,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// `CARGO_BIN_EXE_<name>` is set by Cargo for every integration test
 /// in a crate that produces a binary called `<name>`. The env var is
 /// a `&'static str` at compile time, so it cannot fail at runtime.
-const BIN: &str = env!("CARGO_BIN_EXE_milo");
+const BIN: &str = env!("CARGO_BIN_EXE_code");
 
 /// Exit codes, matching the CLI's documented convention.
 const EXIT_OK: i32 = 0;
@@ -116,7 +116,7 @@ fn scratch(tag: &str) -> PathBuf {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let dir = std::env::temp_dir().join(format!(
-        "milo-cli-smoke-{tag}-{}-{nanos}",
+        "code-cli-smoke-{tag}-{}-{nanos}",
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).expect("create scratch directory");
@@ -232,7 +232,7 @@ fn help_exits_zero() {
     let out = run(&["--help"], FAST_TIMEOUT);
     assert!(out.success(), "`--help` must exit 0:\n{}", out.report());
     assert!(
-        out.stdout.contains("milo") || out.stdout.contains("Milo"),
+        out.stdout.contains("code") || out.stdout.contains("Code"),
         "help output must mention the binary name:\n{}",
         out.report()
     );
@@ -273,7 +273,7 @@ fn version_prints_a_line_and_exits_zero() {
     let out = run(&["version"], FAST_TIMEOUT);
     assert!(out.success(), "`version` must exit 0:\n{}", out.report());
     assert!(
-        out.stdout.contains("milo"),
+        out.stdout.contains("code"),
         "version output must mention the binary name:\n{}",
         out.report()
     );
@@ -300,7 +300,7 @@ fn version_json_is_valid_json() {
     );
     assert_eq!(
         v["binary"].as_str().unwrap_or(""),
-        "milo",
+        "code",
         "JSON version output must name the binary:\n{}",
         out.report()
     );
@@ -496,7 +496,7 @@ fn status_rejects_a_missing_root() {
     // CLI must refuse rather than silently fall back to the current
     // directory.
     let missing = std::env::temp_dir().join(format!(
-        "milo-cli-smoke-missing-{}-{}",
+        "code-cli-smoke-missing-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -526,7 +526,7 @@ fn status_rejects_a_missing_root() {
 // build`. They are `#[ignore]`-marked so the default `cargo test`
 // stays fast. CI runs them explicitly:
 //
-//     cargo test -p milo-cli --test cli_smoke -- --include-ignored
+//     cargo test -p code-cli --test cli_smoke -- --include-ignored
 //
 // The `status` tests above already prove that a kernel can be
 // booted and that a command surface can produce structured output.
@@ -675,7 +675,7 @@ fn cli_does_not_write_to_stdout_on_dry_run_of_a_bad_root() {
     // is the assertion that catches a `println!` placed before a
     // validation step.
     let missing = std::env::temp_dir().join(format!(
-        "milo-cli-smoke-badroot-{}-{}",
+        "code-cli-smoke-badroot-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -700,3 +700,4 @@ fn cli_does_not_write_to_stdout_on_dry_run_of_a_bad_root() {
         out.report()
     );
 }
+

@@ -84,16 +84,16 @@ pub fn duration_tolerance(expected: f64, _actual: f64) -> f64 {
 
 /// Locate `ffmpeg`.
 ///
-/// `MILO_FFMPEG` wins when set, so an operator with the binaries somewhere
+/// `CODE_FFMPEG` wins when set, so an operator with the binaries somewhere
 /// unusual is not forced to edit PATH. Otherwise PATH is consulted. A
 /// missing binary is `None`, never a panic and never a guess.
 pub fn find_ffmpeg() -> Option<PathBuf> {
-    find_tool("MILO_FFMPEG", "ffmpeg")
+    find_tool("CODE_FFMPEG", "ffmpeg")
 }
 
 /// Locate `ffprobe`.
 pub fn find_ffprobe() -> Option<PathBuf> {
-    find_tool("MILO_FFPROBE", "ffprobe")
+    find_tool("CODE_FFPROBE", "ffprobe")
 }
 
 fn find_tool(env_var: &str, name: &str) -> Option<PathBuf> {
@@ -147,7 +147,7 @@ impl Toolchain {
             (None, None) => Some(
                 "Neither ffmpeg nor ffprobe is on the path on this machine. \
                  The edit list and the settings are ready, but the film cannot be rendered. \
-                 Point MILO_FFMPEG and MILO_FFPROBE at the programs or add ffmpeg \
+                 Point CODE_FFMPEG and CODE_FFPROBE at the programs or add ffmpeg \
                  to the path."
                     .into(),
             ),

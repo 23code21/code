@@ -3,15 +3,15 @@
 // not.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 // Smoke test for the persistence layer.
-use milo_core::crypto::random_salt;
-use milo_core::crypto::Vault;
-use milo_core::db::Db;
+use code_core::crypto::random_salt;
+use code_core::crypto::Vault;
+use code_core::db::Db;
 use tempfile::tempdir;
 
 #[tokio::test]
 async fn end_to_end() {
     let dir = tempdir().unwrap();
-    let db_path = dir.path().join("milo.db");
+    let db_path = dir.path().join("code.db");
     let db = Db::open(&db_path).await.unwrap();
 
     let salt = random_salt();
@@ -46,3 +46,4 @@ async fn end_to_end() {
 
     db.close().await;
 }
+

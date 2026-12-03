@@ -20,7 +20,7 @@
 // two definitions that can disagree, each correct on its own, with
 // nothing to make them agree. The desktop's DeepSeek arm and the
 // CLI's had already drifted — different timeout handling, different
-// drift warnings, different treatment of `MILO_DEEPSEEK_BASE_URL`.
+// drift warnings, different treatment of `CODE_DEEPSEEK_BASE_URL`.
 //
 // ## What this file is
 //
@@ -283,7 +283,7 @@ pub struct MapEnv {
 
 /// Renders variable NAMES only, never their values.
 ///
-/// This type holds `MILO_*_KEY` values verbatim, which is the whole
+/// This type holds `CODE_*_KEY` values verbatim, which is the whole
 /// point of injecting it — so a derived `Debug` would print a
 /// credential into any failing assertion or panic message. The names
 /// are what a reader needs to know ("the key var was set, the base URL
@@ -350,10 +350,10 @@ fn read(env: &dyn EnvSource, key: &str) -> Option<String> {
 
 /// Read one operator-registered open-source model from the environment.
 ///
-/// Variables are `MILO_OPEN_MODEL_{n}_{NAME|BASE_URL|MODEL|KEY}`. All
+/// Variables are `CODE_OPEN_MODEL_{n}_{NAME|BASE_URL|MODEL|KEY}`. All
 /// four must be present (KEY may be empty for loopback endpoints).
 fn read_custom_model(env: &dyn EnvSource, n: usize) -> Option<CustomModel> {
-    let prefix = format!("MILO_OPEN_MODEL_{n}");
+    let prefix = format!("CODE_OPEN_MODEL_{n}");
     let name = optional(env, &format!("{prefix}_NAME"))?;
     let base_url = optional(env, &format!("{prefix}_BASE_URL"))?;
     let model = optional(env, &format!("{prefix}_MODEL"))?;
@@ -366,7 +366,7 @@ fn read_custom_model(env: &dyn EnvSource, n: usize) -> Option<CustomModel> {
     })
 }
 
-/// Read every `MILO_OPEN_MODEL_{n}_*` custom model, in ascending `n`.
+/// Read every `CODE_OPEN_MODEL_{n}_*` custom model, in ascending `n`.
 fn read_custom_models(env: &dyn EnvSource) -> Vec<CustomModel> {
     let mut out = Vec::new();
     for n in 1..=MAX_CUSTOM_MODELS {
@@ -377,7 +377,7 @@ fn read_custom_models(env: &dyn EnvSource) -> Vec<CustomModel> {
                 // but not 2 gets a clear, predictable prefix.
                 if n > 1 {
                     tracing::warn!(
-                        "MILO_OPEN_MODEL_{n} is incomplete; stopping custom-model scan"
+                        "CODE_OPEN_MODEL_{n} is incomplete; stopping custom-model scan"
                     );
                 }
                 break;
@@ -396,11 +396,11 @@ pub fn bind_custom(
     timeout_secs: u64,
 ) -> Result<Provider> {
     let keys = CanonicalKeys::new().with_custom_model(&cm.name, &cm.base_url, &cm.model, &cm.key);
-    bind(&keys, model_id, timeout_secs, "MILO_OPEN_MODEL_KEY", "MILO_OPEN_MODEL_MODEL")
+    bind(&keys, model_id, timeout_secs, "CODE_OPEN_MODEL_KEY", "CODE_OPEN_MODEL_MODEL")
 }
 
 /// Look up one registered open-source model by id from the environment.
-/// Returns `None` when no `MILO_OPEN_MODEL_{n}_*` entry declares that
+/// Returns `None` when no `CODE_OPEN_MODEL_{n}_*` entry declares that
 /// model id. Used by the desktop to resolve a user's selection at
 /// bundle-build time.
 pub fn find_custom_model_env(env: &dyn EnvSource, model_id: &str) -> Option<CustomModel> {
@@ -429,7 +429,7 @@ fn require_key(env: &dyn EnvSource, key: &str) -> Result<String> {
 
 /// Read an optional value, treating blank as unset.
 ///
-/// An operator who exports `MILO_SPARK_BASE_URL=` means "use the
+/// An operator who exports `CODE_SPARK_BASE_URL=` means "use the
 /// default", not "connect to the empty host". Treating the blank as a
 /// value here produced an adapter error with no useful context.
 fn optional(env: &dyn EnvSource, key: &str) -> Option<String> {
@@ -506,30 +506,30 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
         // its own wire proof; until it exists, pretending otherwise
         // here would be a lie in the one place that must not lie.
         ProviderChoice::Local => {
-            let base = optional(env, "MILO_OLLAMA_URL")
+            let base = optional(env, "CODE_OLLAMA_URL")
                 .unwrap_or_else(|| crate::llm::DEFAULT_OLLAMA_URL.to_string());
-            let model = optional(env, "MILO_OLLAMA_MODEL")
+            let model = optional(env, "CODE_OLLAMA_MODEL")
                 .unwrap_or_else(|| crate::llm::DEFAULT_OLLAMA_MODEL.to_string());
             Ok(Provider::ollama_with(base, model))
         }
 
         ProviderChoice::Turbo => {
-            let key = require_key(env, "MILO_DEEPSEEK_KEY")?;
-            let model = optional(env, "MILO_DEEPSEEK_MODEL")
+            let key = require_key(env, "CODE_DEEPSEEK_KEY")?;
+            let model = optional(env, "CODE_DEEPSEEK_MODEL")
                 .unwrap_or_else(|| crate::llm::DEFAULT_DEEPSEEK_MODEL.to_string());
 
             let mut keys = keys_with_custom(CanonicalKeys::new()
                 .with_deepseek_key(&key)
                 .with_deepseek_model(&model));
-            // `MILO_DEEPSEEK_BASE_URL` is the documented name;
-            // `MILO_DEEPSEEK_URL` is the legacy desktop-only spelling
+            // `CODE_DEEPSEEK_BASE_URL` is the documented name;
+            // `CODE_DEEPSEEK_URL` is the legacy desktop-only spelling
             // and still works, with one warning so it can be migrated.
-            let base = match optional(env, "MILO_DEEPSEEK_BASE_URL") {
+            let base = match optional(env, "CODE_DEEPSEEK_BASE_URL") {
                 Some(b) => Some(b),
-                None => match optional(env, "MILO_DEEPSEEK_URL") {
+                None => match optional(env, "CODE_DEEPSEEK_URL") {
                     Some(b) => {
                         tracing::warn!(
-                            "MILO_DEEPSEEK_URL is legacy; the same value is honored — migrate to MILO_DEEPSEEK_BASE_URL"
+                            "CODE_DEEPSEEK_URL is legacy; the same value is honored — migrate to CODE_DEEPSEEK_BASE_URL"
                         );
                         Some(b)
                     }
@@ -540,21 +540,21 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
                 keys = keys.with_deepseek_base_url(b);
             }
 
-            let timeout = resolve_timeout(env, "MILO_DEEPSEEK_TIMEOUT_SECS");
+            let timeout = resolve_timeout(env, "CODE_DEEPSEEK_TIMEOUT_SECS");
             bind(
                 &keys,
                 &ModelId::new(&model),
                 timeout,
-                "MILO_DEEPSEEK_KEY",
-                "MILO_DEEPSEEK_MODEL",
+                "CODE_DEEPSEEK_KEY",
+                "CODE_DEEPSEEK_MODEL",
             )
         }
 
         ProviderChoice::Moonshot => {
-            let key = require_key(env, "MILO_MOONSHOT_KEY")?;
-            let base = optional(env, "MILO_MOONSHOT_BASE_URL")
+            let key = require_key(env, "CODE_MOONSHOT_KEY")?;
+            let base = optional(env, "CODE_MOONSHOT_BASE_URL")
                 .unwrap_or_else(|| crate::model_fabric::DEFAULT_MOONSHOT_BASE_URL.to_string());
-            let model = optional(env, "MILO_MOONSHOT_MODEL")
+            let model = optional(env, "CODE_MOONSHOT_MODEL")
                 .unwrap_or_else(|| crate::model_fabric::DEFAULT_MOONSHOT_MODEL_ID.to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_moonshot_key(key)
@@ -563,17 +563,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_MOONSHOT_TIMEOUT_SECS"),
-                "MILO_MOONSHOT_KEY",
-                "MILO_MOONSHOT_MODEL",
+                resolve_timeout(env, "CODE_MOONSHOT_TIMEOUT_SECS"),
+                "CODE_MOONSHOT_KEY",
+                "CODE_MOONSHOT_MODEL",
             )
         }
 
         ProviderChoice::Spark => {
-            let key = require_key(env, "MILO_SPARK_KEY")?;
-            let base = optional(env, "MILO_SPARK_BASE_URL")
+            let key = require_key(env, "CODE_SPARK_KEY")?;
+            let base = optional(env, "CODE_SPARK_BASE_URL")
                 .unwrap_or_else(|| crate::llm::DEFAULT_SPARK_URL.to_string());
-            let model = optional(env, "MILO_SPARK_MODEL")
+            let model = optional(env, "CODE_SPARK_MODEL")
                 .unwrap_or_else(|| crate::model_fabric::DEFAULT_SPARK_MODEL_ID.to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_spark_key(key)
@@ -582,24 +582,24 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_SPARK_TIMEOUT_SECS"),
-                "MILO_SPARK_KEY",
-                "MILO_SPARK_MODEL",
+                resolve_timeout(env, "CODE_SPARK_TIMEOUT_SECS"),
+                "CODE_SPARK_KEY",
+                "CODE_SPARK_MODEL",
             )
         }
 
         ProviderChoice::Free => {
-            let base = optional(env, "MILO_FREE_MODEL_BASE_URL")
+            let base = optional(env, "CODE_FREE_MODEL_BASE_URL")
                 .unwrap_or_else(|| crate::llm::DEFAULT_FREE_MODEL_URL.to_string());
-            let model = optional(env, "MILO_FREE_MODEL")
+            let model = optional(env, "CODE_FREE_MODEL")
                 .unwrap_or_else(|| crate::llm::DEFAULT_FREE_MODEL.to_string());
-            let key = read(env, "MILO_FREE_MODEL_KEY").unwrap_or_default();
+            let key = read(env, "CODE_FREE_MODEL_KEY").unwrap_or_default();
             // Refuse here with the two variable names the operator
             // needs, rather than letting the adapter refuse with
             // "api key must be non-empty for non-loopback endpoints".
             if key.trim().is_empty() && !is_loopback(&base) {
                 return Err(anyhow!(
-                    "MILO_FREE_MODEL_KEY is empty and MILO_FREE_MODEL_BASE_URL ({base}) is not \
+                    "CODE_FREE_MODEL_KEY is empty and CODE_FREE_MODEL_BASE_URL ({base}) is not \
                      a loopback address; refusing to dial a cloud host without credentials"
                 ));
             }
@@ -610,9 +610,9 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_FREE_MODEL_TIMEOUT_SECS"),
-                "MILO_FREE_MODEL_KEY",
-                "MILO_FREE_MODEL",
+                resolve_timeout(env, "CODE_FREE_MODEL_TIMEOUT_SECS"),
+                "CODE_FREE_MODEL_KEY",
+                "CODE_FREE_MODEL",
             )
         }
 
@@ -623,10 +623,10 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
         // published shape allows it; none are live-tested.
 
         ProviderChoice::OpenCodeZen => {
-            let key = require_key(env, "MILO_OPENCODE_ZEN_KEY")?;
-            let base = optional(env, "MILO_OPENCODE_ZEN_BASE_URL")
+            let key = require_key(env, "CODE_OPENCODE_ZEN_KEY")?;
+            let base = optional(env, "CODE_OPENCODE_ZEN_BASE_URL")
                 .unwrap_or_else(|| "https://api.opencode.com/v1".to_string());
-            let model = optional(env, "MILO_OPENCODE_ZEN_MODEL")
+            let model = optional(env, "CODE_OPENCODE_ZEN_MODEL")
                 .unwrap_or_else(|| "open-code-zen".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_opencode_zen_key(key)
@@ -635,17 +635,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_OPENCODE_ZEN_TIMEOUT_SECS"),
-                "MILO_OPENCODE_ZEN_KEY",
-                "MILO_OPENCODE_ZEN_MODEL",
+                resolve_timeout(env, "CODE_OPENCODE_ZEN_TIMEOUT_SECS"),
+                "CODE_OPENCODE_ZEN_KEY",
+                "CODE_OPENCODE_ZEN_MODEL",
             )
         }
 
         ProviderChoice::OpenRouter => {
-            let key = require_key(env, "MILO_OPENROUTER_KEY")?;
-            let base = optional(env, "MILO_OPENROUTER_BASE_URL")
+            let key = require_key(env, "CODE_OPENROUTER_KEY")?;
+            let base = optional(env, "CODE_OPENROUTER_BASE_URL")
                 .unwrap_or_else(|| "https://openrouter.ai/api/v1".to_string());
-            let model = optional(env, "MILO_OPENROUTER_MODEL")
+            let model = optional(env, "CODE_OPENROUTER_MODEL")
                 .unwrap_or_else(|| "openrouter-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_openrouter_key(key)
@@ -654,17 +654,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_OPENROUTER_TIMEOUT_SECS"),
-                "MILO_OPENROUTER_KEY",
-                "MILO_OPENROUTER_MODEL",
+                resolve_timeout(env, "CODE_OPENROUTER_TIMEOUT_SECS"),
+                "CODE_OPENROUTER_KEY",
+                "CODE_OPENROUTER_MODEL",
             )
         }
 
         ProviderChoice::GoogleAI => {
-            let key = require_key(env, "MILO_GOOGLE_AI_KEY")?;
-            let base = optional(env, "MILO_GOOGLE_AI_BASE_URL")
+            let key = require_key(env, "CODE_GOOGLE_AI_KEY")?;
+            let base = optional(env, "CODE_GOOGLE_AI_BASE_URL")
                 .unwrap_or_else(|| "https://generativelanguage.googleapis.com/v1beta".to_string());
-            let model = optional(env, "MILO_GOOGLE_AI_MODEL")
+            let model = optional(env, "CODE_GOOGLE_AI_MODEL")
                 .unwrap_or_else(|| "google-ai-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_google_ai_key(key)
@@ -673,17 +673,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_GOOGLE_AI_TIMEOUT_SECS"),
-                "MILO_GOOGLE_AI_KEY",
-                "MILO_GOOGLE_AI_MODEL",
+                resolve_timeout(env, "CODE_GOOGLE_AI_TIMEOUT_SECS"),
+                "CODE_GOOGLE_AI_KEY",
+                "CODE_GOOGLE_AI_MODEL",
             )
         }
 
         ProviderChoice::Groq => {
-            let key = require_key(env, "MILO_GROQ_KEY")?;
-            let base = optional(env, "MILO_GROQ_BASE_URL")
+            let key = require_key(env, "CODE_GROQ_KEY")?;
+            let base = optional(env, "CODE_GROQ_BASE_URL")
                 .unwrap_or_else(|| "https://api.groq.com/openai/v1".to_string());
-            let model = optional(env, "MILO_GROQ_MODEL")
+            let model = optional(env, "CODE_GROQ_MODEL")
                 .unwrap_or_else(|| "groq-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_groq_key(key)
@@ -692,17 +692,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_GROQ_TIMEOUT_SECS"),
-                "MILO_GROQ_KEY",
-                "MILO_GROQ_MODEL",
+                resolve_timeout(env, "CODE_GROQ_TIMEOUT_SECS"),
+                "CODE_GROQ_KEY",
+                "CODE_GROQ_MODEL",
             )
         }
 
         ProviderChoice::Cloudflare => {
-            let key = require_key(env, "MILO_CLOUDFLARE_KEY")?;
-            let base = optional(env, "MILO_CLOUDFLARE_BASE_URL")
+            let key = require_key(env, "CODE_CLOUDFLARE_KEY")?;
+            let base = optional(env, "CODE_CLOUDFLARE_BASE_URL")
                 .unwrap_or_else(|| "https://api.cloudflare.com/client/v4/ai/v1".to_string());
-            let model = optional(env, "MILO_CLOUDFLARE_MODEL")
+            let model = optional(env, "CODE_CLOUDFLARE_MODEL")
                 .unwrap_or_else(|| "cloudflare-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_cloudflare_key(key)
@@ -711,17 +711,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_CLOUDFLARE_TIMEOUT_SECS"),
-                "MILO_CLOUDFLARE_KEY",
-                "MILO_CLOUDFLARE_MODEL",
+                resolve_timeout(env, "CODE_CLOUDFLARE_TIMEOUT_SECS"),
+                "CODE_CLOUDFLARE_KEY",
+                "CODE_CLOUDFLARE_MODEL",
             )
         }
 
         ProviderChoice::NVIDIANIM => {
-            let key = require_key(env, "MILO_NVIDIA_NIM_KEY")?;
-            let base = optional(env, "MILO_NVIDIA_NIM_BASE_URL")
+            let key = require_key(env, "CODE_NVIDIA_NIM_KEY")?;
+            let base = optional(env, "CODE_NVIDIA_NIM_BASE_URL")
                 .unwrap_or_else(|| "https://integrate.api.nvidia.com/v1".to_string());
-            let model = optional(env, "MILO_NVIDIA_NIM_MODEL")
+            let model = optional(env, "CODE_NVIDIA_NIM_MODEL")
                 .unwrap_or_else(|| "nvidia-nim-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_nvidia_nim_key(key)
@@ -730,17 +730,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_NVIDIA_NIM_TIMEOUT_SECS"),
-                "MILO_NVIDIA_NIM_KEY",
-                "MILO_NVIDIA_NIM_MODEL",
+                resolve_timeout(env, "CODE_NVIDIA_NIM_TIMEOUT_SECS"),
+                "CODE_NVIDIA_NIM_KEY",
+                "CODE_NVIDIA_NIM_MODEL",
             )
         }
 
         ProviderChoice::HuggingFace => {
-            let key = require_key(env, "MILO_HUGGINGFACE_KEY")?;
-            let base = optional(env, "MILO_HUGGINGFACE_BASE_URL")
+            let key = require_key(env, "CODE_HUGGINGFACE_KEY")?;
+            let base = optional(env, "CODE_HUGGINGFACE_BASE_URL")
                 .unwrap_or_else(|| "https://api-inference.huggingface.co/v1".to_string());
-            let model = optional(env, "MILO_HUGGINGFACE_MODEL")
+            let model = optional(env, "CODE_HUGGINGFACE_MODEL")
                 .unwrap_or_else(|| "huggingface-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_huggingface_key(key)
@@ -749,17 +749,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_HUGGINGFACE_TIMEOUT_SECS"),
-                "MILO_HUGGINGFACE_KEY",
-                "MILO_HUGGINGFACE_MODEL",
+                resolve_timeout(env, "CODE_HUGGINGFACE_TIMEOUT_SECS"),
+                "CODE_HUGGINGFACE_KEY",
+                "CODE_HUGGINGFACE_MODEL",
             )
         }
 
         ProviderChoice::SambaNova => {
-            let key = require_key(env, "MILO_SAMBANOVA_KEY")?;
-            let base = optional(env, "MILO_SAMBANOVA_BASE_URL")
+            let key = require_key(env, "CODE_SAMBANOVA_KEY")?;
+            let base = optional(env, "CODE_SAMBANOVA_BASE_URL")
                 .unwrap_or_else(|| "https://api.sambanova.ai/v1".to_string());
-            let model = optional(env, "MILO_SAMBANOVA_MODEL")
+            let model = optional(env, "CODE_SAMBANOVA_MODEL")
                 .unwrap_or_else(|| "sambanova-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_sambanova_key(key)
@@ -768,17 +768,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_SAMBANOVA_TIMEOUT_SECS"),
-                "MILO_SAMBANOVA_KEY",
-                "MILO_SAMBANOVA_MODEL",
+                resolve_timeout(env, "CODE_SAMBANOVA_TIMEOUT_SECS"),
+                "CODE_SAMBANOVA_KEY",
+                "CODE_SAMBANOVA_MODEL",
             )
         }
 
         ProviderChoice::Mistral => {
-            let key = require_key(env, "MILO_MISTRAL_KEY")?;
-            let base = optional(env, "MILO_MISTRAL_BASE_URL")
+            let key = require_key(env, "CODE_MISTRAL_KEY")?;
+            let base = optional(env, "CODE_MISTRAL_BASE_URL")
                 .unwrap_or_else(|| "https://api.mistral.ai/v1".to_string());
-            let model = optional(env, "MILO_MISTRAL_MODEL")
+            let model = optional(env, "CODE_MISTRAL_MODEL")
                 .unwrap_or_else(|| "mistral-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_mistral_key(key)
@@ -787,17 +787,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_MISTRAL_TIMEOUT_SECS"),
-                "MILO_MISTRAL_KEY",
-                "MILO_MISTRAL_MODEL",
+                resolve_timeout(env, "CODE_MISTRAL_TIMEOUT_SECS"),
+                "CODE_MISTRAL_KEY",
+                "CODE_MISTRAL_MODEL",
             )
         }
 
         ProviderChoice::ZAI => {
-            let key = require_key(env, "MILO_Z_AI_KEY")?;
-            let base = optional(env, "MILO_Z_AI_BASE_URL")
+            let key = require_key(env, "CODE_Z_AI_KEY")?;
+            let base = optional(env, "CODE_Z_AI_BASE_URL")
                 .unwrap_or_else(|| "https://api.z.ai/v1".to_string());
-            let model = optional(env, "MILO_Z_AI_MODEL")
+            let model = optional(env, "CODE_Z_AI_MODEL")
                 .unwrap_or_else(|| "z-ai-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_z_ai_key(key)
@@ -806,17 +806,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_Z_AI_TIMEOUT_SECS"),
-                "MILO_Z_AI_KEY",
-                "MILO_Z_AI_MODEL",
+                resolve_timeout(env, "CODE_Z_AI_TIMEOUT_SECS"),
+                "CODE_Z_AI_KEY",
+                "CODE_Z_AI_MODEL",
             )
         }
 
         ProviderChoice::MiniMax => {
-            let key = require_key(env, "MILO_MINIMAX_KEY")?;
-            let base = optional(env, "MILO_MINIMAX_BASE_URL")
+            let key = require_key(env, "CODE_MINIMAX_KEY")?;
+            let base = optional(env, "CODE_MINIMAX_BASE_URL")
                 .unwrap_or_else(|| "https://api.minimaxi.com/v1".to_string());
-            let model = optional(env, "MILO_MINIMAX_MODEL")
+            let model = optional(env, "CODE_MINIMAX_MODEL")
                 .unwrap_or_else(|| "minimax-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_minimax_key(key)
@@ -825,17 +825,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_MINIMAX_TIMEOUT_SECS"),
-                "MILO_MINIMAX_KEY",
-                "MILO_MINIMAX_MODEL",
+                resolve_timeout(env, "CODE_MINIMAX_TIMEOUT_SECS"),
+                "CODE_MINIMAX_KEY",
+                "CODE_MINIMAX_MODEL",
             )
         }
 
         ProviderChoice::DeepInfra => {
-            let key = require_key(env, "MILO_DEEPINFRA_KEY")?;
-            let base = optional(env, "MILO_DEEPINFRA_BASE_URL")
+            let key = require_key(env, "CODE_DEEPINFRA_KEY")?;
+            let base = optional(env, "CODE_DEEPINFRA_BASE_URL")
                 .unwrap_or_else(|| "https://api.deepinfra.com/v1/openai".to_string());
-            let model = optional(env, "MILO_DEEPINFRA_MODEL")
+            let model = optional(env, "CODE_DEEPINFRA_MODEL")
                 .unwrap_or_else(|| "deepinfra-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_deepinfra_key(key)
@@ -844,17 +844,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_DEEPINFRA_TIMEOUT_SECS"),
-                "MILO_DEEPINFRA_KEY",
-                "MILO_DEEPINFRA_MODEL",
+                resolve_timeout(env, "CODE_DEEPINFRA_TIMEOUT_SECS"),
+                "CODE_DEEPINFRA_KEY",
+                "CODE_DEEPINFRA_MODEL",
             )
         }
 
         ProviderChoice::Cerebras => {
-            let key = require_key(env, "MILO_CEREBRAS_KEY")?;
-            let base = optional(env, "MILO_CEREBRAS_BASE_URL")
+            let key = require_key(env, "CODE_CEREBRAS_KEY")?;
+            let base = optional(env, "CODE_CEREBRAS_BASE_URL")
                 .unwrap_or_else(|| "https://api.cerebras.ai/v1".to_string());
-            let model = optional(env, "MILO_CEREBRAS_MODEL")
+            let model = optional(env, "CODE_CEREBRAS_MODEL")
                 .unwrap_or_else(|| "cerebras-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_cerebras_key(key)
@@ -863,17 +863,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_CEREBRAS_TIMEOUT_SECS"),
-                "MILO_CEREBRAS_KEY",
-                "MILO_CEREBRAS_MODEL",
+                resolve_timeout(env, "CODE_CEREBRAS_TIMEOUT_SECS"),
+                "CODE_CEREBRAS_KEY",
+                "CODE_CEREBRAS_MODEL",
             )
         }
 
         ProviderChoice::TogetherAI => {
-            let key = require_key(env, "MILO_TOGETHER_AI_KEY")?;
-            let base = optional(env, "MILO_TOGETHER_AI_BASE_URL")
+            let key = require_key(env, "CODE_TOGETHER_AI_KEY")?;
+            let base = optional(env, "CODE_TOGETHER_AI_BASE_URL")
                 .unwrap_or_else(|| "https://api.together.xyz/v1".to_string());
-            let model = optional(env, "MILO_TOGETHER_AI_MODEL")
+            let model = optional(env, "CODE_TOGETHER_AI_MODEL")
                 .unwrap_or_else(|| "together-ai-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_together_ai_key(key)
@@ -882,17 +882,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_TOGETHER_AI_TIMEOUT_SECS"),
-                "MILO_TOGETHER_AI_KEY",
-                "MILO_TOGETHER_AI_MODEL",
+                resolve_timeout(env, "CODE_TOGETHER_AI_TIMEOUT_SECS"),
+                "CODE_TOGETHER_AI_KEY",
+                "CODE_TOGETHER_AI_MODEL",
             )
         }
 
         ProviderChoice::FireworksAI => {
-            let key = require_key(env, "MILO_FIREWORKS_AI_KEY")?;
-            let base = optional(env, "MILO_FIREWORKS_AI_BASE_URL")
+            let key = require_key(env, "CODE_FIREWORKS_AI_KEY")?;
+            let base = optional(env, "CODE_FIREWORKS_AI_BASE_URL")
                 .unwrap_or_else(|| "https://api.fireworks.ai/inference/v1".to_string());
-            let model = optional(env, "MILO_FIREWORKS_AI_MODEL")
+            let model = optional(env, "CODE_FIREWORKS_AI_MODEL")
                 .unwrap_or_else(|| "fireworks-ai-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_fireworks_ai_key(key)
@@ -901,17 +901,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_FIREWORKS_AI_TIMEOUT_SECS"),
-                "MILO_FIREWORKS_AI_KEY",
-                "MILO_FIREWORKS_AI_MODEL",
+                resolve_timeout(env, "CODE_FIREWORKS_AI_TIMEOUT_SECS"),
+                "CODE_FIREWORKS_AI_KEY",
+                "CODE_FIREWORKS_AI_MODEL",
             )
         }
 
         ProviderChoice::Nebius => {
-            let key = require_key(env, "MILO_NEBIUS_KEY")?;
-            let base = optional(env, "MILO_NEBIUS_BASE_URL")
+            let key = require_key(env, "CODE_NEBIUS_KEY")?;
+            let base = optional(env, "CODE_NEBIUS_BASE_URL")
                 .unwrap_or_else(|| "https://api.nebius.ai/v1".to_string());
-            let model = optional(env, "MILO_NEBIUS_MODEL")
+            let model = optional(env, "CODE_NEBIUS_MODEL")
                 .unwrap_or_else(|| "nebius-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_nebius_key(key)
@@ -920,17 +920,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_NEBIUS_TIMEOUT_SECS"),
-                "MILO_NEBIUS_KEY",
-                "MILO_NEBIUS_MODEL",
+                resolve_timeout(env, "CODE_NEBIUS_TIMEOUT_SECS"),
+                "CODE_NEBIUS_KEY",
+                "CODE_NEBIUS_MODEL",
             )
         }
 
         ProviderChoice::NovitaAI => {
-            let key = require_key(env, "MILO_NOVITA_AI_KEY")?;
-            let base = optional(env, "MILO_NOVITA_AI_BASE_URL")
+            let key = require_key(env, "CODE_NOVITA_AI_KEY")?;
+            let base = optional(env, "CODE_NOVITA_AI_BASE_URL")
                 .unwrap_or_else(|| "https://api.novita.ai/v3/openai".to_string());
-            let model = optional(env, "MILO_NOVITA_AI_MODEL")
+            let model = optional(env, "CODE_NOVITA_AI_MODEL")
                 .unwrap_or_else(|| "novita-ai-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_novita_ai_key(key)
@@ -939,17 +939,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_NOVITA_AI_TIMEOUT_SECS"),
-                "MILO_NOVITA_AI_KEY",
-                "MILO_NOVITA_AI_MODEL",
+                resolve_timeout(env, "CODE_NOVITA_AI_TIMEOUT_SECS"),
+                "CODE_NOVITA_AI_KEY",
+                "CODE_NOVITA_AI_MODEL",
             )
         }
 
         ProviderChoice::Replicate => {
-            let key = require_key(env, "MILO_REPLICATE_KEY")?;
-            let base = optional(env, "MILO_REPLICATE_BASE_URL")
+            let key = require_key(env, "CODE_REPLICATE_KEY")?;
+            let base = optional(env, "CODE_REPLICATE_BASE_URL")
                 .unwrap_or_else(|| "https://api.replicate.com/v1".to_string());
-            let model = optional(env, "MILO_REPLICATE_MODEL")
+            let model = optional(env, "CODE_REPLICATE_MODEL")
                 .unwrap_or_else(|| "replicate-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_replicate_key(key)
@@ -958,17 +958,17 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_REPLICATE_TIMEOUT_SECS"),
-                "MILO_REPLICATE_KEY",
-                "MILO_REPLICATE_MODEL",
+                resolve_timeout(env, "CODE_REPLICATE_TIMEOUT_SECS"),
+                "CODE_REPLICATE_KEY",
+                "CODE_REPLICATE_MODEL",
             )
         }
 
         ProviderChoice::LeptonAI => {
-            let key = require_key(env, "MILO_LEPTON_AI_KEY")?;
-            let base = optional(env, "MILO_LEPTON_AI_BASE_URL")
+            let key = require_key(env, "CODE_LEPTON_AI_KEY")?;
+            let base = optional(env, "CODE_LEPTON_AI_BASE_URL")
                 .unwrap_or_else(|| "https://api.lepton.ai/v1".to_string());
-            let model = optional(env, "MILO_LEPTON_AI_MODEL")
+            let model = optional(env, "CODE_LEPTON_AI_MODEL")
                 .unwrap_or_else(|| "lepton-ai-auto".to_string());
             let keys = keys_with_custom(CanonicalKeys::new()
                 .with_lepton_ai_key(key)
@@ -977,16 +977,16 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             bind(
                 &keys,
                 &ModelId::new(&model),
-                resolve_timeout(env, "MILO_LEPTON_AI_TIMEOUT_SECS"),
-                "MILO_LEPTON_AI_KEY",
-                "MILO_LEPTON_AI_MODEL",
+                resolve_timeout(env, "CODE_LEPTON_AI_TIMEOUT_SECS"),
+                "CODE_LEPTON_AI_KEY",
+                "CODE_LEPTON_AI_MODEL",
             )
         }
 
         ProviderChoice::Ollama => {
-            let base = optional(env, "MILO_OLLAMA_URL")
+            let base = optional(env, "CODE_OLLAMA_URL")
                 .unwrap_or_else(|| crate::llm::DEFAULT_OLLAMA_URL.to_string());
-            let model = optional(env, "MILO_OLLAMA_MODEL")
+            let model = optional(env, "CODE_OLLAMA_MODEL")
                 .unwrap_or_else(|| crate::llm::DEFAULT_OLLAMA_MODEL.to_string());
             Ok(Provider::ollama_with(base, model))
         }
@@ -1008,7 +1008,7 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
 ///      the drift fix: an unrecognised id can no longer be sent to a
 ///      provider on the strength of a string literal. The error lists
 ///      the ids that DO resolve, because a typo in
-///      `MILO_DEEPSEEK_MODEL` is the overwhelmingly common cause.
+///      `CODE_DEEPSEEK_MODEL` is the overwhelmingly common cause.
 ///   3. **Fabric inconsistency** — the registry knows the model but no
 ///      adapter was built for it (e.g. no credential). Kept separate
 ///      so a future change to the adapter builder surfaces here
@@ -1160,7 +1160,7 @@ mod tests {
         let missing =
             build_provider_with(ProviderChoice::Turbo, &env(&[])).expect_err("no key must refuse");
         let empty =
-            build_provider_with(ProviderChoice::Turbo, &env(&[("MILO_DEEPSEEK_KEY", "   ")]))
+            build_provider_with(ProviderChoice::Turbo, &env(&[("CODE_DEEPSEEK_KEY", "   ")]))
                 .expect_err("blank key must refuse");
         // The operator's fix differs for each, so the messages must.
         assert!(missing.to_string().contains("not set"), "{missing}");
@@ -1172,13 +1172,13 @@ mod tests {
         let err = build_provider_with(
             ProviderChoice::Turbo,
             &env(&[
-                ("MILO_DEEPSEEK_KEY", KEY),
-                ("MILO_DEEPSEEK_MODEL", "deepseek-v9-imaginary"),
+                ("CODE_DEEPSEEK_KEY", KEY),
+                ("CODE_DEEPSEEK_MODEL", "deepseek-v9-imaginary"),
             ]),
         )
         .expect_err("an unregistered model id must refuse, not be sent");
         let msg = err.to_string();
-        assert!(msg.contains("MILO_DEEPSEEK_MODEL"), "{msg}");
+        assert!(msg.contains("CODE_DEEPSEEK_MODEL"), "{msg}");
         // The hint is the whole point: a typo is the common cause.
         assert!(msg.contains("deepseek-chat"), "no known id offered: {msg}");
     }
@@ -1192,7 +1192,7 @@ mod tests {
         for model in ["deepseek-chat", "deepseek-reasoner"] {
             let p = build_provider_with(
                 ProviderChoice::Turbo,
-                &env(&[("MILO_DEEPSEEK_KEY", KEY), ("MILO_DEEPSEEK_MODEL", model)]),
+                &env(&[("CODE_DEEPSEEK_KEY", KEY), ("CODE_DEEPSEEK_MODEL", model)]),
             )
             .unwrap_or_else(|e| panic!("{model} must bind: {e}"));
             assert_eq!(p.model_label(), model);
@@ -1203,19 +1203,19 @@ mod tests {
     fn free_gateway_refuses_remote_without_a_key() {
         let err = build_provider_with(
             ProviderChoice::Free,
-            &env(&[("MILO_FREE_MODEL_BASE_URL", "https://gateway.example.com/v1")]),
+            &env(&[("CODE_FREE_MODEL_BASE_URL", "https://gateway.example.com/v1")]),
         )
         .expect_err("a cloud gateway with no key must refuse");
         let msg = err.to_string();
-        assert!(msg.contains("MILO_FREE_MODEL_KEY"), "{msg}");
-        assert!(msg.contains("MILO_FREE_MODEL_BASE_URL"), "{msg}");
+        assert!(msg.contains("CODE_FREE_MODEL_KEY"), "{msg}");
+        assert!(msg.contains("CODE_FREE_MODEL_BASE_URL"), "{msg}");
     }
 
     #[test]
     fn free_gateway_loopback_needs_no_key() {
         let p = build_provider_with(
             ProviderChoice::Free,
-            &env(&[("MILO_FREE_MODEL_BASE_URL", "http://127.0.0.1:11434/v1")]),
+            &env(&[("CODE_FREE_MODEL_BASE_URL", "http://127.0.0.1:11434/v1")]),
         )
         .expect("loopback needs no credential");
         assert_eq!(p.model_label(), crate::llm::DEFAULT_FREE_MODEL);
@@ -1223,11 +1223,11 @@ mod tests {
 
     #[test]
     fn blank_values_mean_default_not_empty_host() {
-        // `MILO_SPARK_BASE_URL=` must not produce an adapter aimed at
+        // `CODE_SPARK_BASE_URL=` must not produce an adapter aimed at
         // the empty host; it means "use the default".
         let p = build_provider_with(
             ProviderChoice::Spark,
-            &env(&[("MILO_SPARK_KEY", KEY), ("MILO_SPARK_BASE_URL", "   ")]),
+            &env(&[("CODE_SPARK_KEY", KEY), ("CODE_SPARK_BASE_URL", "   ")]),
         )
         .expect("blank base falls back to the default");
         assert_eq!(p.model_label(), crate::model_fabric::DEFAULT_SPARK_MODEL_ID);
@@ -1239,7 +1239,7 @@ mod tests {
         // to brick a run. The provider still builds.
         let p = build_provider_with(
             ProviderChoice::Spark,
-            &env(&[("MILO_SPARK_KEY", KEY), ("MILO_SPARK_TIMEOUT_SECS", "soon")]),
+            &env(&[("CODE_SPARK_KEY", KEY), ("CODE_SPARK_TIMEOUT_SECS", "soon")]),
         )
         .expect("a garbage timeout must not refuse the provider");
         assert_eq!(
@@ -1252,14 +1252,14 @@ mod tests {
     fn numeric_timeout_is_honoured_and_clamped() {
         let p = build_provider_with(
             ProviderChoice::Spark,
-            &env(&[("MILO_SPARK_KEY", KEY), ("MILO_SPARK_TIMEOUT_SECS", "30")]),
+            &env(&[("CODE_SPARK_KEY", KEY), ("CODE_SPARK_TIMEOUT_SECS", "30")]),
         )
         .expect("builds");
         assert_eq!(p.request_timeout(), std::time::Duration::from_secs(30));
 
         let p = build_provider_with(
             ProviderChoice::Spark,
-            &env(&[("MILO_SPARK_KEY", KEY), ("MILO_SPARK_TIMEOUT_SECS", "0")]),
+            &env(&[("CODE_SPARK_KEY", KEY), ("CODE_SPARK_TIMEOUT_SECS", "0")]),
         )
         .expect("zero clamps rather than producing a zero-timeout client");
         assert_eq!(p.request_timeout(), std::time::Duration::from_secs(1));
@@ -1270,8 +1270,8 @@ mod tests {
         let legacy = build_provider_with(
             ProviderChoice::Turbo,
             &env(&[
-                ("MILO_DEEPSEEK_KEY", KEY),
-                ("MILO_DEEPSEEK_URL", "https://proxy.example.com/v1"),
+                ("CODE_DEEPSEEK_KEY", KEY),
+                ("CODE_DEEPSEEK_URL", "https://proxy.example.com/v1"),
             ]),
         )
         .expect("the legacy variable still works");
@@ -1352,12 +1352,12 @@ mod tests {
     #[test]
     fn read_custom_models_stops_at_first_gap() {
         let e = env(&[
-            ("MILO_OPEN_MODEL_1_NAME", "My Model"),
-            ("MILO_OPEN_MODEL_1_BASE_URL", "http://127.0.0.1:8080/v1"),
-            ("MILO_OPEN_MODEL_1_MODEL", "my-model"),
-            ("MILO_OPEN_MODEL_1_KEY", "sk-local"),
+            ("CODE_OPEN_MODEL_1_NAME", "My Model"),
+            ("CODE_OPEN_MODEL_1_BASE_URL", "http://127.0.0.1:8080/v1"),
+            ("CODE_OPEN_MODEL_1_MODEL", "my-model"),
+            ("CODE_OPEN_MODEL_1_KEY", "sk-local"),
             // 2 is missing entirely; scan must stop at 1.
-            ("MILO_OPEN_MODEL_3_NAME", "Ignored"),
+            ("CODE_OPEN_MODEL_3_NAME", "Ignored"),
         ]);
         let models = read_custom_models(&e);
         assert_eq!(models.len(), 1);
@@ -1369,9 +1369,9 @@ mod tests {
     #[test]
     fn read_custom_models_empty_key_for_loopback_is_ok() {
         let e = env(&[
-            ("MILO_OPEN_MODEL_1_NAME", "Local Llama"),
-            ("MILO_OPEN_MODEL_1_BASE_URL", "http://127.0.0.1:11434/v1"),
-            ("MILO_OPEN_MODEL_1_MODEL", "llama-3.1-8b"),
+            ("CODE_OPEN_MODEL_1_NAME", "Local Llama"),
+            ("CODE_OPEN_MODEL_1_BASE_URL", "http://127.0.0.1:11434/v1"),
+            ("CODE_OPEN_MODEL_1_MODEL", "llama-3.1-8b"),
             // no KEY — fine for loopback
         ]);
         let models = read_custom_models(&e);
@@ -1382,12 +1382,12 @@ mod tests {
     #[test]
     fn find_custom_model_env_resolves_by_id() {
         let e = env(&[
-            ("MILO_OPEN_MODEL_1_NAME", "A"),
-            ("MILO_OPEN_MODEL_1_BASE_URL", "http://127.0.0.1:8080/v1"),
-            ("MILO_OPEN_MODEL_1_MODEL", "model-a"),
-            ("MILO_OPEN_MODEL_2_NAME", "B"),
-            ("MILO_OPEN_MODEL_2_BASE_URL", "http://127.0.0.1:8081/v1"),
-            ("MILO_OPEN_MODEL_2_MODEL", "model-b"),
+            ("CODE_OPEN_MODEL_1_NAME", "A"),
+            ("CODE_OPEN_MODEL_1_BASE_URL", "http://127.0.0.1:8080/v1"),
+            ("CODE_OPEN_MODEL_1_MODEL", "model-a"),
+            ("CODE_OPEN_MODEL_2_NAME", "B"),
+            ("CODE_OPEN_MODEL_2_BASE_URL", "http://127.0.0.1:8081/v1"),
+            ("CODE_OPEN_MODEL_2_MODEL", "model-b"),
         ]);
         let found = find_custom_model_env(&e, "model-b");
         assert!(found.is_some());
@@ -1409,12 +1409,12 @@ mod tests {
         let p = build_provider_with(
             ProviderChoice::Turbo,
             &env(&[
-                ("MILO_DEEPSEEK_KEY", KEY),
-                ("MILO_DEEPSEEK_MODEL", "deepseek-chat"),
-                ("MILO_OPEN_MODEL_1_NAME", &cm.name),
-                ("MILO_OPEN_MODEL_1_BASE_URL", &cm.base_url),
-                ("MILO_OPEN_MODEL_1_MODEL", &cm.model),
-                ("MILO_OPEN_MODEL_1_KEY", &cm.key),
+                ("CODE_DEEPSEEK_KEY", KEY),
+                ("CODE_DEEPSEEK_MODEL", "deepseek-chat"),
+                ("CODE_OPEN_MODEL_1_NAME", &cm.name),
+                ("CODE_OPEN_MODEL_1_BASE_URL", &cm.base_url),
+                ("CODE_OPEN_MODEL_1_MODEL", &cm.model),
+                ("CODE_OPEN_MODEL_1_KEY", &cm.key),
             ]),
         )
         .expect("deepseek provider builds");
@@ -1436,7 +1436,7 @@ mod tests {
             &cm.model,
             &cm.key,
         );
-        let err = bind(&keys, &ModelId::new("remote-open"), 60, "MILO_OPEN_MODEL_KEY", "MILO_OPEN_MODEL_MODEL")
+        let err = bind(&keys, &ModelId::new("remote-open"), 60, "CODE_OPEN_MODEL_KEY", "CODE_OPEN_MODEL_MODEL")
             .expect_err("remote endpoint without a key must refuse");
         assert!(err.to_string().contains("no adapter is bound for it"), "{err}");
     }

@@ -997,7 +997,7 @@ mod tests {
         // test from racing another one that reads or writes it.
         let _g = crate::kill_switch::test_guard();
         let dir = tempdir().unwrap();
-        std::env::set_var("MILO_TEST_LEAK_CANARY", "should-not-be-visible");
+        std::env::set_var("CODE_TEST_LEAK_CANARY", "should-not-be-visible");
         let mut runner = HookRunner::new(dir.path());
         runner
             .register(
@@ -1006,7 +1006,7 @@ mod tests {
                     command: "sh".into(),
                     args: vec![
                         "-c".into(),
-                        "echo ${MILO_TEST_LEAK_CANARY:-stripped}".into(),
+                        "echo ${CODE_TEST_LEAK_CANARY:-stripped}".into(),
                     ],
                     secrets: vec![],
                     timeout_secs: 5,
@@ -1014,7 +1014,7 @@ mod tests {
             )
             .unwrap();
         let out = runner.run(HookPoint::AfterWrite).await;
-        std::env::remove_var("MILO_TEST_LEAK_CANARY");
+        std::env::remove_var("CODE_TEST_LEAK_CANARY");
         if out[0].ok {
             assert!(
                 out[0].stdout.contains("stripped"),

@@ -136,7 +136,7 @@ const DANGEROUS_ENV: &[&str] = &[
 /// The spawn path previously *subtracted* `DANGEROUS_ENV` from the
 /// inherited environment. A blocklist is only as good as its
 /// enumeration: every host variable that is neither on the list nor
-/// credential-shaped by name — `MILO_DEEPSEEK_KEY`, a cloud token, an
+/// credential-shaped by name — `CODE_DEEPSEEK_KEY`, a cloud token, an
 /// `AWS_*` credential, a proxy password — was handed in full to a
 /// binary that the **workspace itself** names in `.mcp.json` /
 /// `.milo/mcp.json` (`McpConfig::load`, both files inside `root`).
@@ -1313,8 +1313,8 @@ mod tests {
     /// is the only builder the product uses.
     #[test]
     fn hardened_command_clears_ambient_environment() {
-        const SECRET: &str = "MILO_TEST_AMBIENT_SECRET_DO_NOT_LEAK";
-        const BENIGN: &str = "MILO_TEST_BENIGN_PATH_MARKER";
+        const SECRET: &str = "CODE_TEST_AMBIENT_SECRET_DO_NOT_LEAK";
+        const BENIGN: &str = "CODE_TEST_BENIGN_PATH_MARKER";
 
         // SAFETY of the test: both vars are unique to this test and
         // are removed again on every path out (the guard below).
@@ -1405,7 +1405,7 @@ mod tests {
     /// `hardened_command` this test FAILS.
     #[tokio::test]
     async fn spawned_mcp_child_does_not_receive_ambient_secret() {
-        const SECRET: &str = "MILO_E2E_AMBIENT_SECRET_DO_NOT_LEAK";
+        const SECRET: &str = "CODE_E2E_AMBIENT_SECRET_DO_NOT_LEAK";
 
         let _guard = EnvGuard::set(SECRET, "s3cr3t-e2e-value");
 

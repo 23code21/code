@@ -28,7 +28,7 @@
 // from OUTSIDE the crate, through the public surface a caller uses.
 //
 // It lives in `tests/` rather than in `src/` for a second reason: it
-// compiles `milo-core` as an external dependency, so `#[cfg(test)]`
+// compiles `code-core` as an external dependency, so `#[cfg(test)]`
 // helpers are invisible. Every assertion here runs against the real
 // public API with no test-only shims. That is what makes it evidence
 // rather than a restatement.
@@ -46,8 +46,8 @@
 //    recorded as such in STATUS.md rather than claimed here.
 // ============================================================================
 
-use milo_core::billing;
-use milo_core::metering::{Locality, MeterPolicy, MeterTarget, MeteringGate, NoChargeReason};
+use code_core::billing;
+use code_core::metering::{Locality, MeterPolicy, MeterTarget, MeteringGate, NoChargeReason};
 use std::path::Path;
 
 /// A provider the fabric registry prices. DeepSeek has builtin
@@ -86,7 +86,7 @@ fn policy() -> MeterPolicy {
 /// as "the ledger records exactly what `quote` says" instead of
 /// duplicating the quote formula and therefore agreeing with itself.
 fn settlement_charge_for_1_000_000_usd_micros() -> i64 {
-    milo_core::metering::quote(&MeterPolicy::default(), 1_000_000).gross_micros_eur as i64
+    code_core::metering::quote(&MeterPolicy::default(), 1_000_000).gross_micros_eur as i64
 }
 
 /// The credit the gate reserves for one default-policy run: the policy's
@@ -101,9 +101,9 @@ fn settlement_charge_for_1_000_000_usd_micros() -> i64 {
 /// 5400000 }` — a fixture that had quietly become a lie about its own
 /// arithmetic.
 fn worst_case_credit_micros() -> i64 {
-    milo_core::metering::quote(
+    code_core::metering::quote(
         &MeterPolicy::default(),
-        milo_core::metering::DEFAULT_RUN_CAP_MICROS_USD,
+        code_core::metering::DEFAULT_RUN_CAP_MICROS_USD,
     )
     .gross_micros_eur as i64
 }
@@ -186,7 +186,7 @@ async fn the_charge_can_be_recomputed_from_the_settlement_record() {
     // Recompute with the same inputs. If this ever diverges from what
     // was charged, a customer's dispute is unanswerable — so the test
     // asserts the arithmetic, not just that a charge happened.
-    let recomputed = milo_core::metering::quote(&p, s.quote.cost_micros_usd);
+    let recomputed = code_core::metering::quote(&p, s.quote.cost_micros_usd);
     assert_eq!(
         recomputed, s.quote,
         "the recorded quote must be reproducible from the policy"
@@ -224,7 +224,7 @@ async fn an_unaffordable_run_is_refused_and_costs_nothing() {
         .expect_err("a run that cannot reserve its worst case must be refused");
 
     assert!(
-        matches!(err, milo_core::metering::MeterError::Insufficient { .. }),
+        matches!(err, code_core::metering::MeterError::Insufficient { .. }),
         "the refusal must name the real reason, got {err:?}"
     );
     assert_eq!(err.charged_micros(), 0, "a refusal charges nothing");
@@ -259,14 +259,14 @@ async fn local_inference_is_never_billed_and_never_blocked() {
         .expect("a local run must never be refused for credits");
 
     match decision {
-        milo_core::metering::Meter::NotBilled { reason, .. } => {
+        code_core::metering::Meter::NotBilled { reason, .. } => {
             assert_eq!(
                 reason,
                 NoChargeReason::LocalInference,
                 "the reason must be the locality, stated explicitly"
             );
         }
-        milo_core::metering::Meter::Tracked(_) => {
+        code_core::metering::Meter::Tracked(_) => {
             panic!("a loopback run must not be billed")
         }
     }
@@ -289,7 +289,7 @@ async fn an_unpriced_remote_model_is_refused_rather_than_assumed_free() {
         .expect_err("an unpriced remote model must not run for free");
 
     assert!(
-        matches!(err, milo_core::metering::MeterError::UnpricedModel { .. }),
+        matches!(err, code_core::metering::MeterError::UnpricedModel { .. }),
         "the refusal must name the unpriced model, got {err:?}"
     );
     assert_eq!(
@@ -447,7 +447,7 @@ async fn two_concurrent_runs_cannot_double_spend_one_balance() {
         .expect_err("the second run must be refused: the hold is already taken");
 
     assert!(
-        matches!(second, milo_core::metering::MeterError::Insufficient { .. }),
+        matches!(second, code_core::metering::MeterError::Insufficient { .. }),
         "the refusal must be an insufficient-credit refusal, got {second:?}"
     );
 
@@ -519,7 +519,7 @@ async fn the_operator_view_reconciles_balance_holds_and_integrity() {
         .expect("tracked");
     lease.settle(1_000_000).await.expect("settle");
 
-    let status = milo_core::metering::status(dir.path())
+    let status = code_core::metering::status(dir.path())
         .await
         .expect("status");
 
@@ -549,3 +549,4 @@ async fn the_operator_view_reconciles_balance_holds_and_integrity() {
         "the render must carry the integrity verdict; got: {rendered}"
     );
 }
+

@@ -565,7 +565,7 @@ function evaluate(tree, opts) {
 
   // The count in the header is read from the rows by the renderer; the
   // registry says how many rows there are. They must be the same number.
-  const header = /^Milo slash commands \(canonical registry, (\d+) commands?\):$/
+  const header = /^code slash commands \(canonical registry, (\d+) commands?\):$/
     .exec(listed.header);
   check('behaviour:header-counts-the-registry',
     header !== null && Number(header[1]) === rows.length,

@@ -743,11 +743,11 @@ impl CloudJob {
     fn safe_vm_env(&self) -> Vec<(&'static str, String)> {
         let mut out: Vec<(&'static str, String)> = Vec::new();
 
-        out.push(("MILO_JOB_ID", self.id.clone()));
+        out.push(("CODE_JOB_ID", self.id.clone()));
 
         if let Some(repo) = &self.repo_url {
             if env_value_is_safe(repo) {
-                out.push(("MILO_REPO_URL", repo.clone()));
+                out.push(("CODE_REPO_URL", repo.clone()));
             } else {
                 warn!(
                     "job '{}' repo_url contains unsafe characters; not forwarding as env",
@@ -757,7 +757,7 @@ impl CloudJob {
         }
         if let Some(r) = &self.git_ref {
             if env_value_is_safe(r) {
-                out.push(("MILO_GIT_REF", r.clone()));
+                out.push(("CODE_GIT_REF", r.clone()));
             } else {
                 warn!(
                     "job '{}' git_ref contains unsafe characters; not forwarding as env",

@@ -356,10 +356,13 @@ mod tests {
         use crate::billing::SubscriptionTier::*;
         assert!(!custom_model_allowed(Free));
         assert!(custom_model_allowed(Pro));
-        assert!(custom_model_allowed(Team));
-        assert!(custom_model_allowed(Business));
+        assert!(custom_model_allowed(Power));
+        assert!(custom_model_allowed(Builder));
         assert!(custom_model_allowed(Enterprise));
-        assert!(custom_model_allowed(EnterprisePlus));
+        assert!(custom_model_allowed(Ultimate));
+        assert!(custom_model_allowed(PlusPlusPlus));
+        assert!(custom_model_allowed(PlusPlus));
+        assert!(custom_model_allowed(Plus));
     }
 
     #[test]

@@ -97,7 +97,7 @@ pub mod env_keys {
     /// see the disclosure fall back to "Unbekannter Anbieter" while the
     /// integration worked — which is precisely the confusing failure the
     /// identity work exists to remove.
-    pub const REAPI_HOST_OVERRIDE: &str = "MILO_REAPI_HOST";
+    pub const REAPI_HOST_OVERRIDE: &str = "CODE_REAPI_HOST";
 
     /// Which model this process submits, e.g. `seedance-2.5` or its eco
     /// tier. Defaults to `capabilities::MODEL_ID`.

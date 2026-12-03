@@ -307,7 +307,7 @@ impl CacheConfig {
         self
     }
 
-    /// Apply `MILO_CACHE_VERIFY`.
+    /// Apply `CODE_CACHE_VERIFY`.
     ///
     /// The default is `Stamp`, and an unknown value LEAVES the default in
     /// place while warning, because the failure mode has to stay in the safe
@@ -320,7 +320,7 @@ impl CacheConfig {
                 other => {
                     tracing::warn!(
                         value = other,
-                        "MILO_CACHE_VERIFY is not a known verification level; \
+                        "CODE_CACHE_VERIFY is not a known verification level; \
                      using `stamp` (known values: stamp, content)"
                     );
                 }
@@ -856,12 +856,12 @@ impl ResultCache {
     /// It lives HERE, not in the CLI, and that placement is the whole point.
     /// The CLI and the desktop each build an `Agent`; when the policy was
     /// decided in each of them they could disagree — the CLI honoured
-    /// `MILO_CACHE_VERIFY`, the desktop silently ignored it — and a fence
+    /// `CODE_CACHE_VERIFY`, the desktop silently ignored it — and a fence
     /// that differs per front-end is not a fence, it is a coin flip. There
     /// is one implementation of the policy, in the crate that owns the
     /// cache, and both surfaces call it.
     ///
-    /// Reads `MILO_CACHE_VERIFY` (`stamp` | `content`). An unrecognised
+    /// Reads `CODE_CACHE_VERIFY` (`stamp` | `content`). An unrecognised
     /// value is REPORTED and ignored — never silently substituted, and never
     /// a reason to serve without verifying.
     pub fn for_workspace_from_env(root: impl Into<PathBuf>) -> Self {

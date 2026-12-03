@@ -93,7 +93,7 @@ pub const PROVIDER_OLLAMA: &str = "ollama";
 /// Canonical open-source / self-hosted model provider id.
 /// Used for custom OpenAI-compatible endpoints (vLLM, TGI, LM Studio,
 /// Ollama /v1, …) that an operator registers through
-/// `MILO_OPEN_MODEL_*`. These models run on the operator's own
+/// `CODE_OPEN_MODEL_*`. These models run on the operator's own
 /// infrastructure and are never a Milo cloud endpoint.
 pub const PROVIDER_OPENSOURCE: &str = "opensource";
 
@@ -125,7 +125,7 @@ pub const SELECTABLE_PROVIDERS: &[&str] = &[
 ///
 /// R1: the two documented API ids (`deepseek-chat`,
 /// `deepseek-reasoner`) are now registered, so an operator pointing
-/// `MILO_DEEPSEEK_MODEL` at DeepSeek's real API is no longer a
+/// `CODE_DEEPSEEK_MODEL` at DeepSeek's real API is no longer a
 /// warn-and-send-anyway case — it binds. `is_known_deepseek_model` is
 /// the pure vocabulary check; the registry lookup remains the
 /// authority, and an id outside BOTH is refused at build time.
@@ -1050,7 +1050,7 @@ pub fn build_canonical_adapters(
                     }
                     Err(e) => {
                         tracing::warn!(
-                            "invalid MILO_DEEPSEEK_BASE_URL ({e}); no DeepSeek adapter built"
+                            "invalid CODE_DEEPSEEK_BASE_URL ({e}); no DeepSeek adapter built"
                         );
                     }
                 }
@@ -1398,7 +1398,7 @@ mod tests {
     ///
     /// The claim this pins was a contract note marked UNVERIFIED: the
     /// vocabulary lists the ids an operator may point
-    /// `MILO_DEEPSEEK_MODEL` at, and the registry is what actually
+    /// `CODE_DEEPSEEK_MODEL` at, and the registry is what actually
     /// resolves them. An id in the vocabulary WITHOUT a descriptor would
     /// pass the vocabulary check and then fail at build time — a
     /// confusing error for a name the project calls known.
@@ -1428,7 +1428,7 @@ mod tests {
     ///
     /// The claim this pins was a BUGFIX marked UNVERIFIED: the native
     /// adapter's `with_base_url` does not validate, so a typo in
-    /// `MILO_DEEPSEEK_BASE_URL` used to reach the transport unchecked.
+    /// `CODE_DEEPSEEK_BASE_URL` used to reach the transport unchecked.
     /// The override is normalized like the compat path now, and an
     /// invalid one is fail-closed: no DeepSeek adapter, the other
     /// providers untouched, and no silent substitution.

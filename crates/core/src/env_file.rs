@@ -35,7 +35,7 @@
 //!   not stop the application from starting - the whole point of the file is
 //!   that a human edits it.
 //! * It runs ONCE, at startup, before anything reads the environment. The
-//!   desktop's crash-report directory is resolved from `MILO_DATA_DIR`, so
+//!   desktop's crash-report directory is resolved from `CODE_DATA_DIR`, so
 //!   the loader has to run before that too.
 //!
 //! WHAT IT DOES NOT DO
@@ -52,7 +52,7 @@ use std::path::{Path, PathBuf};
 ///
 /// The candidates, in order:
 ///
-/// 1. `MILO_ENV_FILE` - an explicit path, if the operator sets one.
+/// 1. `CODE_ENV_FILE` - an explicit path, if the operator sets one.
 /// 2. `<current directory>/.env` - how a developer runs it, and how the
 ///    instructions in `.env.example` read ("copy this file to `.env`").
 /// 3. `<directory of the executable>/.env` - a packaged install that ships
@@ -215,9 +215,9 @@ mod tests {
         // this one's outcome.
         let dir = tempfile::tempdir().expect("tempdir");
         let file = dir.path().join(".env");
-        std::fs::write(&file, "MILO_STUDIO_SELFTEST_ENV_WINS=from_the_file\n").expect("write");
+        std::fs::write(&file, "CODE_STUDIO_SELFTEST_ENV_WINS=from_the_file\n").expect("write");
 
-        let key = "MILO_STUDIO_SELFTEST_ENV_WINS";
+        let key = "CODE_STUDIO_SELFTEST_ENV_WINS";
         std::env::set_var(key, "from_the_environment");
         let set = load_from(&file);
         assert_eq!(set, 0, "an existing variable must not be overwritten");
@@ -233,7 +233,7 @@ mod tests {
         let file = dir.path().join(".env");
         std::fs::write(
             &file,
-            "# the video provider\nMILO_STUDIO_SELFTEST_FILE_OTHER=from_the_file\n\nMILO_STUDIO_SELFTEST_FILE_KEY=also\n",
+            "# the video provider\nCODE_STUDIO_SELFTEST_FILE_OTHER=from_the_file\n\nCODE_STUDIO_SELFTEST_FILE_KEY=also\n",
         )
         .expect("write");
 

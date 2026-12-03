@@ -21,7 +21,7 @@
 // about INTEGRATION — the writer is handed a chain it did not create,
 // the bundle is a shared file, and the history has to accumulate.
 //
-// It lives in `tests/` for a second reason: it compiles `milo-core` as
+// It lives in `tests/` for a second reason: it compiles `code-core` as
 // an external dependency, so `#[cfg(test)]` helpers and private items
 // are invisible. Every assertion here runs against the real public API
 // with no test-only shims. That is what makes it evidence rather than
@@ -38,12 +38,12 @@
 //
 // ============================================================================
 
-use milo_core::billing::format_credits_exact;
-use milo_core::credit_evidence::{
+use code_core::billing::format_credits_exact;
+use code_core::credit_evidence::{
     self, CreditContext, RefusalReason, CHAIN_FILE, REFUSAL_SUFFIX, SETTLEMENT_SUFFIX,
 };
-use milo_core::file_lock::FileLock;
-use milo_core::metering::{Locality, MeterPolicy, MeterTarget, Settlement};
+use code_core::file_lock::FileLock;
+use code_core::metering::{Locality, MeterPolicy, MeterTarget, Settlement};
 use std::path::Path;
 use std::time::Duration;
 
@@ -54,7 +54,7 @@ fn context<'a>(run_id: &'a str) -> CreditContext<'a> {
         goal: "do the thing",
         provider: "deepseek",
         model: "deepseek-chat",
-        builder: "milo",
+        builder: "code",
         builder_version: env!("CARGO_PKG_VERSION"),
     }
 }
@@ -64,7 +64,7 @@ fn settlement(run_id: &str, charged_micros: i64) -> Settlement {
     Settlement {
         run_id: run_id.into(),
         target: MeterTarget::new("deepseek", "deepseek-chat", Locality::Remote),
-        quote: milo_core::metering::quote(&policy, 1_000_000),
+        quote: code_core::metering::quote(&policy, 1_000_000),
         no_charge: None,
         charged_micros,
         released_micros: 108_000 - charged_micros,
@@ -155,7 +155,7 @@ async fn a_second_charge_joins_the_first_instead_of_replacing_it() {
 
     // And the chain on disk really is the history of both.
     let chain =
-        milo_core::reproducibility_v2::AttestationChain::load_async(&evidence.join(CHAIN_FILE))
+        code_core::reproducibility_v2::AttestationChain::load_async(&evidence.join(CHAIN_FILE))
             .await
             .expect("chain loads")
             .expect("chain exists");
@@ -278,10 +278,10 @@ fn a_small_amount_keeps_its_exact_figure() {
 #[tokio::test]
 async fn the_cross_process_lock_is_exclusive() {
     // The lock the ledger and the bundle share. It has to be exclusive
-    // ACROSS processes, because a `milo` run and the desktop app share
+    // ACROSS processes, because a `code` run and the desktop app share
     // one ledger — a mutex inside one process cannot see the other.
     let dir = tempfile::tempdir().expect("tempdir");
-    let path = milo_core::file_lock::lock_path(dir.path(), "thing");
+    let path = code_core::file_lock::lock_path(dir.path(), "thing");
 
     let held = FileLock::acquire(&path).await.expect("the lock");
     assert!(path.exists(), "the lock file exists while it is held");
@@ -299,3 +299,4 @@ async fn the_cross_process_lock_is_exclusive() {
     let again = FileLock::acquire(&path).await.expect("the lock again");
     drop(again);
 }
+

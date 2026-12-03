@@ -1,23 +1,23 @@
 //! A runnable example that shows how an embedding caller uses the
-//! Milo Autonomy Kernel.
+//! code Autonomy Kernel.
 //!
 //! WIRED-EXAMPLE NOTE (§2.2, 16.10.2026): explicit `[[example]]` in
 //! `crates/core/Cargo.toml` (`path = "src/embedded_kernel.rs"`) —
 //! no move, no duplication, revert = delete those manifest lines.
-//! `cargo check -p milo-core --example embedded_kernel` is EXIT 0
+//! `cargo check -p code-core --example embedded_kernel` is EXIT 0
 //! (log: `docs/verification/check-example.log`). Runtime proof
 //! (`cargo run …`) remains open — check proves types, not behavior.
 //!
 //! Run with:
 //!
-//!     cargo run -p milo-core --example embedded_kernel
+//!     cargo run -p code-core --example embedded_kernel
 //!
 //! The example exercises the full public surface an embedding caller
 //! — a Tauri shell, an IDE plugin, an external test harness — would
 //! use:
 //!
 //!     1. bootstrap      → a `BootEnvironment`
-//!     2. kernel boot    → a `MiloKernel`
+//!     2. kernel boot    → a `CodeKernel`
 //!     3. doctor         → a `DoctorOutput` (the Phase-1 exit gate)
 //!     4. status         → a `StatusOutput`
 //!     5. vm start       → a `VmStartOutput`
@@ -41,13 +41,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use milo_core::bootstrap::{self, BootstrapConfig};
-use milo_core::commands::{
+use code_core::bootstrap::{self, BootstrapConfig};
+use code_core::commands::{
     run_command, BackendArg, Command, CommandContext, CommandError, CommandOutput,
 };
-use milo_core::deployment::{DeploymentConfig, DeploymentEngine};
-use milo_core::kernel::{KernelConfig, MiloKernel};
-use milo_core::microvm_orchestrator::VmPool;
+use code_core::deployment::{DeploymentConfig, DeploymentEngine};
+use code_core::kernel::{KernelConfig, MiloKernel};
+use code_core::microvm_orchestrator::VmPool;
 
 const EXIT_OK: u8 = 0;
 const EXIT_RUNTIME: u8 = 1;

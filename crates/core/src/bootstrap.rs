@@ -39,7 +39,7 @@
 //   1. No `unsafe`, no `panic!`, no `unwrap` outside tests.
 //   2. Bounded everywhere. Every string is byte-capped. Every
 //      list is bounded.
-//   3. Fail-closed on an invalid value: a `MILO_SANDBOX_MEMORY_MIB`
+//   3. Fail-closed on an invalid value: a `CODE_SANDBOX_MEMORY_MIB`
 //      that does not parse is an error, not a silent fallback to a
 //      default.
 //   4. Deterministic. The `BootEnvironment` fingerprint depends only
@@ -99,18 +99,18 @@ pub const MAX_PATH_BYTES: usize = 4 * 1024;
 /// to this module, not to a downstream caller.
 ///
 /// Known exception (16.10.2026, Block ZZ, docs-only): the desktop
-/// shell (`build_provider`: `MILO_*_KEY/BASE_URL/MODEL`,
-/// `MILO_OLLAMA_*`, legacy `MILO_DEEPSEEK_URL`) and the CLI
-/// (`MILO_DATA_DIR`, `MILO_TEAM_POLICY`, `MILO_APPROVAL_ENGINE`,
-/// `MILO_DEPENDENCY_AUDIT`) read env directly for shell-local
+/// shell (`build_provider`: `CODE_*_KEY/BASE_URL/MODEL`,
+/// `CODE_OLLAMA_*`, legacy `CODE_DEEPSEEK_URL`) and the CLI
+/// (`CODE_DATA_DIR`, `CODE_TEAM_POLICY`, `CODE_APPROVAL_ENGINE`,
+/// `CODE_DEPENDENCY_AUDIT`) read env directly for shell-local
 /// construction instead of going through `BootEnvironment`.
 /// Those reads are caller-owned, unfingerprinted, and documented
 /// at their sites — they are not covered by the fingerprint below.
 /// Folding them in needs construction-path proof, not a comment.
 ///
 /// Caller-owned by the same rule (16.10.2026, Block BBB): `identity`
-/// (`MILO_GOOGLE_CLIENT_ID/SECRET/REDIRECT_PORT`) and `billing`
-/// (`MILO_STRIPE_*`, `MILO_BILLING_*`) read env at their call
+/// (`CODE_GOOGLE_CLIENT_ID/SECRET/REDIRECT_PORT`) and `billing`
+/// (`CODE_STRIPE_*`, `CODE_BILLING_*`) read env at their call
 /// sites. They are account/billing-local, never part of the model
 /// bootstrap fingerprint.
 pub mod env_keys {
@@ -375,31 +375,31 @@ impl BootstrapWarning {
                 format!("default applied for `{key}` = {default}")
             }
             Self::SandboxNotStrict => {
-                "MILO_SANDBOX_STRICT is not `true`; the process sandbox will apply best-effort isolation".into()
+                "CODE_SANDBOX_STRICT is not `true`; the process sandbox will apply best-effort isolation".into()
             }
             Self::NoSigningKey => {
-                "MILO_SIGNING_KEY is unset; attestations will be recorded unsigned (SLSA-1)".into()
+                "CODE_SIGNING_KEY is unset; attestations will be recorded unsigned (SLSA-1)".into()
             }
             Self::NoKillSwitchFile => {
-                "MILO_KILL_SWITCH_FILE is unset; operators cannot engage the emergency stop by creating a file".into()
+                "CODE_KILL_SWITCH_FILE is unset; operators cannot engage the emergency stop by creating a file".into()
             }
             Self::NoCloudProvider => {
-                "MILO_DEEPSEEK_KEY is unset; the model fabric has no DeepSeek cloud provider configured".into()
+                "CODE_DEEPSEEK_KEY is unset; the model fabric has no DeepSeek cloud provider configured".into()
             }
             Self::NoSparkProvider => {
-                "MILO_SPARK_KEY is unset; Muse Spark 1.3 is not configured".into()
+                "CODE_SPARK_KEY is unset; Muse Spark 1.3 is not configured".into()
             }
             Self::NoMoonshotProvider => {
-                "MILO_MOONSHOT_KEY is unset; Moonshot/Kimi is not configured".into()
+                "CODE_MOONSHOT_KEY is unset; Moonshot/Kimi is not configured".into()
             }
             Self::NoFreeGateway => {
-                "MILO_FREE_MODEL_KEY is unset; the free-model gateway works only against loopback URLs".into()
+                "CODE_FREE_MODEL_KEY is unset; the free-model gateway works only against loopback URLs".into()
             }
             Self::DirectoryNotPresent { key, path } => {
                 format!("`{key}` path does not exist yet (will be created on first use): {path}")
             }
             Self::MockBackendConfigured => {
-                "MILO_DEFAULT_BACKEND is `mock`; this is refused in production posture".into()
+                "CODE_DEFAULT_BACKEND is `mock`; this is refused in production posture".into()
             }
             Self::Other { message } => message.clone(),
         }
@@ -426,16 +426,16 @@ pub struct BootEnvironment {
     pub deepseek_timeout_secs: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deepseek_model: Option<String>,
-    /// `true` when `MILO_DEEPSEEK_KEY` is set to a non-empty value.
+    /// `true` when `CODE_DEEPSEEK_KEY` is set to a non-empty value.
     /// The value itself is **not** recorded; the fingerprint
     /// contains only whether the key is present, never the key.
     pub deepseek_key_present: bool,
-    /// `true` when `MILO_SPARK_KEY` is set (Muse Spark 1.3).
+    /// `true` when `CODE_SPARK_KEY` is set (Muse Spark 1.3).
     #[serde(default)]
     pub spark_key_present: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spark_base_url: Option<String>,
-    /// `true` when `MILO_MOONSHOT_KEY` is set (Moonshot/Kimi).
+    /// `true` when `CODE_MOONSHOT_KEY` is set (Moonshot/Kimi).
     #[serde(default)]
     pub moonshot_key_present: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -481,7 +481,7 @@ pub struct BootEnvironment {
     pub policy_store: Option<PathBuf>,
 
     // ---- Signing ----
-    /// `true` when `MILO_SIGNING_KEY` is set to a non-empty value.
+    /// `true` when `CODE_SIGNING_KEY` is set to a non-empty value.
     /// The key itself is **not** recorded.
     pub signing_key_present: bool,
 
@@ -578,7 +578,7 @@ pub struct BootstrapConfig {
     /// from `std::env`.
     pub env: Option<BTreeMap<String, String>>,
     /// When `true`, an env var that is set but empty is treated as
-    /// missing. This is the safe default for `MILO_DEEPSEEK_KEY`.
+    /// missing. This is the safe default for `CODE_DEEPSEEK_KEY`.
     pub treat_empty_as_missing: bool,
     /// When `true`, bootstrap checks `crate::kill_switch::check()`
     /// before doing anything else. Default `true`.
@@ -734,7 +734,7 @@ pub fn boot(cfg: &BootstrapConfig) -> Result<BootstrapOutcome, BootstrapError> {
             let userprofile = std::env::var("USERPROFILE").ok();
             let Some(d) = default_state_dir(home.as_deref(), userprofile.as_deref()) else {
                 return Err(BootstrapError::StateDirUnresolved {
-                    reason: "MILO_STATE_DIR is unset and neither $HOME nor %USERPROFILE% is set"
+                    reason: "CODE_STATE_DIR is unset and neither $HOME nor %USERPROFILE% is set"
                         .into(),
                 });
             };
@@ -1213,7 +1213,7 @@ mod tests {
         let mut m = env_map(pairs);
         m.entry(env_keys::STATE_DIR.into()).or_insert_with(|| {
             std::env::temp_dir()
-                .join("milo-test-state")
+                .join("code-test-state")
                 .to_string_lossy()
                 .into_owned()
         });
@@ -1226,7 +1226,7 @@ mod tests {
     fn read_keys_are_documented_in_env_example() {
         // P2 — env parity pin (Block ZZ): every key bootstrap reads
         // must be mentioned in the workspace `.env.example`, or the
-        // next knob silently drifts the way `MILO_DEEPSEEK_MODEL`
+        // next knob silently drifts the way `CODE_DEEPSEEK_MODEL`
         // once did (docs promised it, code ignored it). `RUST_LOG`
         // counts via its Logging section. Substring match is sound:
         // every key owns a line there; longer names only add.
@@ -1276,8 +1276,8 @@ mod tests {
 
     #[test]
     fn bootstrap_deterministic_fingerprint() {
-        let cfg1 = hermetic_cfg(&[("MILO_SANDBOX_STRICT", "true")]);
-        let cfg2 = hermetic_cfg(&[("MILO_SANDBOX_STRICT", "true")]);
+        let cfg1 = hermetic_cfg(&[("CODE_SANDBOX_STRICT", "true")]);
+        let cfg2 = hermetic_cfg(&[("CODE_SANDBOX_STRICT", "true")]);
         let o1 = boot(&cfg1).unwrap();
         let o2 = boot(&cfg2).unwrap();
         assert_eq!(o1.env.fingerprint, o2.env.fingerprint);
@@ -1285,8 +1285,8 @@ mod tests {
 
     #[test]
     fn bootstrap_fingerprint_changes_with_config() {
-        let o1 = boot(&hermetic_cfg(&[("MILO_SANDBOX_STRICT", "true")])).unwrap();
-        let o2 = boot(&hermetic_cfg(&[("MILO_SANDBOX_STRICT", "false")])).unwrap();
+        let o1 = boot(&hermetic_cfg(&[("CODE_SANDBOX_STRICT", "true")])).unwrap();
+        let o2 = boot(&hermetic_cfg(&[("CODE_SANDBOX_STRICT", "false")])).unwrap();
         assert_ne!(o1.env.fingerprint, o2.env.fingerprint);
     }
 
@@ -1337,7 +1337,7 @@ mod tests {
 
     #[test]
     fn bootstrap_does_not_warn_when_sandbox_strict() {
-        let out = boot(&hermetic_cfg(&[("MILO_SANDBOX_STRICT", "true")])).unwrap();
+        let out = boot(&hermetic_cfg(&[("CODE_SANDBOX_STRICT", "true")])).unwrap();
         assert!(!out
             .warnings
             .iter()
@@ -1355,7 +1355,7 @@ mod tests {
 
     #[test]
     fn bootstrap_does_not_warn_when_signing_key_present() {
-        let out = boot(&hermetic_cfg(&[("MILO_SIGNING_KEY", "/tmp/key.pem")])).unwrap();
+        let out = boot(&hermetic_cfg(&[(env_keys::SIGNING_KEY, "/tmp/key.pem")])).unwrap();
         assert!(!out
             .warnings
             .iter()
@@ -1383,7 +1383,7 @@ mod tests {
 
     #[test]
     fn bootstrap_warns_mock_backend() {
-        let out = boot(&hermetic_cfg(&[("MILO_DEFAULT_BACKEND", "mock")])).unwrap();
+        let out = boot(&hermetic_cfg(&[(env_keys::DEFAULT_BACKEND, "mock")])).unwrap();
         assert!(out
             .warnings
             .iter()
@@ -1396,35 +1396,35 @@ mod tests {
 
     #[test]
     fn bootstrap_rejects_relative_runtime_dir() {
-        let cfg = hermetic_cfg(&[("MILO_RUNTIME_DIR", "relative/path")]);
+        let cfg = hermetic_cfg(&[(env_keys::RUNTIME_DIR, "relative/path")]);
         let e = boot(&cfg).unwrap_err();
         assert!(matches!(e, BootstrapError::PathNotAbsolute { .. }));
     }
 
     #[test]
     fn bootstrap_rejects_bad_sandbox_memory() {
-        let cfg = hermetic_cfg(&[("MILO_SANDBOX_MEMORY_MIB", "not a number")]);
+        let cfg = hermetic_cfg(&[(env_keys::SANDBOX_MEMORY_MIB, "not a number")]);
         let e = boot(&cfg).unwrap_err();
         assert!(matches!(e, BootstrapError::InvalidValue { .. }));
     }
 
     #[test]
     fn bootstrap_rejects_bad_sandbox_strict() {
-        let cfg = hermetic_cfg(&[("MILO_SANDBOX_STRICT", "maybe")]);
+        let cfg = hermetic_cfg(&[("CODE_SANDBOX_STRICT", "maybe")]);
         let e = boot(&cfg).unwrap_err();
         assert!(matches!(e, BootstrapError::InvalidValue { .. }));
     }
 
     #[test]
     fn bootstrap_rejects_unknown_backend() {
-        let cfg = hermetic_cfg(&[("MILO_DEFAULT_BACKEND", "kvmmicrovm")]);
+        let cfg = hermetic_cfg(&[(env_keys::DEFAULT_BACKEND, "kvmmicrovm")]);
         let e = boot(&cfg).unwrap_err();
         assert!(matches!(e, BootstrapError::InvalidValue { .. }));
     }
 
     #[test]
     fn bootstrap_rejects_nul_in_value() {
-        let cfg = hermetic_cfg(&[("MILO_RUNTIME_DIR", "/tmp/\0evil")]);
+        let cfg = hermetic_cfg(&[(env_keys::RUNTIME_DIR, "/tmp/\0evil")]);
         let e = boot(&cfg).unwrap_err();
         assert!(matches!(e, BootstrapError::InvalidValue { .. }));
     }
@@ -1438,7 +1438,7 @@ mod tests {
         let _g = crate::kill_switch::test_guard();
         crate::kill_switch::engage_hard("test");
         let state_dir = std::env::temp_dir()
-            .join("milo-test-state")
+            .join("code-test-state")
             .to_string_lossy()
             .into_owned();
         let cfg = BootstrapConfig::new()
@@ -1549,7 +1549,7 @@ mod tests {
 
     #[test]
     fn empty_env_var_is_treated_as_missing() {
-        let cfg = hermetic_cfg(&[("MILO_SANDBOX_STRICT", "")]);
+        let cfg = hermetic_cfg(&[("CODE_SANDBOX_STRICT", "")]);
         let out = boot(&cfg).unwrap();
         // Empty value must not set the flag.
         assert!(!out.env.sandbox_strict);

@@ -724,8 +724,8 @@ mod tests {
         // through to the data directory rather than resolving to the
         // current directory, which would be a ledger in the CWD.
         let empty_env = crate::ledger_dir_from("", Some("   ")).expect("dir");
-        assert!(empty_env.is_absolute(), "{empty_env:?} is not absolute");
-        assert!(empty_env.ends_with("Milo"), "{empty_env:?}");
+assert!(empty_env.is_absolute(), "{empty_env:?} is not absolute");
+        assert!(empty_env.ends_with("code"), "{empty_env:?}");
 
         // The explicit flag wins even when the environment points
         // somewhere else.
