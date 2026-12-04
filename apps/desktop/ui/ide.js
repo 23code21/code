@@ -954,16 +954,16 @@ function renderSettingsModal(settings, acct, bill) {
   if (!modal) return;
   
   const tabs = [
-    { id: 'general', label: 'General', icon: '⚙️' },
-    { id: 'appearance', label: 'Appearance', icon: '🎨' },
-    { id: 'editor', label: 'Editor', icon: '📝' },
-    { id: 'ai', label: 'AI Assistant', icon: '🤖' },
-    { id: 'privacy', label: 'Data & Privacy', icon: '🔒' },
-    { id: 'keybindings', label: 'Keyboard', icon: '⌨️' },
-    { id: 'terminal', label: 'Terminal', icon: '💻' },
-    { id: 'account', label: 'Account', icon: '👤' },
-    { id: 'danger', label: 'Danger Zone', icon: '⚠️' },
-    { id: 'about', label: 'About', icon: '✨' },
+    { id: 'general', label: 'General' },
+    { id: 'appearance', label: 'Appearance' },
+    { id: 'editor', label: 'Editor' },
+    { id: 'ai', label: 'AI Assistant' },
+    { id: 'privacy', label: 'Data & Privacy' },
+    { id: 'keybindings', label: 'Keyboard' },
+    { id: 'terminal', label: 'Terminal' },
+    { id: 'account', label: 'Account' },
+    { id: 'danger', label: 'Danger Zone' },
+    { id: 'about', label: 'About' },
   ];
   
   let html = '<div class="settings-header">';
@@ -971,7 +971,7 @@ function renderSettingsModal(settings, acct, bill) {
   html += '<div class="settings-tabs">';
   for (const tab of tabs) {
     const active = state.settingsTab === tab.id ? 'active' : '';
-    html += `<button class="settings-tab ${active}" data-tab="${tab.id}" aria-selected="${state.settingsTab === tab.id}">${tab.icon} ${tab.label}</button>`;
+    html += `<button class="settings-tab ${active}" data-tab="${tab.id}" aria-selected="${state.settingsTab === tab.id}">${tab.label}</button>`;
   }
   html += '</div></div>';
   html += '<div class="settings-content" id="settings-content"></div>';
