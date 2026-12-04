@@ -7482,15 +7482,8 @@ try {
   ({ installEngineeringViews } = await import('./ide-engineering.js'));
 } catch (_) { /* add-on not present: base surface only */ }
 
-// The Video Studio follows the same rule, for the same reason. It is a
-// first-class workspace with its own module: projects, transcript, jobs
-// and assets. Folding it into this file would put a video data model in
-// the middle of the workbench surface, and the two would then change
-// together. Optional and guarded, for the same reason as above.
-let installVideoStudio = () => null;
-try {
-  ({ installVideoStudio } = await import('./video-studio.js'));
-} catch (_) { /* add-on not present: base surface only */ }
+// The Video Studio has been removed. Image/video generation is via the
+// /picture and /video commands; there is no separate video workspace.
 
 
 // Milo Studios has been removed. Image/video generation is now via /picture and /video commands.
@@ -7689,31 +7682,6 @@ let ok = false;
       notice('The extra views did not load: ' + String(err), 8000);
     }
   }
-
-  // Video Studio, mounted the same guarded way. A failure here costs the
-  // user the video workspace and nothing else: the rail, the chat and
-  // every other view are already up, and the reason is on screen rather
-  // than in a console nobody has open.
-  try {
-    state.studio = installVideoStudio({
-      VIEWS, state, invoke, el, button, blank, svgIcon,
-      setView, notice, viewShortcut,
-      // Tauri's scoped `asset:` protocol. The scope is the studio media
-      // directory and nothing else (tauri.conf.json), so a path handed
-      // over by the backend cannot be used to read a file outside it.
-      convertFileSrc: TAURI.core.convertFileSrc,
-      // The save dialog, for "Save video". The path the user picks
-      // is the only path the app ever writes to outside its own data
-      // directory.
-      dialog: TAURI.dialog,
-      registerViewItems: (items) => { extraViewItems.push(...items); },
-    });
-    if (state.studio) state.studio.install();
-  } catch (err) {
-    state.studio = null;
-    notice('The Video Studio did not load: ' + String(err), 8000);
-  }
-
 
   await loadVoiceCaps();
   await refreshWorkspace();
