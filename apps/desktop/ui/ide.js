@@ -7438,7 +7438,7 @@ function showPalette() {
  * to hold the mark for eight seconds because something is slow. The
  * reveal happens the moment BOTH are true - the app has booted, and the
  * mark has been up for at least this long. */
-const SPLASH_MIN_MS = 2100;
+const SPLASH_MIN_MS = 2000;
 const splashStarted = Date.now();
 
 /** Bring the app in.
@@ -7461,6 +7461,13 @@ function dismissSplash() {
     setTimeout(() => { document.body.classList.remove('arriving'); }, 1200);
   }, wait);
 }
+
+// Failsafe: the splash must never outlive ~2s, even if `boot()` hangs on a
+// backend call that never resolves (locked vault, slow IPC, offline update
+// check). Dismissal is normally driven by boot completion; this timer is the
+// unconditional floor so the surface is always reachable. It is idempotent
+// with the boot-driven calls above (`dismissSplash` no-ops once `.done`).
+setTimeout(dismissSplash, SPLASH_MIN_MS + 50);
 
 // Engineering views + command buttons live in their own module so a
 // change to one does not have to rewrite the other.
