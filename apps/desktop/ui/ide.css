@@ -5119,4 +5119,301 @@ select:focus-visible, textarea:focus-visible {
 .settings-section > small { display: block; margin-top: 6px; color: var(--dim); font-size: var(--t-11); }
 
 
+/* ============================================================================
+   UI/UX REFINEMENT — Claude / Grok minimal standard
+   ----------------------------------------------------------------------------
+   Additive and reversible. Every rule below is NEW, or a later override of an
+   existing selector (same specificity, later in the file, so it wins). The
+   colour identity is untouched — warm white sheet, one gold accent — and the
+   type / radius / elevation / motion scales are the ones already in :root.
+   ============================================================================ */
+
+/* ---- 1. MODEL PICKER — always visible, opaque, clean rows ---------------- */
+#model-pop {
+  z-index: 600;                              /* above .foot-panel (141), .modal (150), .notice (170) */
+  width: 480px;
+  max-width: calc(100vw - 24px);
+  background: var(--panel-solid);            /* opaque — never transparent-on-transparent */
+  border: 1px solid var(--edge-2);
+  border-radius: var(--r-4);
+  box-shadow: var(--sh-pop);
+}
+#model-pop .pop-search { border-bottom: 1px solid var(--edge); }
+#model-pop .pop-search input { padding: 12px 0; }
+#model-pop .pop-foot { border-top: 1px solid var(--edge); }
+
+/* The list is one clean column, not a cramped bento grid, with its own
+   internal scroll so a long catalog never overflows the viewport. */
+#model-list.bento {
+  display: block;
+  max-height: min(52vh, 460px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 6px;
+}
+/* Safety net: if a row ever carries .scroll-reveal, keep it visible. */
+#model-list .scroll-reveal { opacity: 1; transform: none; }
+
+#model-list .bento-group {
+  padding: 12px 10px 6px;
+  font: 600 10px/1.2 var(--sans);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+#model-list .bento-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "head go"
+    "sub  go"
+    "facts go";
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t-fast) var(--ease);
+}
+#model-list .bento-card:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: transparent;
+  background: var(--raised);
+}
+#model-list .bento-card.on {
+  border-color: transparent;
+  box-shadow: none;
+  background: var(--raised-2);
+}
+/* Gold marker on the model in use. */
+#model-list .bento-card.on .bento-name b::before {
+  content: "";
+  display: inline-block;
+  width: 6px; height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--accent-brand);
+  vertical-align: middle;
+}
+#model-list .bento-head {
+  grid-area: head;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+#model-list .bento-name { min-width: 0; overflow-wrap: anywhere; }
+#model-list .bento-name b { font-weight: 600; }
+#model-list .bento-sub {
+  grid-area: sub;
+  margin-top: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#model-list .bento-facts { grid-area: facts; margin-top: 3px; }
+#model-list .bento-foot {
+  grid-area: go;
+  align-self: center;
+  margin-top: 0;
+}
+/* Quiet the Cloud / Local badges inside the picker to the sheet's greys. */
+#model-list .badge-cloud,
+#model-list .badge-local {
+  background: var(--raised-2);
+  border-color: var(--edge-2);
+  color: var(--muted);
+}
+
+/* ---- 2. BALANCE — tiny, quiet, tabular ---------------------------------- */
+#tools .chip.credits {
+  gap: 7px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+#tools .chip.credits::before {
+  content: "Balance";
+  font-size: var(--t-11);
+  letter-spacing: 0.01em;
+  color: var(--dim);
+}
+#tools .chip.credits #chip-credits-label,
+#chip-credits-label {
+  color: var(--fg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+#tools .chip.credits #chip-credits-label::before {
+  content: "";
+  display: inline-block;
+  width: 5px; height: 5px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent-brand);
+  vertical-align: middle;
+}
+#tools .chip.credits:hover { border-color: transparent; background: var(--raised); }
+#tools .chip.credits span { overflow: visible; text-overflow: clip; }
+
+/* footer credit label — same quiet treatment */
+#foot-credits {
+  max-width: none;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--muted);
+  font: 500 var(--t-11)/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+#foot-credits:hover { color: var(--fg); background: var(--raised); border-color: transparent; }
+
+/* plan / credits hero — a label and a number, no heavy box */
+.plan-hero {
+  padding: 6px 4px 18px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.plan-eyebrow { color: var(--dim); }
+.plan-balance {
+  font-size: var(--t-30);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.plan-balance::before {
+  content: "";
+  display: inline-block;
+  width: 6px; height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--accent-brand);
+  vertical-align: middle;
+}
+
+/* ---- 3. SETTINGS — About / Made by (last section) ----------------------- */
+.settings-section.about-section {
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--edge);
+}
+.settings-section.about-section h3 { margin-bottom: 10px; }
+.about-credit {
+  margin: 0 0 6px;
+  font-size: var(--t-12);
+  line-height: 1.6;
+  color: var(--muted);
+}
+.about-credit b { color: var(--fg); font-weight: 600; }
+.about-mark {
+  display: inline-block;
+  width: 6px; height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--accent-brand);
+  vertical-align: middle;
+}
+.settings-section.about-section > small {
+  display: block;
+  color: var(--dim);
+  font-size: var(--t-11);
+  line-height: 1.6;
+}
+
+/* ---- 4. SIGNATURE BRAND ANIMATION --------------------------------------- */
+/* One gold arc, reused for every long async wait and the thinking state. */
+.brand-loader {
+  display: inline-block;
+  width: 14px; height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--accent-brand) 0turn 0.72turn, var(--edge-2) 0.72turn 1turn);
+  -webkit-mask: radial-gradient(circle, transparent 0 56%, #000 57%);
+  mask: radial-gradient(circle, transparent 0 56%, #000 57%);
+  animation: brandSpin 0.9s var(--ease) infinite;
+}
+@keyframes brandSpin { to { transform: rotate(1turn); } }
+.brand-loader-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: var(--t-12);
+}
+.brand-loader-text { color: var(--muted); }
+
+/* Thinking indicator — a quiet gold pulse shown before the first token. */
+.msg.thinking {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: none;
+  padding: 6px 13px 6px 11px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--panel-solid);
+  box-shadow: var(--sh-1);
+  color: var(--muted);
+  font-size: var(--t-12);
+}
+.msg.thinking .think-label { animation: thinkPulse 1.6s var(--ease-in-out) infinite; }
+@keyframes thinkPulse {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 1; }
+}
+
+/* Empty / placeholder chat — a gentle, non-bouncy entrance. */
+#welcome .welcome-mark { animation: welcomeIn 600ms var(--ease) both; }
+#welcome h1            { animation: welcomeIn 600ms var(--ease) 60ms both; }
+#welcome .welcome-sub  { animation: welcomeIn 600ms var(--ease) 160ms both; }
+@keyframes welcomeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ---- 5. CLEAN / MINIMAL — transcript, composer, popovers ---------------- */
+#stream { gap: 18px; padding-top: 28px; }
+.msg + .msg { margin-top: 2px; }
+.msg.user { padding: 10px 15px; }
+.msg.system, .msg.tool { color: var(--muted); }
+.pop { border-color: var(--edge-2); }
+
+/* ---- 6. NARROW WINDOWS — no overlap, no clipping ------------------------ */
+@media (max-width: 720px) {
+  #model-pop { width: calc(100vw - 24px); }
+  #tools .chip.credits::before { display: none; }
+  #tools .chip.credits { padding: 2px 6px; }
+}
+
+/* All of the motion above is disabled for anyone who asks for less. The
+   global reduced-motion rule already covers this; restated for clarity. */
+@media (prefers-reduced-motion: reduce) {
+  .brand-loader,
+  .msg.thinking .think-label,
+  #welcome .welcome-mark,
+  #welcome h1,
+  #welcome .welcome-sub {
+    animation: none !important;
+  }
+  .msg.thinking .think-label { opacity: 1; }
+}
+
+
 

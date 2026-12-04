@@ -472,6 +472,19 @@ function card() { return el('div', 'card'); }
 function label(text) { return el('div', 'sheet-label', text); }
 function blank(text) { return el('div', 'empty', text); }
 
+/* The one signature loading mark: a small gold arc built from the brand
+   accent. Reused for every long async wait (billing, model downloads, the
+   thinking indicator) so the app has a single, recognisable "working" glyph.
+   Honours prefers-reduced-motion via the global CSS rule. */
+function brandLoader(text) {
+  const wrap = el('span', 'brand-loader-wrap');
+  const arc = el('span', 'brand-loader');
+  arc.setAttribute('aria-hidden', 'true');
+  wrap.appendChild(arc);
+  if (text) wrap.appendChild(el('span', 'brand-loader-text', text));
+  return wrap;
+}
+
 function line(name, value, note, dim) {
   const row = el('div', 'line' + (dim ? ' dim' : ''));
   const main = el('div');
@@ -950,6 +963,7 @@ function renderSettingsModal(settings, acct, bill) {
     { id: 'terminal', label: 'Terminal', icon: '💻' },
     { id: 'account', label: 'Account', icon: '👤' },
     { id: 'danger', label: 'Danger Zone', icon: '⚠️' },
+    { id: 'about', label: 'About', icon: '✨' },
   ];
   
   let html = '<div class="settings-header">';
@@ -1016,6 +1030,9 @@ function renderSettingsTab(tabId, settings, acct, bill) {
       break;
     case 'danger':
       html = renderDangerTab();
+      break;
+    case 'about':
+      html = renderAboutTab();
       break;
   }
   
@@ -1440,6 +1457,17 @@ function renderDangerTab() {
         <button class="btn danger" id="btn-reset-settings">Reset All Settings</button>
         <span class="danger-desc">Restore all settings to defaults</span>
       </div>
+    </div>
+  `;
+}
+
+/* The last section of Settings: a quiet credit line. Subtle, no chrome. */
+function renderAboutTab() {
+  return `
+    <div class="settings-section about-section">
+      <h3>About</h3>
+      <p class="about-credit"><span class="about-mark" aria-hidden="true"></span>Made by <b>Paweł Walawski</b></p>
+      <small>MYLO — an autonomous engineering workbench. Everything stays on this machine.</small>
     </div>
   `;
 }
@@ -3005,6 +3033,9 @@ function setRunning(on) {
   document.title = state.isRunning ? '● MYLO' : 'MYLO';
   applyPlaceholder();
   updateWorkRing();
+  // The thinking indicator lives and dies with the run: it appears the
+  // moment a run starts and is cleared the moment it stops.
+  if (state.isRunning) showThinking(); else hideThinking();
   // The run slot is per chat, so the composer reflects the focused tab
   // only: a background project may run while this one is free to send.
   els.send.disabled = state.isRunning || state.sending;
@@ -3303,6 +3334,36 @@ function ensureThink() {
   return body;
 }
 
+/* ---- the thinking indicator -------------------------------------------
+   Shown while the model is working and BEFORE the first token arrives. It
+   is a single quiet gold pulse, on-brand, and it is removed the instant a
+   message delta streams in (see the `message` event) or the run ends. */
+function showThinking() {
+  if (!state.isRunning) return;
+  // Never show it once an answer has started: the transcript already
+  // carries the reply.
+  if (state.streamEl && state.streamEl.textContent) return;
+  let t = document.getElementById('think-indicator');
+  if (!t) {
+    t = el('div', 'msg thinking');
+    t.id = 'think-indicator';
+    t.setAttribute('role', 'status');
+    t.setAttribute('aria-label', 'MYLO is thinking');
+    const arc = el('span', 'brand-loader');
+    arc.setAttribute('aria-hidden', 'true');
+    t.appendChild(arc);
+    t.appendChild(el('span', 'think-label', 'Thinking'));
+    els.stream.appendChild(t);
+    afterAppend();
+  }
+  scrollBottom();
+}
+
+function hideThinking() {
+  const t = document.getElementById('think-indicator');
+  if (t) t.remove();
+}
+
 function renderTranscript(messages) {
   const all = Array.isArray(messages) ? messages : [];
   stickBottom = true;
@@ -3442,6 +3503,7 @@ function autosize() {
 function finishRun() {
   state.streamEl = null;
   state.thinkEl = null;
+  hideThinking();
   const tab = currentTab();
   if (tab) tab.updated = false;
   speakOut(state.runText);
@@ -4164,7 +4226,9 @@ function scheduleModels() {
 async function refreshModels() {
   if (!state.catalog && state.view === 'models') {
     els.modelsBody.textContent = '';
-    els.modelsBody.appendChild(blank('Loading …'));
+    const load = el('div', 'empty');
+    load.appendChild(brandLoader('Loading'));
+    els.modelsBody.appendChild(load);
   }
   let cat;
   try {
@@ -4305,8 +4369,12 @@ function renderModelList() {
  * The whole card is the control.
  */
 function modelRow(m, index) {
-  const row = el('button', 'bento-card scroll-reveal' + (m.active ? ' on' : ''));
-  row.style.animationDelay = `${Math.min(index * 40, 320)}ms`;
+  // Popover rows must be visible the instant the picker opens. The
+  // `.scroll-reveal` class starts at opacity:0 and is only revealed by an
+  // IntersectionObserver that is wired once at boot - it never sees rows
+  // created later, so the whole list stayed invisible. The picker is not a
+  // scrolling document, so it does not scroll-reveal.
+  const row = el('button', 'bento-card' + (m.active ? ' on' : ''));
   row.type = 'button';
   row.title = modelTitle(m);
   row.role = 'option';
@@ -5268,7 +5336,9 @@ function renderPlan() {
   // Purchase history, derived from the same hash-chained ledger the
   // balance comes from. There is no second purchase table to reconcile.
   const purchases = planCard('Purchases', 'Top-ups and subscriptions, newest first.');
-  purchases.rows.appendChild(el('div', 'plan-row-empty', 'Loading …'));
+  const purchaseLoad = el('div', 'plan-row-empty');
+  purchaseLoad.appendChild(brandLoader('Loading'));
+  purchases.rows.appendChild(purchaseLoad);
   ledger.appendChild(purchases.card);
   invoke('billing_history', { args: { limit: 12 } }).then((h) => {
     purchases.rows.textContent = '';
@@ -5294,7 +5364,9 @@ function renderPlan() {
   // amounts arrive formatted from the core: a total the frontend
   // calculated itself is a total that can differ from the charge.
   const charges = planCard('Charges', 'Metered runs, newest first.');
-  charges.rows.appendChild(el('div', 'plan-row-empty', 'Loading …'));
+  const chargeLoad = el('div', 'plan-row-empty');
+  chargeLoad.appendChild(brandLoader('Loading'));
+  charges.rows.appendChild(chargeLoad);
   ledger.appendChild(charges.card);
   els.planBody.appendChild(ledger);
   invoke('credits_history', { args: { limit: 12 } }).then((h) => {
@@ -5613,6 +5685,8 @@ async function checkoutCustom(value, btn) {
   }
   const confirmBtn = button('Confirm the payment', async () => {
     confirmBtn.disabled = true;
+    confirmBtn.textContent = '';
+    confirmBtn.appendChild(brandLoader('Confirming'));
     try {
       state.billing = await invoke('billing_confirm', { args: { sessionId: out.session_id } });
       renderPlan();
@@ -5622,6 +5696,7 @@ async function checkoutCustom(value, btn) {
     } catch (e) {
       notice(String(e));
       confirmBtn.disabled = false;
+      confirmBtn.textContent = 'Confirm the payment';
     }
   }, 'solid');
   confirmBtn.title = out.quote.total_label + ' with Stripe and '
@@ -5660,6 +5735,8 @@ async function checkout(id, btn) {
   // original handler and open a second checkout.
   const confirmBtn = button('Confirm the payment', async () => {
     confirmBtn.disabled = true;
+    confirmBtn.textContent = '';
+    confirmBtn.appendChild(brandLoader('Confirming'));
     try {
       state.billing = await invoke('billing_confirm', { args: { sessionId: out.session_id } });
       renderPlan();
@@ -5669,6 +5746,7 @@ async function checkout(id, btn) {
     } catch (e) {
       notice(String(e));
       confirmBtn.disabled = false;
+      confirmBtn.textContent = 'Confirm the payment';
     }
   }, 'solid');
   confirmBtn.title = 'Check the payment with Stripe and grant the credits';
@@ -6363,6 +6441,9 @@ function handleAgentEvent(ev) {
     case 'message': {
       const delta = ev.delta || '';
       if (!delta) return;
+      // The first token has arrived: the thinking indicator has done its
+      // job and must disappear at once.
+      hideThinking();
       const node = ensureStream();
       node.textContent += delta;
       state.runText += delta;
@@ -6640,6 +6721,7 @@ async function markRunningTabs() {
     document.title = active ? '● MYLO' : 'MYLO';
     applyPlaceholder();
     updateWorkRing();
+    if (active) showThinking(); else hideThinking();
     changed = true;
   }
   if (changed) { renderChatBar(); updateAgentButton(); }
