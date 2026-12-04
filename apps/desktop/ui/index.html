@@ -8,16 +8,6 @@
   <title>code</title>
   <link rel="icon" type="image/png" href="milo.png" />
   <link rel="stylesheet" href="ide.css" />
-  <!-- Engineering views (ide-engineering.js). Loaded unconditionally so the
-       stylesheet is available the moment MOUNT_ENGINEERING_VIEWS in ide.js is
-       flipped; every selector is namespaced and no-ops until then. `style-src
-       'self'` has no 'unsafe-inline', so this has to be a real file rather than
-       a <style> element the module injects. -->
-  <link rel="stylesheet" href="ide-engineering.css" />
-  <!-- Video Studio (video-studio.js). Same rule as the add-on above: a
-       real stylesheet, because `style-src 'self'` carries no
-       'unsafe-inline', and loaded last so its namespaced rules win. -->
-  <link rel="stylesheet" href="video-studio.css" />
 </head>
 <body>
 <a class="skip" href="#input">Skip to the composer</a>
@@ -532,6 +522,18 @@
 
 <div id="notice" class="notice hidden" role="status"></div>
 
+<!-- Unconditional splash failsafe. This is a classic (non-module) script, so
+     it runs even if the ide.js module graph fails to load (a missing add-on,
+     a syntax error, a blocked import). The loading screen therefore always
+     clears after ~2s; the module-driven dismissal in ide.js is the normal
+     path, this is the floor. -->
+<script>
+  setTimeout(function () {
+    var sp = document.getElementById('splash');
+    if (sp) sp.classList.add('done');
+    if (document.body) document.body.classList.remove('booting');
+  }, 2000);
+</script>
 <script type="module" src="ide.js"></script>
 </body>
 </html>

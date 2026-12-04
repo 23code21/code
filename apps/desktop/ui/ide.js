@@ -7472,19 +7472,25 @@ setTimeout(dismissSplash, SPLASH_MIN_MS + 50);
 // Engineering views + command buttons live in their own module so a
 // change to one does not have to rewrite the other.
 //
-// The import is a HARD dependency, not a soft one. `import` is resolved
-// before any code runs, so deleting `ide-engineering.js` would break the
-// whole surface, not just these views - the flag below controls whether
-// the module is *mounted*, never whether it must *exist*.
-import { installEngineeringViews } from './ide-engineering.js';
+// These add-ons are OPTIONAL. They are imported dynamically and guarded, so
+// a missing or broken file degrades to the base eight-view surface instead of
+// preventing this whole module (and therefore the entire app) from loading.
+// A static `import` would be resolved before any code runs and a missing file
+// would leave the splash up forever; the dynamic form cannot.
+let installEngineeringViews = () => null;
+try {
+  ({ installEngineeringViews } = await import('./ide-engineering.js'));
+} catch (_) { /* add-on not present: base surface only */ }
 
 // The Video Studio follows the same rule, for the same reason. It is a
 // first-class workspace with its own module: projects, transcript, jobs
 // and assets. Folding it into this file would put a video data model in
 // the middle of the workbench surface, and the two would then change
-// together. The import is hard, so a missing file breaks the shell
-// loudly instead of hiding a rail entry.
-import { installVideoStudio } from './video-studio.js';
+// together. Optional and guarded, for the same reason as above.
+let installVideoStudio = () => null;
+try {
+  ({ installVideoStudio } = await import('./video-studio.js'));
+} catch (_) { /* add-on not present: base surface only */ }
 
 
 // Milo Studios has been removed. Image/video generation is now via /picture and /video commands.
