@@ -2724,21 +2724,27 @@ h1, h2, .sheet-title, .welcome h1 {
    the title. It is a fact about the list, not a heading of its own. */
 .pop-head .pop-sub { margin-top: 2px; }
 
-/* ---- bottom-anchored corner tool rail ---- */
+/* ---- bottom-left anchored corner tool rail ----
+   A compact floating card pinned to the bottom-left corner. It holds, in
+   order, the agent, appearance, settings and account/login controls, and
+   stays put while the conversation scrolls behind it. */
 .foot-panel {
   position: fixed;
-  left: 0; right: 0; bottom: 0;
+  left: 12px;
+  bottom: 12px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px 14px;
-  border-top: 1px solid var(--edge);
-  background: var(--panel);
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-4);
+  background: var(--panel-solid);
+  box-shadow: var(--sh-2);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
-  z-index: 140;
+  z-index: 141;
 }
-.foot-tools { display: flex; align-items: center; gap: 8px; }
+.foot-tools { display: flex; align-items: center; gap: 6px; }
 .foot-tool {
   width: 36px; height: 36px;
   flex: none;
@@ -2754,7 +2760,14 @@ h1, h2, .sheet-title, .welcome h1 {
 .foot-tool svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .foot-agent .agent-mark { width: 16px; height: 16px; }
 .foot-tool:hover { color: var(--fg); border-color: var(--edge-2); background: var(--raised); }
-.foot-account { display: flex; align-items: center; gap: 8px; margin-left: 10px; }
+.foot-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--edge);
+}
 .foot-login-btn {
   display: flex;
   align-items: center;
@@ -2766,10 +2779,17 @@ h1, h2, .sheet-title, .welcome h1 {
   font: 500 var(--t-12)/1.2 var(--sans);
   padding: 6px 10px;
   cursor: pointer;
+  max-width: 160px;
 }
+.foot-login-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foot-login-btn:hover { border-color: var(--edge-2); background: var(--raised); }
+.foot-login-btn .google-icon { width: 15px; height: 15px; flex: none; }
 .foot-login-icon { font-size: 14px; }
 #foot-credits { max-width: none; padding: 4px 10px; font: 700 var(--t-12) var(--mono); color: var(--fg); border: 1px solid var(--edge-2); border-radius: var(--r-3); background: var(--panel-solid); }
+/* The "made by" line and the flex spacer belong to the old full-width bar;
+   the compact corner card has no room for them. */
+.foot-panel .grow,
+.foot-madeby { display: none; }
 
 /* ---- account pop (gear) ---- */
 .account-section { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; cursor: pointer; border-radius: var(--r-2); }
@@ -3249,20 +3269,21 @@ h1, h2, .sheet-title, .welcome h1 {
    ========================================================================== */
 
 .foot-panel {
-  background: var(--premium-surface);
-  border-top: 1px solid var(--edge);
+  background: var(--premium-surface-strong);
+  border: 1px solid var(--edge);
+  border-radius: var(--pr-3);
   backdrop-filter: blur(28px) saturate(170%);
   -webkit-backdrop-filter: blur(28px) saturate(170%);
-  box-shadow: 0 -8px 24px -8px rgba(26, 26, 23, 0.08);
+  box-shadow: var(--sh-floating);
 }
 [data-theme="dark"] .foot-panel {
-  box-shadow: 0 -8px 24px -8px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--sh-floating);
 }
 .foot-panel.glow:hover {
-  box-shadow: 0 -10px 28px -8px rgba(26, 26, 23, 0.08), var(--sh-glow);
+  box-shadow: var(--sh-floating), var(--sh-glow);
 }
 [data-theme="dark"] .foot-panel.glow:hover {
-  box-shadow: 0 -10px 28px -8px rgba(0, 0, 0, 0.55), var(--sh-glow);
+  box-shadow: var(--sh-floating), var(--sh-glow);
 }
 
 .foot-tool {
@@ -3304,6 +3325,20 @@ h1, h2, .sheet-title, .welcome h1 {
   box-shadow: var(--sh-elevated);
 }
 .foot-login-btn:active { transform: scale(0.96); }
+
+/* Narrow windows: the corner card shrinks to icon-only so it never reaches
+   the centred composer. The login label collapses to just the Google mark. */
+@media (max-width: 720px) {
+  .foot-panel { left: 8px; bottom: 8px; gap: 4px; padding: 5px; }
+  .foot-tools { gap: 4px; }
+  .foot-tool { width: 34px; height: 34px; }
+  .foot-account { padding-left: 6px; margin-left: 0; }
+  .foot-login-btn { padding: 6px 8px; max-width: 40px; }
+  .foot-login-btn span { display: none; }
+  /* Reserve a strip below the composer so the fixed corner card can never
+     overlap the chat input on a narrow window. */
+  #dock { padding-bottom: 22px; }
+}
 
 /* ==========================================================================
    AUTH MODAL — premium centered card
@@ -4830,6 +4865,258 @@ select:focus-visible, textarea:focus-visible {
   .line { grid-template-columns: 1fr; gap: 2px; }
   .line .l-val { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* ==========================================================================
+   PRODUCTION POLISH — credit chip, Google sign-in, account/login popup
+   ----------------------------------------------------------------------------
+   Additive and reversible: every rule below is a NEW selector. Nothing that
+   ide.js relies on is renamed or removed, and the palette is untouched — the
+   gold appears only on the credit value and the sign-in focus/hover line.
+   ========================================================================== */
+
+/* ---- credit balance chip (top bar) -------------------------------------- */
+#tools .chip.credits {
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--edge-2);
+  border-radius: var(--r-3);
+  background: var(--panel-solid);
+  box-shadow: var(--sh-1);
+  color: var(--fg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  max-width: none;
+}
+#tools .chip.credits span { overflow: visible; text-overflow: clip; }
+#tools .chip.credits:hover { border-color: var(--accent-line); background: var(--raised); }
+#tools .chip.credits .ring { flex: none; }
+
+/* ---- Google sign-in button (footer pill + auth modal) ------------------- */
+.google-icon { width: 16px; height: 16px; flex: none; display: block; }
+.auth-google-btn {
+  width: 100%;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-radius: var(--r-3);
+  font: 600 var(--t-14)/1.2 var(--sans);
+  transition: transform var(--t) var(--pm), box-shadow var(--t) var(--pm),
+    background var(--t) var(--pm);
+}
+.auth-google-btn .google-icon { width: 18px; height: 18px; }
+.auth-google-btn:hover { transform: translateY(-1px); box-shadow: var(--sh-2); }
+.auth-google-btn:active { transform: scale(0.99); }
+.foot-login-btn .google-icon { width: 15px; height: 15px; }
+
+/* ---- account / login popup --------------------------------------------- */
+#account-pop .pop-list { padding: 8px; max-height: 46vh; }
+.account-section-block { padding: 2px 0 8px; }
+.account-section-block + .account-section-block {
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+}
+.account-section-title {
+  margin: 6px 8px 4px;
+  font: 600 var(--t-11)/1.2 var(--sans);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.account-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-2);
+}
+.account-item + .account-item { margin-top: 2px; }
+
+/* avatar + name / email */
+.account-item.avatar-row { padding: 6px 10px 10px; }
+.account-item.avatar-row .account-avatar-large { width: 44px; height: 44px; font-size: var(--t-16); }
+.account-item .avatar-info { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.account-item .avatar-name {
+  font: 600 var(--t-13) var(--sans);
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-item .avatar-email {
+  font: 400 var(--t-11) var(--sans);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* info rows: label left, value right */
+.account-item.info-row { justify-content: space-between; }
+.account-item.info-row .info-label { font: 400 var(--t-12) var(--sans); color: var(--muted); }
+.account-item.info-row .info-value {
+  min-width: 0;
+  font: 500 var(--t-12) var(--sans);
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.account-item.info-row.highlight { background: var(--accent-soft); }
+.account-item.info-row.highlight .info-label { color: var(--accent); font-weight: 600; }
+.account-item.info-row .info-value.highlight-value { color: var(--accent); font-weight: 700; }
+
+/* input rows */
+.account-item.input-row { flex-direction: column; align-items: stretch; gap: 5px; }
+.account-item.input-row label { font: 500 var(--t-11) var(--sans); color: var(--muted); }
+.account-item.input-row input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-2);
+  background: var(--panel-solid);
+  color: var(--fg);
+  font: 400 var(--t-13) var(--sans);
+  outline: 0;
+  transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.account-item.input-row input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* button rows */
+.account-item.button-row { padding: 4px 10px; }
+.account-item.button-row .btn { width: 100%; justify-content: center; }
+
+/* select rows */
+.account-item.select-row { justify-content: space-between; }
+.account-item.select-row label { font: 400 var(--t-12) var(--sans); color: var(--muted); }
+.account-item.select-row select {
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-2);
+  background: var(--panel-solid);
+  color: var(--fg);
+  font: 400 var(--t-12) var(--sans);
+}
+
+/* toggle rows (account popup) — switches, since the settings switches are
+   scoped to .settings-row and never reach this popup */
+.toggle-row,
+.toggle-label { position: relative; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.toggle-row input[type="checkbox"],
+.toggle-label input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.toggle-ui {
+  flex: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--edge-3);
+  position: relative;
+  transition: background var(--t) var(--ease);
+}
+.toggle-ui::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: var(--sh-1);
+  transition: transform var(--t) var(--ease);
+}
+.toggle-row input[type="checkbox"]:checked + .toggle-ui,
+.toggle-label input[type="checkbox"]:checked + .toggle-ui { background: var(--accent); }
+.toggle-row input[type="checkbox"]:checked + .toggle-ui::before,
+.toggle-label input[type="checkbox"]:checked + .toggle-ui::before { transform: translateX(16px); }
+.toggle-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.toggle-text b { font: 500 var(--t-13) var(--sans); color: var(--fg); }
+.toggle-text small { font: 400 var(--t-11)/1.4 var(--sans); color: var(--muted); }
+
+/* account edit block (name + memory) */
+.account-edit {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--edge);
+}
+.account-label { font: 500 var(--t-11) var(--sans); color: var(--muted); }
+.account-edit #account-name-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-2);
+  background: var(--panel-solid);
+  color: var(--fg);
+  font: 400 var(--t-13) var(--sans);
+  outline: 0;
+  transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.account-edit #account-name-input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---- signed-out hint inside the settings dialog ------------------------ */
+.settings-signin-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-3);
+  background: var(--raised);
+  color: var(--muted);
+  font: 400 var(--t-13)/1.5 var(--sans);
+}
+.settings-signin-hint .btn { flex: none; white-space: nowrap; }
+@media (max-width: 640px) {
+  .settings-signin-hint { flex-direction: column; align-items: stretch; text-align: center; }
+  .settings-signin-hint .btn { width: 100%; }
+}
+
+/* Global switch used by the General tab's "Global Memory" row, which lives
+   in a .settings-section rather than a .settings-row. The .settings-row
+   scoped rules above are more specific and still win inside settings rows;
+   these only reach the one row that sits outside them. */
+.toggle-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.toggle-wrapper input[type="checkbox"] { display: none; }
+.toggle-slider {
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--edge-3);
+  position: relative;
+  transition: background var(--t) var(--ease);
+  flex-shrink: 0;
+}
+.toggle-slider::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: var(--sh-1);
+  transition: transform var(--t) var(--ease);
+}
+.toggle-wrapper input[type="checkbox"]:checked + .toggle-slider { background: var(--accent); }
+.toggle-wrapper input[type="checkbox"]:checked + .toggle-slider::before { transform: translateX(18px); }
+.settings-section > small { display: block; margin-top: 6px; color: var(--dim); font-size: var(--t-11); }
 
 
 

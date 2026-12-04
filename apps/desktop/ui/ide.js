@@ -17,6 +17,19 @@ import { t, applyTranslations, setLanguage, getLanguage } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
+/* The backend sends credit figures as pre-formatted strings that end in
+ * " cr" (e.g. "1.50 cr"). The surface spells the unit out in full —
+ * "Credits" — everywhere a balance is shown, so this one helper rewrites
+ * any label before it reaches the DOM. It is a no-op on strings that do
+ * not carry the " cr" suffix, and it collapses the extra space the
+ * substitution can leave behind. */
+function creditsText(s) {
+  return String(s == null ? '' : s)
+    .replace(/\s*cr\b/gi, ' Credits')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 /* ---------- boot guard: this surface only exists inside the shell ---------- */
 
 if (!TAURI || !TAURI.core || !TAURI.event || !TAURI.dialog) {
@@ -611,7 +624,7 @@ function openAccountPop() {
       title: 'Account',
       items: [
         { type: 'info', label: 'Subscription', value: formatSubscription(bill) },
-        { type: 'info', label: 'Credits', value: bill.credits_label || '0 Credits', highlight: true },
+        { type: 'info', label: 'Credits', value: creditsText(bill.credits_label || '0 Credits'), highlight: true },
         { type: 'button', id: 'account-manage-billing', text: 'Manage Billing', primary: false },
         { type: 'button', id: 'account-upgrade', text: 'Upgrade Plan', primary: true },
       ]
@@ -872,16 +885,28 @@ function closeAccountPop() {
 
 function openSettingsModal() {
   closePop();
+  // The dialog is NOT gated on auth: the general settings (appearance,
+  // editor, terminal, language, memory) are local and must open whether
+  // or not a person is signed in. Only account-specific rows are hidden
+  // when signed out (see renderGeneralTab / renderAccountTab).
   const acct = state.account || {};
   const bill = state.billing || {};
   const modal = $('settings-modal');
   if (!modal) return;
-  
+
+  // `state.settingsTab` is only ever assigned by the account popup and by
+  // a tab click, so a first open straight from the gear would leave it
+  // undefined and render an EMPTY body. Pin it to a real tab so the
+  // dialog always shows its content.
+  const validTabs = ['general', 'appearance', 'editor', 'ai', 'privacy',
+    'keybindings', 'terminal', 'account', 'danger'];
+  if (validTabs.indexOf(state.settingsTab) === -1) state.settingsTab = 'general';
+
   // Load settings from backend if not cached
   if (!state.cachedSettings) {
     invoke('settings_get').then(s => {
-      state.cachedSettings = s;
-      renderSettingsModal(s, acct, bill);
+      state.cachedSettings = s || getDefaultSettings();
+      renderSettingsModal(state.cachedSettings, acct, bill);
     }).catch(() => {
       state.cachedSettings = getDefaultSettings();
       renderSettingsModal(state.cachedSettings, acct, bill);
@@ -999,7 +1024,12 @@ function renderSettingsTab(tabId, settings, acct, bill) {
 }
 
 function renderGeneralTab(acct, bill) {
-  return `
+  const signedIn = !!state.account;
+  // Account-specific blocks (profile, subscription, team) only make sense
+  // when signed in. When signed out the general settings still render in
+  // full — only these rows are swapped for a sign-in hint.
+  const accountBlocks = signedIn
+    ? `
     <div class="settings-section">
       <h3>Profile</h3>
       <div class="settings-row">
@@ -1019,7 +1049,7 @@ function renderGeneralTab(acct, bill) {
       </div>
       <div class="settings-row">
         <label>Credits</label>
-        <span class="setting-value highlight">${bill.credits_label || '0 Credits'}</span>
+        <span class="setting-value highlight">${creditsText(bill.credits_label || '0 Credits')}</span>
       </div>
       <div class="settings-actions">
         <button class="btn" id="btn-manage-billing">Manage Billing</button>
@@ -1029,7 +1059,17 @@ function renderGeneralTab(acct, bill) {
     <div class="settings-section">
       <h3>Team</h3>
       ${renderTeamSection(acct, bill)}
-    </div>
+    </div>`
+    : `
+    <div class="settings-section">
+      <h3>Account</h3>
+      <div class="settings-signin-hint">
+        <span>Sign in to manage your plan, credits and profile.</span>
+        <button class="btn solid" id="btn-signin-from-settings">Sign in</button>
+      </div>
+    </div>`;
+  return `
+    ${accountBlocks}
     <div class="settings-section">
       <h3>Global Memory</h3>
       <label class="toggle-wrapper">
@@ -1342,6 +1382,17 @@ function renderTerminalTab(term) {
 }
 
 function renderAccountTab(acct, bill) {
+  if (!state.account) {
+    return `
+    <div class="settings-section">
+      <h3>Account</h3>
+      <div class="settings-signin-hint">
+        <span>You are not signed in. Sign in to manage your profile, plan and credits.</span>
+        <button class="btn solid" id="btn-signin-from-settings">Sign in</button>
+      </div>
+    </div>
+  `;
+  }
   return `
     <div class="settings-section">
       <h3>Profile</h3>
@@ -1363,7 +1414,7 @@ function renderAccountTab(acct, bill) {
     <div class="settings-section">
       <h3>Subscription</h3>
       <div class="settings-row"><label>Plan</label><span class="setting-value">${formatSubscription(bill)}</span></div>
-      <div class="settings-row"><label>Credits</label><span class="setting-value highlight">${bill.credits_label || '0 Credits'}</span></div>
+      <div class="settings-row"><label>Credits</label><span class="setting-value highlight">${creditsText(bill.credits_label || '0 Credits')}</span></div>
       <div class="settings-actions">
         <button class="btn" id="btn-manage-billing-2">Manage Billing</button>
         <button class="btn solid" id="btn-upgrade-2">Upgrade Plan</button>
@@ -1441,6 +1492,10 @@ function attachSettingsListeners(settings, acct, bill) {
   $('#set-cursor-style')?.addEventListener('change', e => { settings.terminal.cursor_style = e.target.value; });
   
   // Account
+  $('#btn-signin-from-settings')?.addEventListener('click', () => {
+    closeSettingsModal();
+    openAuthModal();
+  });
   $('#btn-save-profile')?.addEventListener('click', () => {
     const name = $('#set-profile-name')?.value?.trim();
     if (name) {
@@ -5021,8 +5076,8 @@ function renderPlugins() {
 
 async function refreshPlan() {
   const bill = state.billing;
-  els.footCredits.textContent = bill && bill.credits_label ? bill.credits_label : '0 Credits';
-  els.chipCreditsLabel.textContent = bill && bill.credits_label ? bill.credits_label : '0 Credits';
+  els.footCredits.textContent = creditsText(bill && bill.credits_label ? bill.credits_label : '0 Credits');
+  els.chipCreditsLabel.textContent = creditsText(bill && bill.credits_label ? bill.credits_label : '0 Credits');
   if (state.view === 'plan') renderPlan();
 }
 
@@ -5066,7 +5121,7 @@ function renderPlan() {
   const heroL = el('div', 'plan-hero-l');
   heroL.appendChild(el('span', 'plan-eyebrow', 'Credit balance'));
   heroL.appendChild(el('div', 'plan-balance',
-    bill && bill.credits_label ? bill.credits_label : 'Not available'));
+    creditsText(bill && bill.credits_label ? bill.credits_label : 'Not available')));
   heroL.appendChild(el('span', 'plan-sub',
     bill ? (bill.plan || 'no plan') : 'Billing is not available'));
   hero.appendChild(heroL);
@@ -5119,7 +5174,7 @@ function renderPlan() {
       const buy = button('Buy', () => checkout(p.id, buy));
       buy.disabled = !bill.stripe_configured;
       if (!bill.stripe_configured) buy.title = 'CODE_STRIPE_SECRET_KEY is missing';
-      packs.rows.appendChild(planRow(p.credits_label, p.total_label, buy));
+      packs.rows.appendChild(planRow(creditsText(p.credits_label), p.total_label, buy));
     }
   }
   top.appendChild(packs.card);
@@ -5136,7 +5191,7 @@ function renderPlan() {
       const b = button(current ? 'Active' : 'Subscribe', () => checkout(p.id, b));
       b.disabled = !bill.stripe_configured || current;
       if (!bill.stripe_configured) b.title = 'CODE_STRIPE_SECRET_KEY is missing';
-      const value = p.price_label + (p.credits_label ? ' · ' + p.credits_label : '');
+      const value = p.price_label + (p.credits_label ? ' · ' + creditsText(p.credits_label) : '');
       subs.rows.appendChild(planRow(current ? p.id + ' · current' : p.id, value, b));
     }
   }
@@ -5193,7 +5248,7 @@ function renderPlan() {
         const q = await invoke('billing_topup_quote', { args: { baseCents: cents } });
         customQuote.textContent =
           q.base_label + ' + ' + q.fee_label + ' fee = ' + q.total_label
-          + ' · ' + q.credits_label + ' credits';
+          + ' · ' + creditsText(q.credits_label);
         buyCustom.disabled = !bill || !bill.stripe_configured;
         buyCustom.dataset.cents = String(cents);
       } catch (e) {
@@ -5257,8 +5312,8 @@ function renderPlan() {
         charges.rows.appendChild(planRow('Refused',
           (e.atUtc || '') + ' · ' + (e.reason || 'refused')));
       } else {
-        charges.rows.appendChild(planRow('Charged ' + (e.chargedLabel || ''),
-          (e.atUtc || '') + ' · balance ' + (e.balanceLabel || '')));
+        charges.rows.appendChild(planRow('Charged ' + creditsText(e.chargedLabel),
+          (e.atUtc || '') + ' · balance ' + creditsText(e.balanceLabel)));
       }
     }
     if (h.note) {
@@ -5561,8 +5616,8 @@ async function checkoutCustom(value, btn) {
     try {
       state.billing = await invoke('billing_confirm', { args: { sessionId: out.session_id } });
       renderPlan();
-      els.footCredits.textContent = state.billing && state.billing.credits_label
-        ? state.billing.credits_label : '0 Credits';
+      els.footCredits.textContent = creditsText(state.billing && state.billing.credits_label
+        ? state.billing.credits_label : '0 Credits');
       notice('Credits updated');
     } catch (e) {
       notice(String(e));
@@ -5570,7 +5625,7 @@ async function checkoutCustom(value, btn) {
     }
   }, 'solid');
   confirmBtn.title = out.quote.total_label + ' with Stripe and '
-    + out.quote.credits_label + ' credited';
+    + creditsText(out.quote.credits_label) + ' credited';
   btn.parentNode.replaceChild(confirmBtn, btn);
   notice('Checkout opened — ' + out.quote.total_label + ', then confirm the payment');
 }
@@ -5608,8 +5663,8 @@ async function checkout(id, btn) {
     try {
       state.billing = await invoke('billing_confirm', { args: { sessionId: out.session_id } });
       renderPlan();
-      els.footCredits.textContent = state.billing && state.billing.credits_label
-        ? state.billing.credits_label : '0 Credits';
+      els.footCredits.textContent = creditsText(state.billing && state.billing.credits_label
+        ? state.billing.credits_label : '0 Credits');
       notice('Credits updated');
     } catch (e) {
       notice(String(e));
