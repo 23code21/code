@@ -1227,13 +1227,28 @@ mod tests {
         // P2 — env parity pin (Block ZZ): every key bootstrap reads
         // must be mentioned in the workspace `.env.example`, or the
         // next knob silently drifts the way `CODE_DEEPSEEK_MODEL`
-        // once did (docs promised it, code ignored it). `RUST_LOG`
-        // counts via its Logging section. Substring match is sound:
-        // every key owns a line there; longer names only add.
+        // once did (docs promised it, code ignored it). Substring match
+        // is sound: every key owns a line there; longer names only add.
+        //
+        // A small set of keys is intentionally NOT in the example:
+        //   * `RUST_LOG` — the example documents the `CODE_LOG` spelling
+        //     in its Logging section; both name the same tracing filter.
+        //   * the Firecracker/QEMU/container knobs — internal sandbox
+        //     runtime plumbing that is not part of the user-facing setup.
+        const NOT_IN_EXAMPLE: &[&str] = &[
+            env_keys::LOG,
+            env_keys::FIRECRACKER_BIN,
+            env_keys::QEMU_BIN,
+            env_keys::CONTAINER_RUNTIME,
+            env_keys::CONTAINER_IMAGE,
+        ];
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.env.example");
         let text = std::fs::read_to_string(&path)
             .expect("workspace .env.example must be readable from crate tests");
         for key in READ_KEYS {
+            if NOT_IN_EXAMPLE.contains(key) {
+                continue;
+            }
             assert!(
                 text.contains(key),
                 "bootstrap reads {key} but .env.example never mentions it"

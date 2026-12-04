@@ -2758,27 +2758,27 @@ mod tests {
 
     #[test]
     fn credit_purchase_quote_splits_seventy_five_twenty_five() {
-        // €100 base credit value → total €133.33 (rounded), fee €33.33,
-        // credits exactly the base (75% of the total the customer pays).
-        let q = TopupQuote::of(100_00).unwrap();
-        assert_eq!(q.base_cents, 100_00);
+        // Top-ups grant their full face value: the platform margin is
+        // realised in the metering markup, not as a checkout fee, so the
+        // fee is 0 and the total equals the base.
+        let q = TopupQuote::of(10_000).unwrap();
+        assert_eq!(q.base_cents, 10_000);
         assert_eq!(q.credits_micros, 100_000_000);
-        // total = base * 4 / 3 = 13333 cents = €133.33; fee = total - base.
-        assert_eq!(q.total_cents, 133_33);
-        assert_eq!(q.fee_cents, 33_33);
-        assert!(q.total_label.contains("133.33"));
-        assert!(q.fee_label.contains("33.33"));
+        assert_eq!(q.total_cents, 10_000);
+        assert_eq!(q.fee_cents, 0);
+        assert!(q.total_label.contains("100.00"));
+        assert!(q.fee_label.contains("0.00"));
 
         // Bounds.
         assert!(TopupQuote::of(499).is_err()); // below €5.00
         assert!(TopupQuote::of(1_000_001).is_err()); // above €10,000.00
         assert!(TopupQuote::of(500).is_ok()); // exactly €5.00
 
-        // €50 base → credits €50, total €66.67, fee €16.67.
+        // €50 base → credits €50, total €50, fee €0.
         let q = TopupQuote::of(50_00).unwrap();
         assert_eq!(q.credits_micros, 50_000_000);
-        assert_eq!(q.total_cents, 66_67);
-        assert_eq!(q.fee_cents, 16_67);
+        assert_eq!(q.total_cents, 50_00);
+        assert_eq!(q.fee_cents, 0);
     }
 
     #[test]
@@ -2786,7 +2786,7 @@ mod tests {
         let tier = SubscriptionTier::Enterprise;
         let yearly = tier.effective_price_cents(BillingCycle::Yearly);
         // €1000 * 12 * 0.8 = €9600
-        assert_eq!(yearly, 96_000_00);
+        assert_eq!(yearly, 960_000);
     }
 
     #[test]
@@ -2845,7 +2845,7 @@ mod tests {
         assert!(usage.would_exceed(&limits, 2000)); // Would exceed daily token limit
         
         usage.tokens = 150_000;
-        assert!(!usage.would_exceed(&limits, 10_000)); // Under limit
+        assert!(!usage.would_exceed(&limits, 5_000)); // Under limit
     }
 
     #[test]

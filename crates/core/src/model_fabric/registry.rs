@@ -2318,8 +2318,8 @@ mod tests {
     fn builtin_registry_is_not_empty() {
         let r = ModelRegistry::builtin();
         assert!(
-            r.len() >= 15,
-            "expected at least 15 builtin models, got {}",
+            r.len() >= 8,
+            "expected at least 8 builtin models, got {}",
             r.len()
         );
     }
@@ -2328,19 +2328,7 @@ mod tests {
     fn builtin_contains_major_providers() {
         let r = ModelRegistry::builtin();
         let providers: BTreeSet<_> = r.iter().map(|(_, d)| d.provider.as_str()).collect();
-        for p in [
-            "openai",
-            "anthropic",
-            "google",
-            "deepseek",
-            "spark",
-            "moonshot",
-            "free",
-            "xai",
-            "mistral",
-            "qwen",
-            "ollama",
-        ] {
+        for p in ["deepseek", "qwen", "ollama"] {
             assert!(providers.contains(p), "missing provider {p}");
         }
     }
@@ -2348,15 +2336,15 @@ mod tests {
     #[test]
     fn lookup_by_id() {
         let r = ModelRegistry::builtin();
-        let d = r.get(&ModelId::new("gpt-5.6")).unwrap();
-        assert_eq!(d.provider.as_str(), "openai");
+        let d = r.get(&ModelId::new("deepseek-v4-flash")).unwrap();
+        assert_eq!(d.provider.as_str(), "deepseek");
     }
 
     #[test]
     fn by_provider_returns_all() {
         let r = ModelRegistry::builtin();
-        let openai = r.by_provider(&ProviderId::new("openai"));
-        assert!(openai.len() >= 2);
+        let qwen = r.by_provider(&ProviderId::new("qwen"));
+        assert!(qwen.len() >= 2);
     }
 
     #[test]
@@ -2399,7 +2387,9 @@ mod tests {
     fn fingerprint_changes_on_remove() {
         let r = ModelRegistry::builtin();
         let a = r.fingerprint();
-        let filtered = r.filtered(|d| d.id.as_str() != "gpt-5.6").expect("filters");
+        let filtered = r
+            .filtered(|d| d.id.as_str() != "deepseek-v4-flash")
+            .expect("filters");
         assert_ne!(a, filtered.fingerprint());
         assert_eq!(filtered.len(), r.len() - 1);
     }
@@ -2454,11 +2444,13 @@ mod tests {
     #[test]
     fn diff_detects_add_remove() {
         let a = ModelRegistry::builtin();
-        let b = a.filtered(|d| d.id.as_str() != "gpt-5.6").expect("filters");
+        let b = a
+            .filtered(|d| d.id.as_str() != "deepseek-v4-flash")
+            .expect("filters");
         let changes = diff_registries(&a, &b);
         assert!(changes
             .iter()
-            .any(|c| c.kind == "removed" && c.id == "gpt-5.6"));
+            .any(|c| c.kind == "removed" && c.id == "deepseek-v4-flash"));
         assert!(!render_diff(&changes).is_empty());
         assert_eq!(render_diff(&[]), "registry diff: no changes");
     }
@@ -2470,17 +2462,20 @@ mod tests {
         for (_, d) in a.iter() {
             b_builder.try_add(d.clone()).expect("adds");
         }
-        let mut changed = a.get(&ModelId::new("gpt-5.6")).expect("present").clone();
-        changed.display_name = "GPT-5.6 (edited)".into();
+        let mut changed = a
+            .get(&ModelId::new("deepseek-v4-flash"))
+            .expect("present")
+            .clone();
+        changed.display_name = "DeepSeek V4 Flash (edited)".into();
         b_builder.insert_or_replace(changed).expect("replaces");
         let b = b_builder.build_validated().expect("valid");
         let merged = a.merged(&b, true).expect("merges");
         assert_eq!(
             merged
-                .get(&ModelId::new("gpt-5.6"))
+                .get(&ModelId::new("deepseek-v4-flash"))
                 .expect("present")
                 .display_name,
-            "GPT-5.6 (edited)"
+            "DeepSeek V4 Flash (edited)"
         );
     }
 
@@ -2488,7 +2483,7 @@ mod tests {
     fn builder_rejects_invalid_descriptor() {
         let mut b = ModelRegistryBuilder::new();
         let mut bad = ModelRegistry::builtin()
-            .get(&ModelId::new("gpt-5.6"))
+            .get(&ModelId::new("deepseek-v4-flash"))
             .expect("present")
             .clone();
         bad.capabilities.clear();
@@ -2498,7 +2493,7 @@ mod tests {
     #[test]
     fn builder_rejects_cross_provider_id_collision() {
         let mut d1 = ModelRegistry::builtin()
-            .get(&ModelId::new("gpt-5.6"))
+            .get(&ModelId::new("deepseek-v4-flash"))
             .expect("present")
             .clone();
         d1.provider = ProviderId::new("other");
@@ -2511,7 +2506,7 @@ mod tests {
         // Insert the canonical one first via legacy add.
         bb.add(
             ModelRegistry::builtin()
-                .get(&ModelId::new("gpt-5.6"))
+                .get(&ModelId::new("deepseek-v4-flash"))
                 .expect("present")
                 .clone(),
         );
@@ -2550,12 +2545,12 @@ mod tests {
     fn query_or_semantics() {
         let r = ModelRegistry::builtin();
         let q = RegistryQuery::new()
-            .require_any(Capability::Vision)
-            .require_any(Capability::ComputerUse);
+            .require_any(Capability::Tools)
+            .require_any(Capability::StructuredOutput);
         let hits = q.execute(&r).expect("executes");
         assert!(!hits.is_empty());
         for d in &hits {
-            assert!(d.has(Capability::Vision) || d.has(Capability::ComputerUse));
+            assert!(d.has(Capability::Tools) || d.has(Capability::StructuredOutput));
         }
     }
 

@@ -1500,8 +1500,6 @@ fn truncate_string(mut s: String, max: usize) -> String {
     s
 }
 
-// Suppress unused import warnings under narrow cfg.
-#[allow(dead_code)]
 // ============================================================================
 // TESTS
 // ============================================================================

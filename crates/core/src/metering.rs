@@ -1588,7 +1588,7 @@ mod tests {
 
     /// A remote target the builtin registry can price.
     fn remote() -> MeterTarget {
-        MeterTarget::new("openai", "gpt-5.6", Locality::Remote)
+        MeterTarget::new("deepseek", "deepseek-v4-flash", Locality::Remote)
     }
 
     /// Local inference. Unmetered in every mode.
@@ -1666,13 +1666,13 @@ mod tests {
     #[test]
     fn the_default_run_cap_prices_as_its_face_value() {
         // The number a customer is actually held and charged. At the
-        // default 0.90 EUR/USD plus 20% margin, a $5.00 cap is EUR 5.40.
+        // default 0.90 EUR/USD plus 50% margin, a $5.00 cap is EUR 6.75.
         let p = policy();
         let q = quote(&p, p.run_cap_micros_usd);
         assert_eq!(p.run_cap_micros_usd, 5_000_000);
         assert_eq!(q.net_micros_eur, 4_500_000, "EUR 4.50 at 0.90");
-        assert_eq!(q.markup_micros_eur, 900_000, "20% of EUR 4.50");
-        assert_eq!(q.gross_micros_eur, 5_400_000, "EUR 5.40 held");
+        assert_eq!(q.markup_micros_eur, 2_250_000, "50% of EUR 4.50");
+        assert_eq!(q.gross_micros_eur, 6_750_000, "EUR 6.75 held");
     }
 
     #[test]
@@ -1687,12 +1687,12 @@ mod tests {
 
     #[test]
     fn quote_applies_fx_then_markup_exactly() {
-        // $1.00 at 0.90 EUR/USD is 900_000 micro-EUR; 20% margin on that
-        // is 180_000; the charge is 1_080_000.
+        // $1.00 at 0.90 EUR/USD is 900_000 micro-EUR; 50% margin on that
+        // is 450_000; the charge is 1_350_000.
         let q = quote(&policy(), 1_000_000);
         assert_eq!(q.net_micros_eur, 900_000, "net = cost * fx");
-        assert_eq!(q.markup_micros_eur, 180_000, "margin = net * 20%");
-        assert_eq!(q.gross_micros_eur, 1_080_000, "gross = net + margin");
+        assert_eq!(q.markup_micros_eur, 450_000, "margin = net * 50%");
+        assert_eq!(q.gross_micros_eur, 1_350_000, "gross = net + margin");
         assert_eq!(q.fx_eur_per_usd_ppm, DEFAULT_FX_EUR_PER_USD_PPM);
         assert_eq!(q.markup_bps, DEFAULT_MARKUP_BPS);
         assert!(!q.is_free());

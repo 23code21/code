@@ -382,7 +382,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r.base, "deepseek-v4-flash");
-        assert_eq!(r.tier_required, "pro");
+        assert_eq!(
+            r.tier_required,
+            crate::billing::SubscriptionTier::Pro.label()
+        );
         assert!(r.id.starts_with("custom-my-reviewer-"));
         assert!(r.system_prompt.contains("My Reviewer"));
         assert!(r.max_tokens <= 8_192);

@@ -1319,16 +1319,20 @@ mod tests {
 
     #[test]
     fn select_vision_tools() {
+        // The builtin registry is text-only: no model advertises Vision, so
+        // a Vision requirement must fail closed rather than return a model
+        // that cannot serve the request.
         let reg = registry();
         let sel = ModelSelector::new(&reg);
         let req = ModelRequirements::new()
             .require(Capability::Vision)
             .require(Capability::Tools)
             .min_context(100_000);
-        let d = sel.select(&req).unwrap();
-        assert!(d.has(Capability::Vision));
-        assert!(d.has(Capability::Tools));
-        assert!(d.context_window >= 100_000);
+        let r = sel.select(&req);
+        assert!(
+            matches!(r, Err(FabricError::NoMatchingModel { .. })),
+            "vision must fail closed on a text-only registry: {r:?}"
+        );
     }
 
     #[test]
@@ -1347,9 +1351,13 @@ mod tests {
         let reg = registry();
         let sel = ModelSelector::new(&reg);
         let req = ModelRequirements::new().require(Capability::ComputerUse);
-        // Only Gemini has computer-use in the builtin registry.
-        let d = sel.select(&req).unwrap();
-        assert_eq!(d.provider.as_str(), "google");
+        // No builtin model advertises computer-use, so the selection fails
+        // closed with a reason that names the missing capability.
+        let r = sel.select(&req);
+        assert!(
+            matches!(r, Err(FabricError::NoMatchingModel { .. })),
+            "a missing capability must fail closed: {r:?}"
+        );
     }
 
     #[test]
@@ -1407,11 +1415,13 @@ mod tests {
     fn min_reasoning_level_filters() {
         let reg = registry();
         let sel = ModelSelector::new(&reg);
+        // DeepSeek V4 Flash is the only builtin model that advertises a
+        // reasoning level above None; Balanced is the deepest it supports.
         let req = ModelRequirements::new()
             .require(Capability::Text)
-            .reasoning(ReasoningLevel::Maximum);
+            .reasoning(ReasoningLevel::Balanced);
         let d = sel.select(&req).unwrap();
-        assert!(d.supports_reasoning(ReasoningLevel::Maximum));
+        assert!(d.supports_reasoning(ReasoningLevel::Balanced));
     }
 
     #[test]
@@ -1573,12 +1583,16 @@ mod tests {
 
     #[test]
     fn free_preset_selects_free_gateway() {
+        // The FreeTier preset allow-lists only the `free` gateway provider.
+        // No `free` descriptor is registered in the builtin registry, so the
+        // preset fails closed rather than silently selecting a paid model.
         let reg = registry();
         let sel = ModelSelector::new(&reg);
-        let d = sel
-            .select(&TaskPreset::FreeTier.requirements())
-            .expect("free");
-        assert_eq!(d.provider.as_str(), "free");
+        let r = sel.select(&TaskPreset::FreeTier.requirements());
+        assert!(
+            matches!(r, Err(FabricError::NoMatchingModel { .. })),
+            "the free preset must fail closed without a free provider: {r:?}"
+        );
     }
 
     #[test]

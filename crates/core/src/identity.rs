@@ -35,12 +35,108 @@ use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
 pub const ACCOUNT_FILE_NAME: &str = "account.json";
+pub const CREDENTIALS_FILE_NAME: &str = "credentials.json";
 pub const MAX_EMAIL_BYTES: usize = 320;
 pub const MAX_NAME_BYTES: usize = 128;
 pub const MAX_CODE_BYTES: usize = 8 * 1024;
 pub const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 pub const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 pub const GOOGLE_USERINFO_URL: &str = "https://openidconnect.googleapis.com/v1/userinfo";
+
+/// Local password-based credentials, stored separately from the linked
+/// account profile so the profile file never holds a password hash.
+/// The hash is an argon2 PHC string (`$argon2id$…`); the plaintext
+/// password is never persisted and never logged.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalCredentials {
+    pub email: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    pub password_hash: String,
+    pub created_at_unix: i64,
+}
+
+fn credentials_path(dir: &Path) -> PathBuf {
+    dir.join(CREDENTIALS_FILE_NAME)
+}
+
+/// Hashes a password with argon2id (salted, memory-hard). Returns the
+/// PHC string safe to store on disk.
+pub fn hash_password(password: &str) -> Result<String> {
+    use argon2::password_hash::{PasswordHasher, SaltString};
+    use argon2::Argon2;
+    use rand_core::OsRng;
+    if password.is_empty() || password.len() > 1024 {
+        return Err(anyhow!("password out of bounds"));
+    }
+    let salt = SaltString::generate(&mut OsRng);
+    let hash = Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map_err(|e| anyhow!("hash password: {e}"))?;
+    Ok(hash.to_string())
+}
+
+/// Verifies a password against a stored PHC string. Returns `Ok(false)`
+/// for a wrong password; `Err` only for a malformed stored hash.
+pub fn verify_password(password: &str, phc: &str) -> Result<bool> {
+    use argon2::password_hash::PasswordVerifier;
+    use argon2::Argon2;
+    let parsed = argon2::password_hash::PasswordHash::new(phc)
+        .map_err(|e| anyhow!("stored hash is malformed: {e}"))?;
+    Ok(Argon2::default()
+        .verify_password(password.as_bytes(), &parsed)
+        .is_ok())
+}
+
+/// Loads stored local credentials, if any.
+pub async fn load_credentials(dir: &Path) -> Option<LocalCredentials> {
+    let raw = tokio::fs::read(credentials_path(dir)).await.ok()?;
+    if raw.len() > 16 * 1024 {
+        return None;
+    }
+    serde_json::from_slice(&raw).ok()
+}
+
+/// Persists local credentials atomically (same pattern as `persist`).
+pub async fn save_credentials(dir: &Path, creds: &LocalCredentials) -> Result<()> {
+    validate_email(&creds.email).map_err(|e| anyhow!("{e:#}"))?;
+    let raw = serde_json::to_vec_pretty(creds)?;
+    if raw.len() > 16 * 1024 {
+        return Err(anyhow!("credentials record too large"));
+    }
+    tokio::fs::create_dir_all(dir)
+        .await
+        .map_err(|e| anyhow!("create dir: {e}"))?;
+    let target = credentials_path(dir);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = dir.join(format!(
+        ".{CREDENTIALS_FILE_NAME}.{}.{nanos}.tmp",
+        std::process::id()
+    ));
+    {
+        use tokio::io::AsyncWriteExt;
+        let mut opts = tokio::fs::OpenOptions::new();
+        opts.create_new(true).write(true);
+        let mut f = opts
+            .open(&tmp)
+            .await
+            .map_err(|e| anyhow!("create temp credentials file: {e}"))?;
+        f.write_all(&raw)
+            .await
+            .map_err(|e| anyhow!("write temp credentials file: {e}"))?;
+        f.sync_all()
+            .await
+            .map_err(|e| anyhow!("fsync temp credentials file: {e}"))?;
+    }
+    if let Err(e) = tokio::fs::rename(&tmp, &target).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(anyhow!("rename credentials file: {e}"));
+    }
+    Ok(())
+}
 
 /// Google OAuth client configuration (public half only).
 #[derive(Debug, Clone)]
@@ -413,6 +509,42 @@ mod tests {
         let s = new_state();
         assert_eq!(s.len(), 64);
         assert!(s.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn password_hash_roundtrip() {
+        let phc = hash_password("correct horse battery staple").unwrap();
+        assert!(phc.starts_with("$argon2"));
+        assert!(verify_password("correct horse battery staple", &phc).unwrap());
+        assert!(!verify_password("wrong password", &phc).unwrap());
+    }
+
+    #[test]
+    fn password_hash_is_salted() {
+        let a = hash_password("same-password").unwrap();
+        let b = hash_password("same-password").unwrap();
+        assert_ne!(a, b, "each hash must use a fresh random salt");
+    }
+
+    #[tokio::test]
+    async fn credentials_roundtrip() {
+        let dir = std::env::temp_dir().join(format!(
+            "milo-creds-test-{}-{}",
+            std::process::id(),
+            new_state()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let creds = LocalCredentials {
+            email: "a@b.co".into(),
+            name: Some("A".into()),
+            password_hash: hash_password("pw-123456").unwrap(),
+            created_at_unix: 1,
+        };
+        save_credentials(&dir, &creds).await.unwrap();
+        let loaded = load_credentials(&dir).await.expect("creds load");
+        assert_eq!(loaded.email, "a@b.co");
+        assert!(verify_password("pw-123456", &loaded.password_hash).unwrap());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[tokio::test]

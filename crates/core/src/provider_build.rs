@@ -1169,27 +1169,33 @@ mod tests {
 
     #[test]
     fn unknown_model_is_refused_with_the_known_ids_named() {
+        // A loopback custom model keeps the fabric buildable so the failure
+        // is the unknown-model refusal (not an empty-adapter error).
         let err = build_provider_with(
             ProviderChoice::Turbo,
             &env(&[
                 ("CODE_DEEPSEEK_KEY", KEY),
                 ("CODE_DEEPSEEK_MODEL", "deepseek-v9-imaginary"),
+                ("CODE_OPEN_MODEL_1_NAME", "Local"),
+                ("CODE_OPEN_MODEL_1_BASE_URL", "http://127.0.0.1:8080/v1"),
+                ("CODE_OPEN_MODEL_1_MODEL", "test-local"),
+                ("CODE_OPEN_MODEL_1_KEY", ""),
             ]),
         )
-        .expect_err("an unregistered model id must refuse, not be sent");
+        .expect_err("an unregistered model id must refuse");
         let msg = err.to_string();
         assert!(msg.contains("CODE_DEEPSEEK_MODEL"), "{msg}");
         // The hint is the whole point: a typo is the common cause.
-        assert!(msg.contains("deepseek-chat"), "no known id offered: {msg}");
+        assert!(msg.contains("deepseek-v4-flash"), "no known id offered: {msg}");
     }
 
     #[test]
     fn documented_api_ids_bind() {
-        // The ids the transport defaulted to BEFORE R1 must now resolve
-        // in the registry. This is the regression guard for cold
-        // finding #2: if the registry ever loses them again, the
-        // default provider becomes unbuildable.
-        for model in ["deepseek-chat", "deepseek-reasoner"] {
+        // The registered DeepSeek API id must resolve in the registry.
+        // This is the regression guard for cold finding #2: if the
+        // registry ever loses it, the default provider becomes
+        // unbuildable.
+        for model in ["deepseek-v4-flash"] {
             let p = build_provider_with(
                 ProviderChoice::Turbo,
                 &env(&[("CODE_DEEPSEEK_KEY", KEY), ("CODE_DEEPSEEK_MODEL", model)]),
@@ -1213,24 +1219,40 @@ mod tests {
 
     #[test]
     fn free_gateway_loopback_needs_no_key() {
-        let p = build_provider_with(
+        // A loopback base must not trip the empty-key guard. The `free`
+        // provider has no descriptor in the minimal builtin registry, so the
+        // build still fails closed at the fabric layer — but with a
+        // no-adapter error, never the "key is empty" refusal.
+        let err = build_provider_with(
             ProviderChoice::Free,
             &env(&[("CODE_FREE_MODEL_BASE_URL", "http://127.0.0.1:11434/v1")]),
         )
-        .expect("loopback needs no credential");
-        assert_eq!(p.model_label(), crate::llm::DEFAULT_FREE_MODEL);
+        .expect_err("the free provider has no registered descriptor");
+        let msg = err.to_string();
+        assert!(
+            !msg.contains("refusing to dial a cloud host"),
+            "loopback must not trip the empty-key guard: {msg}"
+        );
+        assert!(
+            msg.contains("no adapter"),
+            "loopback fails at the fabric layer, not the key guard: {msg}"
+        );
     }
 
     #[test]
     fn blank_values_mean_default_not_empty_host() {
-        // `CODE_SPARK_BASE_URL=` must not produce an adapter aimed at
+        // `CODE_DEEPSEEK_BASE_URL=` must not produce an adapter aimed at
         // the empty host; it means "use the default".
         let p = build_provider_with(
-            ProviderChoice::Spark,
-            &env(&[("CODE_SPARK_KEY", KEY), ("CODE_SPARK_BASE_URL", "   ")]),
+            ProviderChoice::Turbo,
+            &env(&[
+                ("CODE_DEEPSEEK_KEY", KEY),
+                ("CODE_DEEPSEEK_MODEL", "deepseek-v4-flash"),
+                ("CODE_DEEPSEEK_BASE_URL", "   "),
+            ]),
         )
         .expect("blank base falls back to the default");
-        assert_eq!(p.model_label(), crate::model_fabric::DEFAULT_SPARK_MODEL_ID);
+        assert_eq!(p.model_label(), "deepseek-v4-flash");
     }
 
     #[test]
@@ -1238,8 +1260,12 @@ mod tests {
         // A knob whose correct value was never proven must not be able
         // to brick a run. The provider still builds.
         let p = build_provider_with(
-            ProviderChoice::Spark,
-            &env(&[("CODE_SPARK_KEY", KEY), ("CODE_SPARK_TIMEOUT_SECS", "soon")]),
+            ProviderChoice::Turbo,
+            &env(&[
+                ("CODE_DEEPSEEK_KEY", KEY),
+                ("CODE_DEEPSEEK_MODEL", "deepseek-v4-flash"),
+                ("CODE_DEEPSEEK_TIMEOUT_SECS", "soon"),
+            ]),
         )
         .expect("a garbage timeout must not refuse the provider");
         assert_eq!(
@@ -1251,15 +1277,23 @@ mod tests {
     #[test]
     fn numeric_timeout_is_honoured_and_clamped() {
         let p = build_provider_with(
-            ProviderChoice::Spark,
-            &env(&[("CODE_SPARK_KEY", KEY), ("CODE_SPARK_TIMEOUT_SECS", "30")]),
+            ProviderChoice::Turbo,
+            &env(&[
+                ("CODE_DEEPSEEK_KEY", KEY),
+                ("CODE_DEEPSEEK_MODEL", "deepseek-v4-flash"),
+                ("CODE_DEEPSEEK_TIMEOUT_SECS", "30"),
+            ]),
         )
         .expect("builds");
         assert_eq!(p.request_timeout(), std::time::Duration::from_secs(30));
 
         let p = build_provider_with(
-            ProviderChoice::Spark,
-            &env(&[("CODE_SPARK_KEY", KEY), ("CODE_SPARK_TIMEOUT_SECS", "0")]),
+            ProviderChoice::Turbo,
+            &env(&[
+                ("CODE_DEEPSEEK_KEY", KEY),
+                ("CODE_DEEPSEEK_MODEL", "deepseek-v4-flash"),
+                ("CODE_DEEPSEEK_TIMEOUT_SECS", "0"),
+            ]),
         )
         .expect("zero clamps rather than producing a zero-timeout client");
         assert_eq!(p.request_timeout(), std::time::Duration::from_secs(1));
@@ -1271,13 +1305,14 @@ mod tests {
             ProviderChoice::Turbo,
             &env(&[
                 ("CODE_DEEPSEEK_KEY", KEY),
+                ("CODE_DEEPSEEK_MODEL", "deepseek-v4-flash"),
                 ("CODE_DEEPSEEK_URL", "https://proxy.example.com/v1"),
             ]),
         )
         .expect("the legacy variable still works");
         // The handle does not expose the URL, so the assertion is that
         // it BUILDS — the legacy path must not have become a hard error.
-        assert_eq!(legacy.model_label(), crate::llm::DEFAULT_DEEPSEEK_MODEL);
+        assert_eq!(legacy.model_label(), "deepseek-v4-flash");
     }
 
     #[test]
@@ -1296,7 +1331,7 @@ mod tests {
             ProviderChoice::parse("deepseek"),
             Some(ProviderChoice::Turbo)
         );
-        assert_eq!(ProviderChoice::parse("ollama"), Some(ProviderChoice::Local));
+        assert_eq!(ProviderChoice::parse("ollama"), Some(ProviderChoice::Ollama));
         assert_eq!(ProviderChoice::parse("  FREE "), Some(ProviderChoice::Free));
         assert_eq!(ProviderChoice::parse("opencode-zen"), Some(ProviderChoice::OpenCodeZen));
         assert_eq!(ProviderChoice::parse("openrouter"), Some(ProviderChoice::OpenRouter));
@@ -1410,7 +1445,7 @@ mod tests {
             ProviderChoice::Turbo,
             &env(&[
                 ("CODE_DEEPSEEK_KEY", KEY),
-                ("CODE_DEEPSEEK_MODEL", "deepseek-chat"),
+                ("CODE_DEEPSEEK_MODEL", "deepseek-v4-flash"),
                 ("CODE_OPEN_MODEL_1_NAME", &cm.name),
                 ("CODE_OPEN_MODEL_1_BASE_URL", &cm.base_url),
                 ("CODE_OPEN_MODEL_1_MODEL", &cm.model),
@@ -1419,7 +1454,7 @@ mod tests {
         )
         .expect("deepseek provider builds");
         // The fabric can now acquire the custom open-source model too.
-        assert_eq!(p.model_label(), "deepseek-chat");
+        assert_eq!(p.model_label(), "deepseek-v4-flash");
     }
 
     #[test]
@@ -1438,6 +1473,12 @@ mod tests {
         );
         let err = bind(&keys, &ModelId::new("remote-open"), 60, "CODE_OPEN_MODEL_KEY", "CODE_OPEN_MODEL_MODEL")
             .expect_err("remote endpoint without a key must refuse");
-        assert!(err.to_string().contains("no adapter is bound for it"), "{err}");
+        let msg = err.to_string();
+        // A non-loopback custom endpoint with an empty key is skipped, so no
+        // adapter is bound and the fabric refuses to build.
+        assert!(
+            msg.contains("CODE_OPEN_MODEL_KEY") || msg.contains("no adapter"),
+            "{msg}"
+        );
     }
 }

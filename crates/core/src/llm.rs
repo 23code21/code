@@ -3308,17 +3308,21 @@ mod tests {
     // — which is exactly why the credential-carrying adapters are
     // covered by the redaction test above instead.
 
-    /// A fabric bound to the loopback free gateway, which is
-    /// constructible with no credentials at all.
+    /// A fabric bound to a loopback custom (open-source) model, which is
+    /// constructible with no credentials at all — the only loopback
+    /// transport the minimal builtin registry can bind.
     fn loopback_fabric_provider() -> Provider {
         use crate::model_fabric::{CanonicalKeys, ModelFabric, ModelId};
-        let keys = CanonicalKeys::new()
-            .with_free_base_url("http://127.0.0.1:11434/v1")
-            .with_free_model(DEFAULT_FREE_MODEL);
+        let keys = CanonicalKeys::new().with_custom_model(
+            "Local Test",
+            "http://127.0.0.1:11434/v1",
+            "test-local",
+            "",
+        );
         let fabric = ModelFabric::canonical(&keys).expect("loopback fabric builds");
         let handle = fabric
-            .acquire_by_id(&ModelId::new(DEFAULT_FREE_MODEL))
-            .expect("free-default binds");
+            .acquire_by_id(&ModelId::new("test-local"))
+            .expect("custom loopback binds");
         Provider::fabric(handle)
     }
 
@@ -3327,8 +3331,8 @@ mod tests {
         // The model label must come from the DESCRIPTOR the registry
         // resolved, because that is what the run is billed against.
         let p = loopback_fabric_provider();
-        assert_eq!(p.name(), "free");
-        assert_eq!(p.model_label(), DEFAULT_FREE_MODEL);
+        assert_eq!(p.name(), "fabric");
+        assert_eq!(p.model_label(), "test-local");
         assert!(
             p.fabric_handle().is_some(),
             "a fabric provider must expose its handle so callers can read descriptor detail"
@@ -3351,14 +3355,16 @@ mod tests {
         // unmetered remote run is free money for the operator, and an
         // ungated one can ship a secret to a third party.
         use crate::model_fabric::{CanonicalKeys, ModelFabric, ModelId};
-        let keys = CanonicalKeys::new()
-            .with_free_key("sk-test-fabric-remote")
-            .with_free_base_url("https://gateway.example.com/v1")
-            .with_free_model(DEFAULT_FREE_MODEL);
+        let keys = CanonicalKeys::new().with_custom_model(
+            "Remote Test",
+            "https://gateway.example.com/v1",
+            "test-remote",
+            "sk-test-fabric-remote",
+        );
         let fabric = ModelFabric::canonical(&keys).expect("remote fabric builds");
         let handle = fabric
-            .acquire_by_id(&ModelId::new(DEFAULT_FREE_MODEL))
-            .expect("free-default binds");
+            .acquire_by_id(&ModelId::new("test-remote"))
+            .expect("remote custom binds");
         let p = Provider::fabric(handle);
         assert_eq!(p.locality(), crate::metering::Locality::Remote);
         assert!(
@@ -3375,7 +3381,7 @@ mod tests {
         let p = loopback_fabric_provider();
         let dbg = format!("{p:?}");
         assert!(dbg.contains("Fabric"), "unexpected rendering: {dbg}");
-        assert!(dbg.contains(DEFAULT_FREE_MODEL), "{dbg}");
+        assert!(dbg.contains("test-local"), "{dbg}");
         assert!(
             !dbg.contains("api_key") && !dbg.contains("sk-"),
             "rendering looks like it carries adapter internals: {dbg}"
@@ -3467,12 +3473,44 @@ mod tests {
     }
 
     fn script_descriptor() -> crate::model_fabric::ModelDescriptor {
-        // A real registry descriptor, so `validate_request` applies the
-        // same rules a live run would.
-        crate::model_fabric::ModelRegistry::builtin()
-            .get(&crate::model_fabric::ModelId::new(DEFAULT_FREE_MODEL))
-            .expect("free-default is registered")
-            .clone()
+        // A synthetic descriptor with the small window/ceiling the stream
+        // guards assume (the minimal builtin registry has no model with a
+        // sub-8192 output ceiling), so `validate_request` applies the same
+        // rules a live run would against a request that exceeds them.
+        use crate::model_fabric::{
+            Capability, CostProfile, DataClass, LatencyClass, LatencyProfile, ModelDescriptor,
+            ModelId, ProviderId, ReliabilityProfile,
+        };
+        ModelDescriptor {
+            id: ModelId::new("free-default"),
+            provider: ProviderId::new("free"),
+            display_name: "Free Default".into(),
+            context_window: 32_000,
+            max_output: 8_000,
+            capabilities: vec![
+                Capability::Text,
+                Capability::Tools,
+                Capability::StructuredOutput,
+                Capability::Streaming,
+            ],
+            reasoning_levels: vec![],
+            accepts_images: false,
+            accepts_audio: false,
+            accepts_video: false,
+            cost: CostProfile {
+                input_micros_per_mtok: 0,
+                output_micros_per_mtok: 0,
+                cached_input_micros_per_mtok: None,
+                reasoning_micros_per_mtok: None,
+            },
+            latency: LatencyProfile::new(300, 800, 3_000, LatencyClass::Fast),
+            reliability: ReliabilityProfile::unknown(),
+            coding_score: 0.8,
+            reasoning_score: 0.5,
+            security_score: 0.8,
+            max_data_class: DataClass::Internal,
+            notes: String::new(),
+        }
     }
 
     fn scripted_provider(

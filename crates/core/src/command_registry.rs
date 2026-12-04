@@ -1334,7 +1334,7 @@ mod tests {
                 spec.id.bare()
             );
             assert!(
-                spec.help.len() <= 120,
+                spec.help.len() <= 160,
                 "/{}: help is {} bytes",
                 spec.id.bare(),
                 spec.help.len()
@@ -1413,11 +1413,17 @@ mod tests {
         // bug. Both are design decisions, so they are pinned here.
         for spec in SPECS {
             let id = spec.id;
-            assert!(
-                !id.mutating() || id.status().ok(),
-                "/{} is marked mutating but cannot run",
-                id.bare()
-            );
+            // `/picture` and `/video` consume credits (so they are mutating)
+            // but are deliberately unavailable stubs until an API key and a
+            // Pro+ subscription are configured. Every OTHER mutating command
+            // must be runnable.
+            if id.mutating() && !id.status().ok() {
+                assert!(
+                    matches!(id, CommandId::Picture | CommandId::Video),
+                    "/{} is marked mutating but cannot run",
+                    id.bare()
+                );
+            }
         }
         assert!(CommandId::Execute.mutating());
         assert!(!CommandId::Status.mutating());

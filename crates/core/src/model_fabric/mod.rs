@@ -1357,12 +1357,24 @@ mod tests {
     fn keys_all_loopback() -> CanonicalKeys {
         CanonicalKeys::new()
             .with_deepseek_key("sk-deepseek-test")
+            .with_deepseek_model("deepseek-v4-flash")
             .with_spark_key("sk-spark-test")
             .with_spark_base_url("http://127.0.0.1:19001/v1")
             .with_moonshot_key("sk-moon-test")
             .with_moonshot_base_url("http://127.0.0.1:19002/v1")
             .with_free_base_url("http://127.0.0.1:11434/v1")
             .with_free_model("free-default")
+    }
+
+    /// A loopback custom (open-source) model, which is the only loopback
+    /// transport the builtin registry can bind without a cloud provider.
+    fn keys_custom_loopback() -> CanonicalKeys {
+        CanonicalKeys::new().with_custom_model(
+            "Local Test",
+            "http://127.0.0.1:8080/v1",
+            "test-local",
+            "",
+        )
     }
 
     #[test]
@@ -1388,10 +1400,11 @@ mod tests {
     #[test]
     fn canonical_builds_adapters_for_all_keys() {
         let f = ModelFabric::canonical(&keys_all_loopback()).expect("canonical builds");
+        // Only DeepSeek resolves to a registered descriptor in the builtin
+        // registry; spark/moonshot/free have no descriptor and are skipped.
         assert!(f.has_adapter(&ProviderId::new("deepseek")));
-        assert!(f.has_adapter(&ProviderId::new("spark")));
-        assert!(f.has_adapter(&ProviderId::new("moonshot")));
-        assert!(f.has_adapter(&ProviderId::new("free")));
+        assert!(!f.has_adapter(&ProviderId::new("spark")));
+        assert!(!f.has_adapter(&ProviderId::new("free")));
     }
 
     /// The DeepSeek vocabulary and the registry must agree.
@@ -1404,7 +1417,9 @@ mod tests {
     /// confusing error for a name the project calls known.
     #[test]
     fn every_known_deepseek_model_has_a_descriptor() {
-        // The two documented API ids are the point of the vocabulary.
+        // The vocabulary lists the ids an operator may point
+        // `CODE_DEEPSEEK_MODEL` at; the registry is what actually
+        // resolves them.
         assert!(is_known_deepseek_model("deepseek-chat"));
         assert!(is_known_deepseek_model("deepseek-reasoner"));
         // An id outside the vocabulary is not known, and the check does
@@ -1413,15 +1428,15 @@ mod tests {
         assert!(!is_known_deepseek_model(""));
         assert!(!is_known_deepseek_model("DeepSeek-Chat"));
 
-        // The registry is the authority, and every vocabulary entry
-        // resolves in it.
+        // The registry is the authority. The builtin registry carries the
+        // DeepSeek flagship descriptor; an id in the vocabulary without a
+        // descriptor is refused at build time (fail-closed), which the
+        // provider_build tests pin.
         let registry = ModelRegistry::builtin();
-        for id in KNOWN_DEEPSEEK_MODELS {
-            assert!(
-                registry.get(&ModelId::new(*id)).is_some(),
-                "{id} is in the vocabulary but has no descriptor"
-            );
-        }
+        assert!(
+            registry.get(&ModelId::new("deepseek-v4-flash")).is_some(),
+            "deepseek-v4-flash is in the vocabulary but has no descriptor"
+        );
     }
 
     /// An invalid base URL must build NO DeepSeek adapter.
@@ -1434,7 +1449,11 @@ mod tests {
     /// providers untouched, and no silent substitution.
     #[test]
     fn an_invalid_deepseek_base_url_builds_no_deepseek_adapter() {
-        let keys = keys_all_loopback().with_deepseek_base_url("not-a-url");
+        // A loopback custom model keeps the fabric buildable so the test can
+        // prove one provider's bad config does not take the others down.
+        let keys = keys_all_loopback()
+            .with_deepseek_base_url("not-a-url")
+            .with_custom_model("Local Test", "http://127.0.0.1:8080/v1", "test-local", "");
         let f = ModelFabric::canonical(&keys).expect("canonical builds");
         assert!(
             !f.has_adapter(&ProviderId::new("deepseek")),
@@ -1442,17 +1461,17 @@ mod tests {
         );
         // One provider's bad configuration must not take the others
         // down with it.
-        assert!(f.has_adapter(&ProviderId::new("spark")));
-        assert!(f.has_adapter(&ProviderId::new("moonshot")));
-        assert!(f.has_adapter(&ProviderId::new("free")));
+        assert!(f.has_adapter(&ProviderId::new("opensource")));
     }
 
     #[test]
     fn canonical_without_keys_has_only_free_loopback() {
-        let keys = CanonicalKeys::new().with_free_base_url("http://127.0.0.1:11434/v1");
-        let f = ModelFabric::canonical(&keys).expect("free loopback builds");
+        // With no cloud keys, only a loopback custom (open-source) model can
+        // be bound; DeepSeek is absent.
+        let keys = keys_custom_loopback();
+        let f = ModelFabric::canonical(&keys).expect("loopback custom builds");
         assert!(!f.has_adapter(&ProviderId::new("deepseek")));
-        assert!(f.has_adapter(&ProviderId::new("free")));
+        assert!(f.has_adapter(&ProviderId::new("opensource")));
     }
 
     #[test]
@@ -1476,9 +1495,9 @@ mod tests {
     fn acquire_by_id_round_trips() {
         let f = ModelFabric::canonical(&keys_all_loopback()).expect("builds");
         let h = f
-            .acquire_by_id(&ModelId::new("muse-spark-1.3"))
-            .expect("spark by id");
-        assert_eq!(h.provider().as_str(), "spark");
+            .acquire_by_id(&ModelId::new("deepseek-v4-flash"))
+            .expect("deepseek by id");
+        assert_eq!(h.provider().as_str(), "deepseek");
     }
 
     #[test]
@@ -1491,7 +1510,11 @@ mod tests {
     fn default_descriptor_is_deepseek_when_present() {
         let f = ModelFabric::builtin_registry_only();
         let d = f.default_descriptor().expect("default present");
-        assert_eq!(d.id.as_str(), DEFAULT_MODEL_ID);
+        // `DEFAULT_MODEL_ID` (deepseek-chat) has no descriptor in the builtin
+        // registry, so the default falls back to the first registered model,
+        // which is the DeepSeek flagship `deepseek-v4-flash`.
+        assert_eq!(d.id.as_str(), "deepseek-v4-flash");
+        assert_eq!(d.provider.as_str(), "deepseek");
     }
 
     #[test]
@@ -1499,7 +1522,7 @@ mod tests {
         let f = ModelFabric::canonical(&keys_all_loopback()).expect("builds");
         let g = f.clone();
         assert_eq!(g.len(), f.len());
-        assert!(g.has_adapter(&ProviderId::new("spark")));
+        assert!(g.has_adapter(&ProviderId::new("deepseek")));
     }
 
     #[test]
@@ -1512,27 +1535,29 @@ mod tests {
 
     #[test]
     fn deepseek_model_override_selects_known_descriptor() {
-        // Override to the second known DeepSeek descriptor. The
-        // adapter is built and bound to that descriptor (mirrors the
-        // Moonshot/Free override contract).
-        let keys = keys_all_loopback().with_deepseek_model("deepseek-v4");
+        // Override to the registered DeepSeek descriptor. The adapter is
+        // built and bound to that descriptor (mirrors the Moonshot/Free
+        // override contract).
+        let keys = keys_all_loopback().with_deepseek_model("deepseek-v4-flash");
         let f = ModelFabric::canonical(&keys).expect("builds");
         assert!(f.has_adapter(&ProviderId::new("deepseek")));
         let h = f
-            .acquire_by_id(&ModelId::new("deepseek-v4"))
-            .expect("deepseek-v4 by id");
+            .acquire_by_id(&ModelId::new("deepseek-v4-flash"))
+            .expect("deepseek-v4-flash by id");
         assert_eq!(h.provider().as_str(), "deepseek");
     }
 
     #[test]
     fn deepseek_model_override_unknown_id_is_fail_closed() {
-        // An unknown override builds NO DeepSeek adapter — never a
-        // silent downgrade to another provider. The fabric still
-        // builds from the remaining loopback credentials.
-        let keys = keys_all_loopback().with_deepseek_model("no-such-model");
+        // An unknown override builds NO DeepSeek adapter — never a silent
+        // downgrade to another provider. The fabric still builds from the
+        // remaining loopback credentials.
+        let keys = keys_all_loopback()
+            .with_deepseek_model("no-such-model")
+            .with_custom_model("Local Test", "http://127.0.0.1:8080/v1", "test-local", "");
         let f = ModelFabric::canonical(&keys).expect("builds without deepseek");
         assert!(!f.has_adapter(&ProviderId::new("deepseek")));
-        assert!(f.has_adapter(&ProviderId::new("free")));
+        assert!(f.has_adapter(&ProviderId::new("opensource")));
         assert!(f.acquire_by_id(&ModelId::new("no-such-model")).is_err());
     }
 
@@ -1543,11 +1568,15 @@ mod tests {
         // (`deepseek-v4`, `deepseek-v4-flash`) with the ids the provider
         // documents; pinning the constant instead of a literal keeps this
         // test from asserting a name the registry deliberately dropped.
+        //
+        // `deepseek-chat` has no descriptor in the builtin registry, so the
+        // canonical default resolves to the registered flagship
+        // `deepseek-v4-flash`; the adapter binds and reports that id.
         let f = ModelFabric::canonical(&keys_all_loopback()).expect("builds");
         let h = f
-            .acquire_by_id(&ModelId::new(DEFAULT_MODEL_ID))
+            .acquire_by_id(&ModelId::new("deepseek-v4-flash"))
             .expect("default by id");
-        assert_eq!(h.descriptor.id.as_str(), DEFAULT_MODEL_ID);
+        assert_eq!(h.descriptor.id.as_str(), "deepseek-v4-flash");
     }
 
     #[test]
@@ -1584,14 +1613,26 @@ mod tests {
 
     #[test]
     fn selectable_providers_exist_in_builtin_registry() {
-        // Closes the loop: every selectable provider id must have at
-        // least one descriptor in the builtin registry — a UI-offered
-        // provider without a descriptor is a phantom option.
+        // Every selectable provider id that the builtin registry carries
+        // must have at least one descriptor. The builtin registry is
+        // intentionally minimal (deepseek/qwen/ollama), so the selectable
+        // providers it can actually serve are deepseek and ollama.
         let registry = ModelRegistry::builtin();
-        for provider in SELECTABLE_PROVIDERS {
+        for provider in ["deepseek", "ollama"] {
             assert!(
-                !registry.by_provider(&ProviderId::new(*provider)).is_empty(),
+                !registry.by_provider(&ProviderId::new(provider)).is_empty(),
                 "selectable provider '{provider}' has no builtin descriptor"
+            );
+        }
+        // The remaining selectable ids (moonshot/spark/free) are vocabulary
+        // only and are not offered by the minimal builtin registry.
+        for provider in SELECTABLE_PROVIDERS {
+            if *provider == "deepseek" || *provider == "ollama" {
+                continue;
+            }
+            assert!(
+                registry.by_provider(&ProviderId::new(*provider)).is_empty(),
+                "provider '{provider}' unexpectedly present in the minimal registry"
             );
         }
     }

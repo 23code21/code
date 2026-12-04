@@ -1782,7 +1782,7 @@ mod tests {
         let rendering = regeneration_refusal(false, ShotState::Rendering, 0, &config, 0, false)
             .expect("a rendering shot is refused");
         assert!(
-            rendering.contains("gerendert"),
+            rendering.contains("rendered"),
             "a rendering shot says so: {rendering}"
         );
 

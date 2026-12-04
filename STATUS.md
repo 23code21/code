@@ -80,14 +80,17 @@ Both scripts fail with non-zero exit if any stage fails.
 | Item | State | Notes |
 |---|---|---|
 | `init_error` command | IMPLEMENTED | Returns boot-time init error to frontend |
-| `auth_login` command | IMPLEMENTED | Checks existing account by email |
-| `auth_register` command | IMPLEMENTED | Stores LinkedAccount (provider "local") |
+| `auth_login` command | IMPLEMENTED | Verifies email + argon2id password hash (salted, PHC string) |
+| `auth_register` command | IMPLEMENTED | Stores `LinkedAccount` + separate argon2id `credentials.json` (plaintext never persisted) |
 | `account_status` command | IMPLEMENTED | Reads `account.json` from data dir |
 | `account_signin_url` / `account_complete_signin` | IMPLEMENTED | Google OAuth via loopback callback |
 | `billing_status` / `billing_checkout` / `billing_confirm` | IMPLEMENTED | Stripe checkout, hash-chained ledger |
 | `billing_topup_quote` / `billing_topup_checkout` | IMPLEMENTED | Custom credit amounts |
+| `billing_subscription_*` / `billing_portal` | IMPLEMENTED | 9 paid tiers, monthly/yearly, Stripe Customer Portal |
 | `model_catalog` command | IMPLEMENTED | Returns built-in model registry |
 | i18n.js valid syntax | PROVEN | `node --check apps/desktop/ui/i18n.js` exits 0 (03.12.2026) |
+| Unit + integration tests | PROVEN | `cargo test -p code-core --lib` 5070 passed / 0 failed; `-p code-cli --lib` 43 passed (03.12.2026) |
+| Clippy gate | PROVEN | `cargo clippy --workspace -- -D warnings` exits 0 (03.12.2026) |
 
 ### Model catalog
 
@@ -112,7 +115,7 @@ Both scripts fail with non-zero exit if any stage fails.
 | 1 | Test app launch (no 1-second crash) | High | KW 48/2026 |
 | 2 | End-to-end login/register flow with real backend | High | KW 48/2026 |
 | 3 | Credit purchase flow with Stripe (needs `CODE_STRIPE_SECRET_KEY`) | High | KW 48/2026 |
-| 4 | Real OAuth providers (Google configured, others pending) | Medium | KW 52/2026 |
+| 4 | Google OAuth live (needs `CODE_GOOGLE_CLIENT_ID` + `CODE_GOOGLE_CLIENT_SECRET`) | Medium | KW 52/2026 |
 | 5 | Project creation: Chat vs code Studios choice already in UI; verify end-to-end | Medium | KW 49/2026 |
 | 6 | Funding / investor pitch preparation | High | After Phase A |
 
@@ -120,7 +123,8 @@ Both scripts fail with non-zero exit if any stage fails.
 
 ## 5. Known limitations
 
-- `auth_login`/`auth_register` use local file storage; passwords are not yet hashed (production should add argon2/bcrypt)
-- OAuth for X, Telegram, Discord, GitHub, Apple is local mock until backends are wired
+- Local passwords are stored as salted argon2id PHC hashes in a separate `credentials.json`; the plaintext is never persisted
+- Only Google OAuth is wired (real loopback flow); the UI exposes Google sign-in only
 - Stripe billing requires `CODE_STRIPE_SECRET_KEY` environment variable
 - App may run with in-memory DB if persistent DB cannot open; per-command errors surface instead of process exit
+- `cargo clippy --workspace --all-targets` is not part of the gate (test code triggers many default lints); the gate is `cargo clippy --workspace -- -D warnings`

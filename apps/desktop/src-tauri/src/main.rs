@@ -3471,9 +3471,8 @@ struct AuthAccountOut {
 }
 
 /// Local registration: stores an account profile (email + name) under the
-/// "local" provider. Passwords are accepted but not yet hashed — a real
-/// production deployment should add argon2/bcrypt here before relying on
-/// this for anything sensitive.
+/// "local" provider, plus a salted argon2id password hash in a separate
+/// credentials file. The plaintext password is never persisted.
 #[tauri::command]
 async fn auth_register(state: State<'_, AppState>, args: AuthArgs) -> Result<AuthResultOut, String> {
     use code_core::identity::{validate_email, LinkedAccount};
@@ -3487,11 +3486,34 @@ async fn auth_register(state: State<'_, AppState>, args: AuthArgs) -> Result<Aut
         });
     }
 
-let dir = account_dir(&state);
+    let dir = account_dir(&state);
+    // Refuse duplicate registration for the same email.
+    if code_core::identity::load_credentials(&dir).await.is_some() {
+        let existing = code_core::identity::load_status(&dir).await;
+        if existing.email.as_deref() == Some(args.email.as_str()) {
+            return Ok(AuthResultOut {
+                ok: false,
+                account: None,
+                error: Some("Ein Konto mit dieser E-Mail existiert bereits.".into()),
+            });
+        }
+    }
+
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0);
+
+    let hash = code_core::identity::hash_password(&args.password).map_err(|e| e.to_string())?;
+    let creds = code_core::identity::LocalCredentials {
+        email: args.email.clone(),
+        name: args.name.clone(),
+        password_hash: hash,
+        created_at_unix: now,
+    };
+    code_core::identity::save_credentials(&dir, &creds)
+        .await
+        .map_err(|e| e.to_string())?;
 
     let acc = LinkedAccount {
         provider: "local".into(),
@@ -3515,30 +3537,38 @@ let dir = account_dir(&state);
     })
 }
 
-/// Local login: checks whether an account with the given email exists.
+/// Local login: verifies the email + password against the stored argon2id
+/// hash. A wrong password and an unknown email return the same message.
 #[tauri::command]
 async fn auth_login(state: State<'_, AppState>, args: AuthArgs) -> Result<AuthResultOut, String> {
-    let s = code_core::identity::load_status(&account_dir(&state)).await;
-    if !s.signed_in {
+    let dir = account_dir(&state);
+    let Some(creds) = code_core::identity::load_credentials(&dir).await else {
         return Ok(AuthResultOut {
             ok: false,
             account: None,
             error: Some("Kein Konto gefunden. Bitte zuerst registrieren.".into()),
         });
-    }
-    if s.email.as_deref() != Some(args.email.as_str()) {
+    };
+    let ok = creds.email == args.email
+        && code_core::identity::verify_password(&args.password, &creds.password_hash)
+            .unwrap_or(false);
+    if !ok {
         return Ok(AuthResultOut {
             ok: false,
             account: None,
             error: Some("E-Mail oder Passwort falsch.".into()),
         });
     }
+    let name = creds
+        .name
+        .clone()
+        .unwrap_or_else(|| creds.email.clone());
     Ok(AuthResultOut {
         ok: true,
         account: Some(AuthAccountOut {
-            name: s.email.clone().unwrap_or_default(),
-            email: s.email.unwrap_or_default(),
-            provider: s.provider.unwrap_or_default(),
+            name,
+            email: creds.email,
+            provider: "local".into(),
         }),
         error: None,
     })
