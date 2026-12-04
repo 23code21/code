@@ -5416,4 +5416,19 @@ select:focus-visible, textarea:focus-visible {
 }
 
 
+/* ============================================================================
+   Rail: Settings + Google sign-in live in the left navigation rail.
+   These reuse .nav-btn so they match the rail; only the icon sizing and the
+   update badge need a nudge. The text label stays visually hidden (.vh).
+   ========================================================================== */
+.rail-foot .foot-login-btn { position: relative; gap: 0; }
+.rail-foot .foot-login-btn .google-icon { width: 18px; height: 18px; flex: 0 0 auto; }
+.rail-foot .foot-login-btn .update-badge {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  margin: 0;
+}
+
+
 
