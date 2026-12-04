@@ -4762,5 +4762,74 @@ select:focus-visible, textarea:focus-visible {
   color: var(--accent, #e8b84d);
 }
 
+/* ============================================================================
+   PRODUCTION POLISH — additive, reversible
+   ----------------------------------------------------------------------------
+   Later sections (settings, engineering, usage) reference legacy token names
+   that were never defined, so those declarations were invalid at computed-value
+   time and fell back to the property initial: square corners where a radius was
+   intended, and default-sized text where a scale step was intended. This block
+   points every stray radius/size/family name at the ONE scale defined at the
+   top of this file. It does NOT redefine any colour or typeface — colour tokens
+   (--accent-bg, --accent-2, --err) are deliberately left alone so the palette
+   is untouched — and it adds a small safety net so long content and narrow
+   windows never clip at a flex/grid edge.
+   ============================================================================ */
+
+:root {
+  /* radius aliases -> the radius scale (engineering views + legacy names) */
+  --r: var(--r-4);
+  --r-sm: var(--r-2);
+  --radius-1: var(--r-1);
+  --radius-2: var(--r-2);
+
+  /* type aliases -> the type scale (no 10/15 step exists; snap to nearest) */
+  --t-10: var(--t-11);
+  --t-15: var(--t-14);
+  --type-0: var(--t-11);
+  --type-1: var(--t-11);
+  --type-2: var(--t-12);
+  --type-4: var(--t-16);
+  --type-5: var(--t-19);
+
+  /* family + easing aliases */
+  --font-mono: var(--mono);
+  --ease-in: var(--ease);
+}
+
+/* Long, unbroken content (paths, emails, model ids, chat titles) must wrap
+   instead of forcing a flex/grid row wider than its container. The flex
+   parents already carry min-width:0; this lets the text inside give way. */
+.mrow-name, .bento-name, .plan-mail, .srow-name,
+.mitem-text, .agent-text, .erow-text, .row-main,
+.settings-row .setting-value, .settings-row .toggle-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Marks and avatars never spill their rounded frame. */
+.mark img, .msg-assistant-avatar img, .welcome-mark img,
+.splash-mark img, .account-avatar-large img, .avatar-row img {
+  max-width: 100%;
+  object-fit: cover;
+}
+
+/* Narrow windows: the settings label column and the file split give way
+   instead of forcing horizontal scroll. The wide layout is untouched. */
+@media (max-width: 900px) {
+  .settings-row { flex-wrap: wrap; }
+  .settings-row label { flex: 1 0 100%; }
+  .settings-row input, .settings-row select, .settings-row textarea { max-width: 100%; }
+  #pane-tree { flex-basis: 180px; }
+}
+
+@media (max-width: 640px) {
+  .field-row { flex-wrap: wrap; }
+  .field-row input { width: 100%; text-align: left; }
+  .plan-amount { width: 100%; }
+  .line { grid-template-columns: 1fr; gap: 2px; }
+  .line .l-val { white-space: normal; overflow-wrap: anywhere; }
+}
+
 
 
