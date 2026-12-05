@@ -1,0 +1,6 @@
+/* Video Studio add-on (loaded after ide-engineering.css). */
+/* Styles only — no inline rules needed; style-src 'self' carries none,
+   so this real stylesheet wins when loaded last. */
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
