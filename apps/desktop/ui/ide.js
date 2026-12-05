@@ -42,8 +42,10 @@ if (!TAURI || !TAURI.core || !TAURI.event || !TAURI.dialog) {
       n.textContent = 'This page belongs to the MYLO app.';
       n.classList.remove('hidden');
     }
+    // Seed the transcript so the welcome / hero section renders immediately
+    // instead of waiting for the first message delta.
+    addMsg('user', '');
   });
-  throw new Error('MYLO UI requires the Tauri shell');
 }
 
 const { invoke } = TAURI.core;

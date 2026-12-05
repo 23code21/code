@@ -218,7 +218,7 @@ body {
   min-width: 0;
   min-height: 0;
   margin: 0;
-  border-radius: 0;
+  border-radius: var(--r-6);
   overflow: hidden;
   background: var(--canvas);
   box-shadow: none;
@@ -5283,7 +5283,7 @@ select:focus-visible, textarea:focus-visible {
 .plan-hero {
   padding: 6px 4px 18px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-6);
   background: none;
   box-shadow: none;
   overflow: visible;
