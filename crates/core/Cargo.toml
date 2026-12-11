@@ -536,7 +536,7 @@ glob = "0.3"
 # feature. `TextEmbedding` could not be constructed at runtime — a
 # silent failure path: the mission passed, the search returned
 # nothing. The backend is now explicit.
-fastembed = { version = "4", default-features = false, features = ["ort-download-binaries"] }
+fastembed = { version = "7", default-features = false, features = ["ort-download-binaries"] }
 
 # Policy file parsing
 toml = "0.8"
