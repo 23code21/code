@@ -664,6 +664,7 @@ pub fn requested_from_tool_call(call: &ToolCall) -> Option<RequestedAction> {
         }),
         ToolCall::ImpactOf { .. } => None,
         ToolCall::WhoCalls { .. } => None,
+        ToolCall::UpdateTasks { .. } => None,
         ToolCall::MemoryWrite { key, .. } => Some(RequestedAction::MemoryWrite {
             key: truncate_string(key.clone(), MAX_GLOB_LEN),
         }),

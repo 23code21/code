@@ -885,6 +885,7 @@ fn call_label(call: &ToolCall) -> &'static str {
         ToolCall::ImpactOf { .. } => "impact_of",
         ToolCall::WhoCalls { .. } => "who_calls",
         ToolCall::MemoryWrite { .. } => "memory_write",
+        ToolCall::UpdateTasks { .. } => "update_tasks",
     }
 }
 

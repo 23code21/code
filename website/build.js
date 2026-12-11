@@ -12,7 +12,8 @@ const PAGES = [
   'login',      // Login/Auth
   'dashboard',  // User Dashboard
   'admin',      // Admin Dashboard
-  'legal'       // Legal (Privacy, Terms, DPA)
+  'legal',       // Legal (Privacy, Terms, DPA)
+  'benchmarks'   // Benchmarks (starter suite)
 ];
 
 const LANGS = ['en', 'de', 'es', 'fr', 'pt', 'ja'];

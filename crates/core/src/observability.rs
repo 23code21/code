@@ -446,6 +446,7 @@ fn apply_event(
         | AgentEvent::GraphAccepted { .. }
         | AgentEvent::GraphTaskRolledBack { .. }
         | AgentEvent::GraphComplete { .. }
+        | AgentEvent::TasksUpdated { .. }
         | AgentEvent::ModelRouted { .. }
         | AgentEvent::MemoryInjected { .. }
         | AgentEvent::ImpactAnalysis { .. }

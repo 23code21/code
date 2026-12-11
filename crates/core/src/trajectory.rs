@@ -559,6 +559,7 @@ impl RunStats {
                 | AgentEvent::GraphTaskDone { .. }
                 | AgentEvent::GraphTaskRolledBack { .. }
                 | AgentEvent::GraphComplete { .. }
+                | AgentEvent::TasksUpdated { .. }
                 | AgentEvent::ModelRouted { .. }
                 | AgentEvent::MemoryInjected { .. }
                 | AgentEvent::ImpactAnalysis { .. }
@@ -693,6 +694,7 @@ fn event_kind(ev: &AgentEvent) -> &'static str {
         AgentEvent::GraphTaskStarted { .. } => "graph_task_start",
         AgentEvent::GraphTaskDone { .. } => "graph_task_done",
         AgentEvent::GraphComplete { .. } => "graph_done",
+        AgentEvent::TasksUpdated { .. } => "tasks_updated",
         AgentEvent::ScopeBlocked { .. } => "scope_blocked",
         AgentEvent::CapabilityDenied { .. } => "capability_denied",
         AgentEvent::ModelRouted { .. } => "model_routed",

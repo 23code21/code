@@ -178,7 +178,9 @@ use crate::provenance::{hash_bytes, hash_file, ProvenanceLog};
 use crate::router_metrics::Router;
 use crate::symbol_graph::{SymbolGraph, SymbolGraphConfig};
 use crate::task_graph::{GraphState, TaskGraph, TaskNode};
-use crate::tools::{is_destructive, safe_join, ToolCall, ToolContext, ToolResult};
+use crate::tools::{
+    is_destructive, safe_join, TaskStatus, ToolCall, ToolContext, ToolResult, UpdateTask,
+};
 
 const CONSENT_TIMEOUT_SECS: u64 = 300;
 const UNDO_STACK_CAPACITY: usize = 500;
@@ -244,7 +246,8 @@ impl ConsentPolicy {
             | ToolCall::GitLog { .. }
             | ToolCall::ListSymbols { .. }
             | ToolCall::ImpactOf { .. }
-            | ToolCall::WhoCalls { .. } => self.read,
+            | ToolCall::WhoCalls { .. }
+            | ToolCall::UpdateTasks { .. } => self.read,
             ToolCall::WriteFile { .. }
             | ToolCall::EditSymbol { .. }
             | ToolCall::AddAfterSymbol { .. }
@@ -608,6 +611,11 @@ pub enum AgentEvent {
     GraphComplete {
         summary: String,
     },
+    /// The model replaced its visible task list via `update_tasks`.
+    /// Carries the full list; consumers replace, never append.
+    TasksUpdated {
+        tasks: Vec<UpdateTask>,
+    },
     ScopeBlocked {
         tool: String,
         reason: String,
@@ -928,6 +936,25 @@ fn translate_tool_call(req: &ToolCallRequest) -> Result<(String, ToolCall)> {
                 tags,
             }
         }
+        "update_tasks" => {
+            let mut tasks = Vec::new();
+            if let Some(arr) = args["tasks"].as_array() {
+                for item in arr.iter().take(50) {
+                    let title = item["title"].as_str().unwrap_or("").trim().to_string();
+                    if title.is_empty() {
+                        continue;
+                    }
+                    let status = match item["status"].as_str().unwrap_or("pending") {
+                        "active" => TaskStatus::Active,
+                        "done" => TaskStatus::Done,
+                        "failed" => TaskStatus::Failed,
+                        _ => TaskStatus::Pending,
+                    };
+                    tasks.push(UpdateTask { title, status });
+                }
+            }
+            ToolCall::UpdateTasks { tasks }
+        }
         other => return Err(anyhow!("unknown tool: {other}")),
     };
     Ok((req.id.clone(), call))
@@ -957,6 +984,7 @@ fn tool_name(call: &ToolCall) -> &'static str {
         ToolCall::ImpactOf { .. } => "impact_of",
         ToolCall::WhoCalls { .. } => "who_calls",
         ToolCall::MemoryWrite { .. } => "memory_write",
+        ToolCall::UpdateTasks { .. } => "update_tasks",
     }
 }
 
@@ -1013,6 +1041,10 @@ fn describe(call: &ToolCall) -> String {
         ToolCall::ImpactOf { path, names } => format!("Impact of {} in {path}", names.join(", ")),
         ToolCall::WhoCalls { name } => format!("Who calls '{name}'"),
         ToolCall::MemoryWrite { key, .. } => format!("Remembering '{key}'"),
+        ToolCall::UpdateTasks { tasks } => {
+            let done = tasks.iter().filter(|t| t.status == TaskStatus::Done).count();
+            format!("Updating task list ({done}/{} done)", tasks.len())
+        }
     };
     truncate(&raw, MAX_DESCRIBE_BYTES)
 }
@@ -1145,6 +1177,7 @@ fn call_file_path(call: &ToolCall) -> Option<String> {
         | ToolCall::ListSymbols { .. }
         | ToolCall::ImpactOf { .. }
         | ToolCall::WhoCalls { .. }
+        | ToolCall::UpdateTasks { .. }
         | ToolCall::MemoryWrite { .. } => None,
     }
 }
@@ -1244,6 +1277,7 @@ fn targeted_invalidation_path(call: &ToolCall) -> Option<&str> {
         | ToolCall::RenameIdentifier { .. }
         | ToolCall::ImpactOf { .. }
         | ToolCall::WhoCalls { .. }
+        | ToolCall::UpdateTasks { .. }
         | ToolCall::MemoryWrite { .. } => None,
     }
 }
@@ -1271,6 +1305,7 @@ fn touched_symbols(call: &ToolCall) -> Vec<String> {
         | ToolCall::ListSymbols { .. }
         | ToolCall::ImpactOf { .. }
         | ToolCall::WhoCalls { .. }
+        | ToolCall::UpdateTasks { .. }
         | ToolCall::MemoryWrite { .. } => vec![],
     }
 }
@@ -1854,6 +1889,7 @@ impl Agent {
             | ToolCall::ListSymbols { .. }
             | ToolCall::ImpactOf { .. }
             | ToolCall::WhoCalls { .. }
+            | ToolCall::UpdateTasks { .. }
             | ToolCall::MemoryWrite { .. } => true,
         }
     }
@@ -2036,6 +2072,7 @@ impl Agent {
             | ToolCall::RenameIdentifier { .. }
             | ToolCall::ImpactOf { .. }
             | ToolCall::WhoCalls { .. }
+            | ToolCall::UpdateTasks { .. }
             | ToolCall::MemoryWrite { .. } => None,
         }?;
 
@@ -2296,6 +2333,12 @@ impl Agent {
         // auto_test passes.
         let mut last_auto_test: Option<(bool, String)> = None;
         let mut verify_pushbacks: usize = 0;
+        // Plan-mode pushbacks: how often the model was told to emit a
+        // valid plan/graph block instead of proceeding. Bounded so a
+        // small local model that cannot produce the format degrades
+        // into a normal run (with the update_tasks tool) instead of
+        // burning every iteration on format retries.
+        let mut plan_pushbacks: usize = 0;
 
         'outer: loop {
             iteration += 1;
@@ -2674,6 +2717,13 @@ impl Agent {
                     messages.push(Message::user(
                         "Your task graph was invalid. Emit exactly one valid <task_graph> block.",
                     ));
+                    plan_pushbacks += 1;
+                    if plan_pushbacks >= 2 {
+                        self.plan_mode = false;
+                        messages.push(Message::user(
+                            "Plan mode is off for this run. Proceed directly: call update_tasks with your steps, then execute them one by one.",
+                        ));
+                    }
                     continue;
                 }
 
@@ -2722,13 +2772,29 @@ impl Agent {
                         }
                     }
                     crate::plan::PlanParse::Missing => {
-                        messages.push(Message::user("You must emit a <plan>...</plan> or <task_graph>...</task_graph> block before proceeding."));
+                        plan_pushbacks += 1;
+                        if plan_pushbacks >= 2 {
+                            self.plan_mode = false;
+                            messages.push(Message::user(
+                                "Plan mode is off for this run. Proceed directly: call update_tasks with your steps, then execute them one by one.",
+                            ));
+                        } else {
+                            messages.push(Message::user("You must emit a <plan>...</plan> or <task_graph>...</task_graph> block before proceeding."));
+                        }
                         continue;
                     }
                     crate::plan::PlanParse::Invalid(e) => {
-                        messages.push(Message::user(format!(
-                            "Your plan block was invalid: {e}. Emit exactly one valid JSON plan."
-                        )));
+                        plan_pushbacks += 1;
+                        if plan_pushbacks >= 2 {
+                            self.plan_mode = false;
+                            messages.push(Message::user(
+                                "Plan mode is off for this run. Proceed directly: call update_tasks with your steps, then execute them one by one.",
+                            ));
+                        } else {
+                            messages.push(Message::user(format!(
+                                "Your plan block was invalid: {e}. Emit exactly one valid JSON plan."
+                            )));
+                        }
                         continue;
                     }
                 }
@@ -2950,6 +3016,7 @@ impl Agent {
                         | ToolCall::RenameIdentifier { .. }
                         | ToolCall::ImpactOf { .. }
                         | ToolCall::WhoCalls { .. }
+                        | ToolCall::UpdateTasks { .. }
                         | ToolCall::MemoryWrite { .. } => {
                             // BUGFIX: non-file calls have no path; printing
                             // `file ''` would confuse the denial audit.
@@ -3159,7 +3226,8 @@ impl Agent {
                                 | ToolCall::GitReset { .. }
                                 | ToolCall::ListSymbols { .. }
                                 | ToolCall::ImpactOf { .. }
-                                | ToolCall::WhoCalls { .. } => {}
+                                | ToolCall::WhoCalls { .. }
+                                | ToolCall::UpdateTasks { .. } => {}
                             }
                         }
                         if !resp.allow {
@@ -3210,6 +3278,7 @@ impl Agent {
                 let kind = match &call {
                     ToolCall::ImpactOf { .. }
                     | ToolCall::WhoCalls { .. }
+                    | ToolCall::UpdateTasks { .. }
                     | ToolCall::MemoryWrite { .. } => CallKind::AgentLevel,
                     ToolCall::ReadFile { .. }
                     | ToolCall::WriteFile { .. }
@@ -3816,6 +3885,15 @@ impl Agent {
                 },
                 None => ToolResult::error("symbol graph not available"),
             },
+            ToolCall::UpdateTasks { tasks } => {
+                let clean: Vec<UpdateTask> = tasks.into_iter().take(50).collect();
+                let done = clean.iter().filter(|t| t.status == TaskStatus::Done).count();
+                let total = clean.len();
+                let _ = event_tx
+                    .send(AgentEvent::TasksUpdated { tasks: clean })
+                    .await;
+                ToolResult::ok(format!("task list updated: {done}/{total} done"))
+            }
             ToolCall::ReadFile { .. }
             | ToolCall::WriteFile { .. }
             | ToolCall::ListDir { .. }
@@ -4286,6 +4364,9 @@ LSP diagnostics:
 Memory:
 - Use memory_write to record decisions, constraints, and preferences.
 
+Tasks:
+- For a large or multi-step task, call update_tasks FIRST with every step, then keep it current: exactly one step active; mark a step done only after its verification passed; use failed when blocked.
+
 You are a master machine. Act like one."#
         .into()
 }
@@ -4404,6 +4485,30 @@ mod tests {
             "and it is the tool that was asked for"
         );
         assert!(matches!(call, ToolCall::ReadFile { .. }));
+    }
+
+    #[test]
+    fn update_tasks_translates_and_validates() {
+        let req = ToolCallRequest::function(
+            "call-t",
+            "update_tasks",
+            r#"{"tasks":[{"title":"Read code","status":"done"},{"title":"Edit code","status":"active"},{"title":"Ship it"}]}"#,
+        );
+        let (_, call) = translate_tool_call(&req).expect("update_tasks translates");
+        assert_eq!(tool_name(&call), "update_tasks");
+        match &call {
+            ToolCall::UpdateTasks { tasks } => {
+                assert_eq!(tasks.len(), 3);
+                assert_eq!(tasks[0].status, TaskStatus::Done);
+                assert_eq!(tasks[1].status, TaskStatus::Active);
+                assert_eq!(tasks[2].status, TaskStatus::Pending);
+            }
+            other => panic!("expected UpdateTasks, got {other:?}"),
+        }
+        call.validate().expect("well-formed task list validates");
+        // Agent-level and read-classified: never gated by consent.
+        assert!(call.is_agent_level());
+        assert!(call.is_read_only());
     }
 
     #[test]

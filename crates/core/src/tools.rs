@@ -203,6 +203,35 @@ pub fn resolve_author(
 // TOOL CALL
 // ============================================================================
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    #[default]
+    Pending,
+    Active,
+    Done,
+    Failed,
+}
+
+impl TaskStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Active => "active",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+/// One step in the model-maintained task list (`update_tasks` tool).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateTask {
+    pub title: String,
+    #[serde(default)]
+    pub status: TaskStatus,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ToolCall {
@@ -295,6 +324,12 @@ pub enum ToolCall {
         #[serde(default)]
         tags: Vec<String>,
     },
+    /// Replace the visible task list for this run. Agent-level: it
+    /// touches no workspace state, it only drives the UI dropdown.
+    UpdateTasks {
+        #[serde(default)]
+        tasks: Vec<UpdateTask>,
+    },
 }
 
 fn default_log_limit() -> usize {
@@ -332,6 +367,7 @@ impl ToolCall {
             Self::ImpactOf { .. } => "impact_of",
             Self::WhoCalls { .. } => "who_calls",
             Self::MemoryWrite { .. } => "memory_write",
+            Self::UpdateTasks { .. } => "update_tasks",
         }
     }
 
@@ -394,6 +430,10 @@ impl ToolCall {
             }
             Self::WhoCalls { name } => format!("Who calls '{name}'"),
             Self::MemoryWrite { key, .. } => format!("Remembering '{key}'"),
+            Self::UpdateTasks { tasks } => {
+                let done = tasks.iter().filter(|t| t.status == TaskStatus::Done).count();
+                format!("Updating task list ({done}/{} done)", tasks.len())
+            }
         }
     }
 
@@ -410,6 +450,7 @@ impl ToolCall {
                 | Self::ListSymbols { .. }
                 | Self::ImpactOf { .. }
                 | Self::WhoCalls { .. }
+                | Self::UpdateTasks { .. }
         )
     }
 
@@ -424,6 +465,7 @@ impl ToolCall {
         matches!(
             self,
             Self::ImpactOf { .. } | Self::WhoCalls { .. } | Self::MemoryWrite { .. }
+                | Self::UpdateTasks { .. }
         )
     }
 
@@ -592,6 +634,17 @@ impl ToolCall {
                 for t in tags {
                     if t.len() > 128 {
                         return Err(anyhow!("tag exceeds 128 bytes"));
+                    }
+                }
+            }
+            Self::UpdateTasks { tasks } => {
+                if tasks.is_empty() || tasks.len() > 50 {
+                    return Err(anyhow!("update_tasks needs 1..=50 tasks"));
+                }
+                for t in tasks {
+                    check_name(&t.title, "task title")?;
+                    if t.title.len() > 256 {
+                        return Err(anyhow!("task title exceeds 256 bytes"));
                     }
                 }
             }
@@ -900,6 +953,7 @@ impl ToolContext {
             // Agent-level calls are handled above.
             ToolCall::ImpactOf { .. }
             | ToolCall::WhoCalls { .. }
+            | ToolCall::UpdateTasks { .. }
             | ToolCall::MemoryWrite { .. } => Ok(ToolResult::error("unreachable agent-level tool")),
         }
     }
@@ -1751,6 +1805,7 @@ pub fn is_destructive(call: &ToolCall) -> bool {
         | ToolCall::RenameIdentifier { .. }
         | ToolCall::ImpactOf { .. }
         | ToolCall::WhoCalls { .. }
+        | ToolCall::UpdateTasks { .. }
         | ToolCall::MemoryWrite { .. } => false,
     }
 }

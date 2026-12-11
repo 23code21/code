@@ -1224,6 +1224,17 @@ pub fn from_agent_event(ev: &AgentEvent) -> Option<TimelineEventKind> {
             tool: tool.clone(),
             reason: truncate_string(reason.clone(), MAX_SUMMARY_LEN),
         }),
+        AgentEvent::TasksUpdated { tasks } => Some(TimelineEventKind::Custom {
+            label: "tasks_updated".into(),
+            note: truncate_string(
+                format!(
+                    "{}/{} done",
+                    tasks.iter().filter(|t| t.status == crate::tools::TaskStatus::Done).count(),
+                    tasks.len()
+                ),
+                MAX_SUMMARY_LEN,
+            ),
+        }),
         AgentEvent::CapabilityDenied {
             tool, requirement, ..
         } => Some(TimelineEventKind::CapabilityDenied {

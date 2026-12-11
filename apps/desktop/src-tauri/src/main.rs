@@ -278,6 +278,39 @@ fn emit_agent_event(app: &tauri::AppHandle, chat_id: ChatId, ev: &AgentEvent) ->
     Ok(())
 }
 
+/// Strip literal `<thinking>...</thinking>` / `<think>...</think>`
+/// spans from assistant text before it is stored. Some Ollama models
+/// (deepseek-coder-v2) emit their reasoning as markup inside the
+/// answer content instead of a separate thinking channel; storing it
+/// verbatim poisons both the transcript and the next prompt.
+fn strip_think_tags(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    loop {
+        let lower = rest.to_ascii_lowercase();
+        let open = ["<thinking>", "<think>"]
+            .iter()
+            .filter_map(|t| lower.find(t).map(|i| (i, t.len())))
+            .min();
+        let Some((start, taglen)) = open else {
+            out.push_str(rest);
+            break;
+        };
+        out.push_str(&rest[..start]);
+        let after = &rest[start + taglen..];
+        let lower_after = after.to_ascii_lowercase();
+        let close = ["</thinking>", "</think>"]
+            .iter()
+            .filter_map(|t| lower_after.find(t).map(|i| i + t.len()))
+            .min();
+        match close {
+            Some(end) => rest = &after[end..],
+            None => break,
+        }
+    }
+    out
+}
+
 struct SessionSink {
     db: Arc<Db>,
     vault: Arc<Vault>,
@@ -287,8 +320,13 @@ struct SessionSink {
 #[async_trait::async_trait]
 impl MessageSink for SessionSink {
     async fn persist(&self, role: &str, content: &str) -> Result<()> {
+        let clean = if role == "assistant" {
+            strip_think_tags(content)
+        } else {
+            content.to_string()
+        };
         self.db
-            .append_message(self.chat_id, role, content, &self.vault)
+            .append_message(self.chat_id, role, &clean, &self.vault)
             .await?;
         Ok(())
     }
@@ -538,13 +576,17 @@ impl DesktopSession {
     fn end_run(&mut self, chat_id: ChatId) {
         self.running.remove(&chat_id);
     }
-
     /// Persist into an explicit chat. The send path uses this: a tab
     /// owns its transcript, so a send never depends on which chat the
     /// session happens to be focused on at that instant.
     async fn persist_to(&self, chat_id: ChatId, role: &str, content: &str) -> Result<()> {
+        let clean = if role == "assistant" {
+            strip_think_tags(content)
+        } else {
+            content.to_string()
+        };
         self.db
-            .append_message(chat_id, role, content, &self.vault)
+            .append_message(chat_id, role, &clean, &self.vault)
             .await?;
         Ok(())
     }
@@ -559,6 +601,67 @@ impl DesktopSession {
         self.agent.ghost_mode = self.mode == DesktopSessionMode::Ghost;
     }
 }
+/// Releases a chat's run slot when the run future dies without
+/// reaching its own `end_run` (panic, or an abort racing the natural
+/// end). Armed at run start, disarmed after the normal `end_run`;
+/// Drop spawns the release because the slot must be freed even while
+/// unwinding. Idempotent: `end_run` on an idle chat and a duplicate
+/// `agent-run-complete` are both harmless.
+struct RunSlotGuard {
+    session: Arc<Mutex<Option<DesktopSession>>>,
+    app: tauri::AppHandle,
+    chat_id: ChatId,
+    armed: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl RunSlotGuard {
+    fn new(
+        session: Arc<Mutex<Option<DesktopSession>>>,
+        app: tauri::AppHandle,
+        chat_id: ChatId,
+    ) -> Self {
+        Self {
+            session,
+            app,
+            chat_id,
+            armed: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        }
+    }
+
+    fn disarm(&self) {
+        self.armed.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl Drop for RunSlotGuard {
+    fn drop(&mut self) {
+        if !self.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let session = self.session.clone();
+        let app = self.app.clone();
+        let chat_id = self.chat_id;
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                tracing::error!(
+                    "run slot guard for chat {chat_id:?} released the slot on drop \
+                     (run future ended without reaching end_run)"
+                );
+                {
+                    let mut guard = session.lock().await;
+                    if let Some(s) = guard.as_mut() {
+                        s.end_run(chat_id);
+                    }
+                }
+                let _ = app.emit(
+                    "agent-run-complete",
+                    serde_json::json!({ "chat_id": chat_id }),
+                );
+            });
+        }
+    }
+}
+
 struct DesktopBundle {
     agent: Agent,
     trajectory: Option<Arc<TrajectoryLog>>,
@@ -1707,11 +1810,14 @@ fn resolve_free_local_model(root: &str, configured: &str) -> String {
     if tags.iter().any(|t| t == configured || t.starts_with(&format!("{configured}:"))) {
         return configured.to_string();
     }
+    // Tools-capable models first: the free tier must be able to run
+    // the agent, not just chat. deepseek-coder-v2:16b is present for
+    // chat but Ollama rejects `tools` for it, so it ranks second.
     for pref in [
-        "deepseek-coder-v2:16b",
-        "deepseek-r1:8b",
         "qwen2.5-coder:7b",
         "qwen2.5-coder:latest",
+        "deepseek-coder-v2:16b",
+        "deepseek-r1:8b",
         "llama3.1:8b-instruct-q4_K_M",
         "qwen3:30b",
     ] {
@@ -1723,6 +1829,57 @@ fn resolve_free_local_model(root: &str, configured: &str) -> String {
         .find(|t| !t.contains("embed"))
         .cloned()
         .unwrap_or_else(|| configured.to_string())
+}
+
+/// Whether a message reads as a large, multi-step task: an explicit
+/// checklist, a long brief, or several substantial lines. This is the
+/// single heuristic behind the big-task defaults (plan mode, smart
+/// routing, visible task dropdown) so every surface agrees.
+fn task_looks_big(text: &str) -> bool {
+    if text.len() >= 500 {
+        return true;
+    }
+    let mut items = 0usize;
+    let mut long_lines = 0usize;
+    for line in text.lines() {
+        let t = line.trim();
+        let numbered = t.as_bytes().first().map(|b| b.is_ascii_digit()).unwrap_or(false)
+            && t.contains(". ");
+        if t.starts_with("- ") || t.starts_with("* ") || t.starts_with("• ") || numbered {
+            items += 1;
+        }
+        if t.len() >= 20 {
+            long_lines += 1;
+        }
+    }
+    items >= 3 || long_lines >= 4
+}
+
+/// Pick a local tag by preference order against what Ollama actually
+/// has installed. Falls back to the first non-embedding tag, then to
+/// the first preference — never invents a model that is not there
+/// when a real one exists.
+fn resolve_free_local_model_prefs(root: &str, prefs: &[&str]) -> String {
+    let mut tags = None;
+    for _ in 0..6 {
+        tags = ollama_tags_blocking(root);
+        if tags.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    let Some(tags) = tags else {
+        return prefs.first().copied().unwrap_or("qwen2.5-coder:7b").to_string();
+    };
+    for pref in prefs {
+        if let Some(t) = tags.iter().find(|t| t.as_str() == *pref) {
+            return t.clone();
+        }
+    }
+    tags.iter()
+        .find(|t| !t.contains("embed"))
+        .cloned()
+        .unwrap_or_else(|| prefs.first().copied().unwrap_or("qwen2.5-coder:7b").to_string())
 }
 
 fn build_provider(
@@ -1755,11 +1912,20 @@ fn build_provider(
     // needs a registered descriptor id, which a local tag like
     // `llama3.2` is not); a remote endpoint speaks OpenAI-compat.
     if active == ActiveProvider::Turbo && deepseek_model == "deepseek-free" {
-        let base = std::env::var("CODE_FREE_MODEL_BASE_URL")
-            .unwrap_or_else(|_| "http://127.0.0.1:11434/v1".to_string());
-        let model = std::env::var("CODE_FREE_MODEL")
-            .unwrap_or_else(|_| "qwen2.5-coder:7b".to_string());
-        let key = std::env::var("CODE_FREE_MODEL_KEY").unwrap_or_default();
+        let env_base = std::env::var("CODE_FREE_MODEL_BASE_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+        let env_model = std::env::var("CODE_FREE_MODEL")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+        let env_key = std::env::var("CODE_FREE_MODEL_KEY")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+        // Default: the local Ollama daemon — no network, no key,
+        // works offline. A remote CODE_FREE_MODEL_BASE_URL (e.g. the
+        // website free proxy) switches the free tier to that
+        // OpenAI-compatible endpoint instead.
+        let base = env_base.unwrap_or_else(|| "http://127.0.0.1:11434/v1".to_string());
         let trimmed = base.trim().trim_end_matches('/').to_string();
         let root = trimmed
             .strip_suffix("/v1")
@@ -1768,9 +1934,12 @@ fn build_provider(
         let loopback = root.contains("://127.0.0.1")
             || root.contains("://localhost")
             || root.contains("://[::1]");
-        if loopback && key.trim().is_empty() {
+        if loopback && env_key.is_none() {
             ensure_ollama_serving();
-            let model = resolve_free_local_model(&root, &model);
+            let model = resolve_free_local_model(
+                &root,
+                env_model.as_deref().unwrap_or("qwen2.5-coder:7b"),
+            );
             return Ok(Provider::ollama_with(root, model));
         }
         let openai_base = if trimmed.ends_with("/v1") {
@@ -1778,6 +1947,9 @@ fn build_provider(
         } else {
             format!("{trimmed}/v1")
         };
+        let key = env_key.unwrap_or_default();
+        let model =
+            env_model.unwrap_or_else(|| "deepseek-v4-flash-1017".to_string());
         return Ok(Provider::openai_compat("free", openai_base, key, model));
     }
     let choice = canonical_provider_choice(active);
@@ -4625,12 +4797,99 @@ async fn notify_user(
 ) -> Result<(), String> {
     use tauri_plugin_notification::NotificationExt;
     let _ = app.notification().request_permission();
-    app.notification()
+    // The code logo travels inside the binary and is materialised once
+    // next to the app data, so every toast carries the real mark
+    // instead of a generic placeholder.
+    let icon_path = notification_icon_path();
+    let mut builder = app
+        .notification()
         .builder()
         .title(title)
-        .body(body)
-        .show()
-        .map_err(|e| e.to_string())
+        .body(body);
+    if let Some(p) = icon_path {
+        builder = builder.icon(p.to_string_lossy().into_owned());
+    }
+    builder.show().map_err(|e| e.to_string())
+}
+
+fn notification_icon_path() -> Option<PathBuf> {
+    const LOGO_PNG: &[u8] = include_bytes!("../../ui/code.png");
+    let dir = milo_data_dir()?;
+    let path = dir.join("notif-icon.png");
+    let fresh = std::fs::metadata(&path)
+        .map(|m| m.len() == LOGO_PNG.len() as u64)
+        .unwrap_or(false);
+    if !fresh {
+        std::fs::create_dir_all(&dir).ok()?;
+        std::fs::write(&path, LOGO_PNG).ok()?;
+    }
+    Some(path)
+}
+
+/// The signed receipt of the last finished run in a chat: the
+/// attestation snapshot plus the run facts around it. This is the
+/// same proof the run signed — content hash, SLSA level, signer —
+/// rendered copyable so a user can check (or show) exactly what a
+/// run committed to. `None` until a run has finished here.
+#[tauri::command]
+async fn run_receipt(
+    state: State<'_, AppState>,
+    chat_id: ChatId,
+) -> Result<Option<serde_json::Value>, String> {
+    let bridge = state.bridge_for(chat_id).await;
+    let snap = bridge.snapshot().await;
+    let Some(att) = snap.attestation else {
+        return Ok(None);
+    };
+    Ok(Some(serde_json::json!({
+        "run_id": att.run_id,
+        "content_hash": att.content_hash,
+        "slsa_level": att.slsa_level,
+        "signed": att.signed,
+        "signer_fingerprint": att.signer_fingerprint,
+        "artifact_count": att.artifact_count,
+        "evidence_count": att.evidence_count,
+        "finished_at_unix": att.finished_at_unix,
+        "provider": snap.run.provider,
+        "model": snap.run.model,
+        "workspace": snap.run.workspace,
+        "elapsed_secs": snap.run.elapsed_secs,
+        "prompt_preview": snap.run.prompt_preview,
+    })))
+}
+
+/// Validate the starter benchmark suite and return its shape. This
+/// is the reproducible yardstick: every task carries fixtures and
+/// machine-checkable acceptance (`must_have` / `must_not_have` /
+/// verify command), so any harness — ours or a competitor's — can
+/// be measured on exactly the same work.
+#[tauri::command]
+async fn bench_run() -> Result<serde_json::Value, String> {
+    let suite = code_core::bench_real_world::starter_suite();
+    suite.validate().map_err(|e| format!("suite does not validate: {e:#}"))?;
+    let tasks: Vec<serde_json::Value> = suite
+        .tasks
+        .iter()
+        .map(|t| {
+            serde_json::json!({
+                "id": t.id,
+                "title": t.title,
+                "category": format!("{:?}", t.category),
+                "difficulty": t.difficulty.label(),
+                "checks": t.must_have.len() + t.must_not_have.len()
+                    + t.acceptance_criteria.len()
+                    + usize::from(t.verify_command.is_some()),
+                "fixtures": t.fixture.len(),
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "name": suite.name,
+        "version": suite.version,
+        "description": suite.description,
+        "task_count": suite.tasks.len(),
+        "tasks": tasks,
+    }))
 }
 
 #[tauri::command]
@@ -4732,7 +4991,21 @@ async fn cancel_run(
 ) -> Result<(), String> {
     let handle = state.run_tasks.lock().await.remove(&chat_id);
     let Some(handle) = handle else {
-        return Err("no running agent in this chat".into());
+        // No live task handle — but a stale slot may still be held.
+        // Free it and report a clean stop instead of an error, so the
+        // composer can never wedge on a phantom run.
+        let _ = consent_slot().lock().await.remove(&chat_id);
+        {
+            let mut guard = state.session.lock().await;
+            if let Some(s) = guard.as_mut() {
+                s.end_run(chat_id);
+            }
+        }
+        let _ = app.emit(
+            "agent-run-complete",
+            serde_json::json!({ "chat_id": chat_id }),
+        );
+        return Ok(());
     };
     handle.abort();
     let _ = consent_slot().lock().await.remove(&chat_id);
@@ -5255,11 +5528,56 @@ async fn create_project(state: State<'_, AppState>, name: String) -> Result<Proj
 /// indicator per tab from this, so a background tab never looks idle.
 #[tauri::command]
 async fn chat_running(state: State<'_, AppState>, chat_id: ChatId) -> Result<bool, String> {
-    let guard = state.session.lock().await;
-    let Some(s) = guard.as_ref() else {
-        return Ok(false);
+    let running = {
+        let guard = state.session.lock().await;
+        let Some(s) = guard.as_ref() else {
+            return Ok(false);
+        };
+        s.is_chat_running(chat_id)
     };
-    Ok(s.is_chat_running(chat_id))
+    if !running {
+        return Ok(false);
+    }
+    // Self-heal a stale slot: the session flag says "running" but the
+    // run task is finished (or gone). Without this, one missed cleanup
+    // wedges the tab forever — every later send is refused with
+    // "code is already working in this tab" while nothing runs.
+    let finished = {
+        let tasks = state.run_tasks.lock().await;
+        match tasks.get(&chat_id) {
+            Some(h) => h.is_finished(),
+            None => false,
+        }
+    };
+    if finished {
+        state.run_tasks.lock().await.remove(&chat_id);
+        let mut guard = state.session.lock().await;
+        if let Some(s) = guard.as_mut() {
+            s.end_run(chat_id);
+        }
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+/// Clear a run slot whose task is finished. Called before claiming a
+/// slot so a wedged slot from a previous run can never refuse a send.
+async fn heal_stale_run_slot(state: &AppState, chat_id: ChatId) {
+    let finished = {
+        let tasks = state.run_tasks.lock().await;
+        match tasks.get(&chat_id) {
+            Some(h) => h.is_finished(),
+            None => false,
+        }
+    };
+    if !finished {
+        return;
+    }
+    state.run_tasks.lock().await.remove(&chat_id);
+    let mut guard = state.session.lock().await;
+    if let Some(s) = guard.as_mut() {
+        s.end_run(chat_id);
+    }
 }
 
 #[tauri::command]
@@ -8630,6 +8948,58 @@ async fn send_message(
         }
     }
 
+    // Self-heal a stale run slot before claiming one: if the previous
+    // run's task already finished but its slot was never released, a
+    // fresh send must not be refused with "already working".
+    {
+        let stale = {
+            let guard = state.session.lock().await;
+            guard
+                .as_ref()
+                .map(|s| s.is_chat_running(args.chat_id))
+                .unwrap_or(false)
+        };
+        if stale {
+            heal_stale_run_slot(&state, args.chat_id).await;
+        }
+    }
+
+    // Smart routing on the free local tier: big work goes to the
+    // strongest installed tag, small edits stay on the fast one. Only
+    // for the default local endpoint with no env override — an
+    // explicitly configured endpoint/model is the user's choice.
+    let free_routed_model: Option<String> = {
+        let is_free = *state.active_provider.lock().await == ActiveProvider::Turbo
+            && state.active_deepseek_model.lock().await.as_str() == "deepseek-free";
+        let env_free = std::env::var("CODE_FREE_MODEL_BASE_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .is_some()
+            || std::env::var("CODE_FREE_MODEL")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .is_some();
+        if is_free && !env_free {
+            let big = task_looks_big(&args.text);
+            let prefs: &[&str] = if big {
+                &[
+                    "qwen3:30b",
+                    "deepseek-coder-v2:16b",
+                    "qwen2.5-coder:7b",
+                    "llama3.1:8b-instruct-q4_K_M",
+                ]
+            } else {
+                &["qwen2.5-coder:7b", "llama3.1:8b-instruct-q4_K_M", "qwen2.5-coder:latest"]
+            };
+            Some(resolve_free_local_model_prefs(
+                "http://127.0.0.1:11434",
+                prefs,
+            ))
+        } else {
+            None
+        }
+    };
+
     let (mut agent_snapshot, db, vault, run_chat_id, run_id, traj, metrics, workspace_path) = {
         let mut guard = state.session.lock().await;
         let s = guard.as_mut().ok_or("vault is locked")?;
@@ -8737,6 +9107,23 @@ async fn send_message(
             .unwrap_or(Effort::Balanced);
         agent_snapshot.max_iterations = effort.max_iterations();
         agent_snapshot.auto_test = effort.auto_test();
+        // Big-task default: structured plan execution for large work.
+        // Skipped at the_none/low strengths where the user asked for
+        // speed over ceremony. Core degrades safely after two format
+        // pushbacks, so a small model can never wedge on the format.
+        if task_looks_big(&args.text)
+            && matches!(effort, Effort::Balanced | Effort::Deep | Effort::Maximum)
+        {
+            agent_snapshot.plan_mode = true;
+        }
+        // Smart routing (resolved above): swap the tag on the local
+        // provider only; every other provider is untouched.
+        if let Some(routed) = &free_routed_model {
+            if let Provider::Ollama { base_url, .. } = &agent_snapshot.provider {
+                let base = base_url.clone();
+                agent_snapshot.provider = Provider::ollama_with(base, routed.clone());
+            }
+        }
         if let Some(extra) = effort.extra_system() {
             agent_snapshot.extra_system = Some(extra.to_string());
         }
@@ -9285,8 +9672,11 @@ free_tier_run = true;
     // RUN
     // ================================================================
     let run_tasks_reg = state.run_tasks.clone();
+    let run_tasks_cleanup = state.run_tasks.clone();
     let run_chat_reg = run_chat_id;
     let run_fut = async move {
+        let _run_slot_guard =
+            RunSlotGuard::new(session_handle.clone(), app_clone.clone(), run_chat_id);
         let mut agent = agent_snapshot;
 
         let sink: Arc<dyn MessageSink> = Arc::new(SessionSink {
@@ -9314,6 +9704,7 @@ free_tier_run = true;
                 if let Some(s) = guard.as_mut() {
                     s.end_run(run_chat_id);
                 }
+                _run_slot_guard.disarm();
                 return;
             }
         };
@@ -9357,9 +9748,21 @@ free_tier_run = true;
         // failure all fall through to `Route` — which is exactly the
         // previous behaviour of asking the human.
         let gate_policy = effective_policy.clone();
-        let pump = tokio::spawn(async move {
+        let (pump_stop_tx, pump_stop_rx) = tokio::sync::oneshot::channel::<()>();
+        let mut pump = tokio::spawn(async move {
+            let mut pump_stop_rx = pump_stop_rx;
             let mut counters = LocalCounters::default();
-            while let Some(ev) = event_rx.recv().await {
+            'pump: loop {
+                let ev = tokio::select! {
+                    maybe = event_rx.recv() => match maybe {
+                        Some(ev) => ev,
+                        None => break 'pump,
+                    },
+                    _stopped = &mut pump_stop_rx => match event_rx.try_recv() {
+                        Ok(ev) => ev,
+                        Err(_) => break 'pump,
+                    },
+                };
                 // Trajectory + metrics.
                 if let Some(r) = &recorder {
                     r.record(&ev).await;
@@ -9424,6 +9827,20 @@ free_tier_run = true;
                     AgentEvent::GraphComplete { summary } => {
                         bridge_evt
                             .push_timeline("notice", "graph", "graph_end", summary.clone())
+                            .await;
+                    }
+                    AgentEvent::TasksUpdated { tasks } => {
+                        let done = tasks
+                            .iter()
+                            .filter(|t| t.status == code_core::tools::TaskStatus::Done)
+                            .count();
+                        bridge_evt
+                            .push_timeline(
+                                "notice",
+                                "tasks",
+                                "tasks_updated",
+                                format!("task list: {done}/{} done", tasks.len()),
+                            )
                             .await;
                     }
                     AgentEvent::PlanProposed { plan_text } => {
@@ -9616,13 +10033,23 @@ free_tier_run = true;
 
         consent_slot().lock().await.remove(&run_chat_id);
         drop(event_tx);
+        // Tell the pump to stop once it has drained what is queued: a
+        // stray event_tx clone held by a helper task must not keep the
+        // drain — and with it the run slot — waiting.
+        let _ = pump_stop_tx.send(());
         // BUGFIX: a pump panic/cancel previously became zero counters on a
         // possibly-Completed attestation (lost events recorded as zeros).
         // Fail the run instead so the attestation cannot claim clean usage
         // it never observed. (UNVERIFIED.)
-        let counters = match pump.await {
-            Ok(c) => c,
-            Err(e) => {
+        // BOUND the drain: the pump exits only when every event_tx clone
+        // is dropped. If a clone ever outlives the run (a spawned helper
+        // holding a sender), awaiting it bare wedges the run slot
+        // forever — end_run below never runs and the tab refuses every
+        // later send with "already working". Timeout + abort turns that
+        // wedge into a logged, lost-tail-events run failure instead.
+        let counters = match tokio::time::timeout(std::time::Duration::from_secs(15), &mut pump).await {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => {
                 let msg = format!("event pump failed: {e}");
                 let _ = emit_agent_event(
                     &app_clone,
@@ -9634,7 +10061,40 @@ free_tier_run = true;
                 run_error = Some(msg);
                 Default::default()
             }
+            Err(_elapsed) => {
+                pump.abort();
+                let msg = "event pump did not drain within 15s; aborted".to_string();
+                tracing::error!("agent run {run_id}: {msg}");
+                let _ = emit_agent_event(
+                    &app_clone,
+                    run_chat_id,
+                    &AgentEvent::Error {
+                        message: msg.clone(),
+                    },
+                );
+                run_error = Some(msg);
+                Default::default()
+            }
         };
+
+        // Release the run slot NOW — the agent loop is over and every
+        // event is drained. Settlement and attestation below are
+        // bookkeeping; holding the slot through them is what made the
+        // next send collide with "already working" while the previous
+        // answer was already on screen. Provider facts are extracted
+        // first because `apply_run_result` consumes the agent.
+        let provider_name_str = agent.provider.name().to_string();
+        let provider_label_str = agent.provider.model_label();
+        let policy_debug_str = format!("{:?}", agent.policy);
+        run_tasks_cleanup.lock().await.remove(&run_chat_id);
+        {
+            let mut guard = session_handle.lock().await;
+            if let Some(s) = guard.as_mut() {
+                s.agent.apply_run_result(agent);
+                s.end_run(run_chat_id);
+            }
+        }
+        _run_slot_guard.disarm();
 
         // Update the task machine.
         local_machine.record_tool_calls(counters.tool_calls);
@@ -9745,13 +10205,10 @@ free_tier_run = true;
             truncate_utf8(&text, 512),
         )
         .with_builder("code-desktop", env!("CARGO_PKG_VERSION"))
-        .with_model(agent.provider.name(), agent.provider.model_label())
+        .with_model(provider_name_str.clone(), provider_label_str.clone())
         .with_prompt_hash(prompt_hash.clone())
         .with_workspace_fingerprints(workspace_before, workspace_after)
-        .with_policy_hash(hash_str(
-            "milo-desktop-policy-v1",
-            &format!("{:?}", agent.policy),
-        ))
+        .with_policy_hash(hash_str("milo-desktop-policy-v1", &policy_debug_str))
         .with_invariants_hash(String::new())
         .with_status(status)
         // Usage comes from the agent's terminal `AgentEvent::Usage`, so the
@@ -9894,8 +10351,8 @@ free_tier_run = true;
             // Bound before the context so the context borrows local
             // strings rather than temporaries that die at the end of
             // the struct literal.
-            let provider_name = agent.provider.name();
-            let model_label = agent.provider.model_label();
+            let provider_name = provider_name_str.as_str();
+            let model_label = provider_label_str.clone();
             let goal = truncate_utf8(&text, 512);
             let task_id = format!("chat-{run_chat_id}");
             let ctx = desktop_credit_context(&run_id, &task_id, &goal, provider_name, &model_label);
@@ -9955,16 +10412,8 @@ free_tier_run = true;
 
         bridge_clone.mark_run_finished().await;
 
-        // Release exactly this tab's run slot. `s.agent` keeps the
-        // single-session write-back it has always had; the per-chat
-        // bundle agent is the one a tab's next run reads from.
-        {
-            let mut guard = session_handle.lock().await;
-            if let Some(s) = guard.as_mut() {
-                s.agent.apply_run_result(agent);
-                s.end_run(run_chat_id);
-            }
-        }
+        // The run slot was already released right after the event
+        // drain (above); the agent result was applied there too.
 
         if let Some(t) = &traj {
             let _ = t.end_run(&run_id, 0).await;
@@ -10076,6 +10525,7 @@ impl LocalCounters {
             | AgentEvent::GraphTaskDone { .. }
             | AgentEvent::GraphTaskRolledBack { .. }
             | AgentEvent::GraphComplete { .. }
+            | AgentEvent::TasksUpdated { .. }
             | AgentEvent::ScopeBlocked { .. }
             | AgentEvent::CapabilityDenied { .. }
             | AgentEvent::ModelRouted { .. }
@@ -10514,19 +10964,19 @@ async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, 
         "active": active == ActiveProvider::Turbo
             && active_custom_id.is_none()
             && deepseek_model == "deepseek-free",
-        "deployment": "Cloud",
-        "cloud": true,
+        "deployment": "Local",
+        "cloud": false,
         "cost_in_micros_per_mtok": 0,
         "cost_out_micros_per_mtok": 0,
         "free": true,
-        "local": false,
+        "local": true,
         "installed": true,
         "downloadable": false,
         "base_deepseek_flash": false,
         "subscriber_only": false,
         "free_tier_limits": code_core::model_catalog::FreeTierLimits::deepseek_flash_v4_1(),
         "custom": false,
-        "note": format!("{} · local · 50 requests/day · no subscription or credits needed", std::env::var("CODE_FREE_MODEL").unwrap_or_else(|_| "deepseek-coder-v2:16b".to_string())),
+        "note": format!("{} · local · 50 requests/day · no subscription or credits needed", std::env::var("CODE_FREE_MODEL").unwrap_or_else(|_| "qwen2.5-coder:7b".to_string())),
         "reasoning_levels": vec!["balanced", "deep"],
         "deep_reasoning": false,
         "selectable": true,
@@ -13263,6 +13713,8 @@ account_profile_get,
             billing_set_free,
 cancel_run,
             notify_user,
+            run_receipt,
+            bench_run,
             about_info,
             checkpoint_create,
             checkpoint_list,

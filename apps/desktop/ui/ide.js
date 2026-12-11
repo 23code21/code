@@ -622,52 +622,307 @@ const POPS = {
   chatmenu: { node: () => els.chatMenuPop, anchor: () => state._chatMenuAnchor || els.historyList, render: renderChatMenu },
 };
 
-/* ---- visible task strip (graph tasks of the active chat) ---- */
+/* ---- visible task dropdown: big tasks only, live step by step ---- */
+
+function taskOwner(chatId) {
+  return tabById(chatId) || (state.chats || []).find((x) => x.id === chatId) || null;
+}
 
 function chatTasks(chatId) {
-  const c = tabById(chatId) || (state.chats || []).find((x) => x.id === chatId);
+  const c = taskOwner(chatId);
   if (!c) return null;
   if (!Array.isArray(c.tasks)) c.tasks = [];
   return c.tasks;
 }
 
+function extractListItems(text) {
+  const items = [];
+  for (const raw of String(text || '').split('\n')) {
+    const m = raw.match(/^\s*(?:[-*•]\s+|\d+[.)]\s+|\[[ xX]\]\s+)(.+)$/);
+    if (!m) continue;
+    const title = m[1].replace(/\*\*/g, '').replace(/`/g, '').trim().replace(/[.:]+$/, '');
+    if (title.length >= 3) items.push(title.slice(0, 90));
+  }
+  return items.slice(0, 24);
+}
+
+function isBigTaskText(text) {
+  const t = String(text || '');
+  const items = extractListItems(t);
+  if (items.length >= 3) return { big: true, items };
+  const lines = t.split('\n').filter((l) => l.trim().length >= 20);
+  return { big: t.length >= 500 || lines.length >= 4, items: [] };
+}
+
+function seedTasksForSend(chatId, text) {
+  const owner = taskOwner(chatId);
+  if (!owner) return;
+  const { big, items } = isBigTaskText(text);
+  owner.tasks = [];
+  owner.tasksBig = !!big;
+  owner.tasksSeeded = items.length >= 3;
+  owner.tasksFromModel = false;
+  owner.tasksOpen = true;
+  if (owner.tasksSeeded) {
+    owner.tasks = items.map((title, i) => ({
+      id: 'step-' + i, title, status: i === 0 ? 'active' : 'pending',
+    }));
+  }
+  renderTaskStrip();
+}
+
+function parsePlanSteps(planText) {
+  const lines = String(planText || '').split('\n');
+  const steps = [];
+  for (const raw of lines) {
+    const m = raw.match(/^\[( |~|✓|✗|-)\]\s+(.+?)(?:\s+—\s+.*)?$/);
+    if (!m) continue;
+    const status = m[1] === '✓' ? 'done' : m[1] === '✗' ? 'failed' : m[1] === '~' ? 'active' : 'pending';
+    steps.push({ title: m[2].trim().slice(0, 90), status });
+  }
+  if (steps.length >= 2) return steps;
+  let inSteps = false;
+  for (const raw of lines) {
+    if (/^\s*steps\s*\(\d+\)\s*:/.test(raw)) { inSteps = true; continue; }
+    if (!inSteps) continue;
+    const m = raw.match(/^-\s+(.+)$/);
+    if (m) {
+      steps.push({ title: m[1].replace(/\s*\[[^\]]*\]\s*$/, '').trim().slice(0, 90), status: 'pending' });
+    } else if (raw.trim() && !/^\s/.test(raw)) {
+      break;
+    }
+  }
+  if (steps.length >= 2) return steps;
+  return extractListItems(planText).map((title) => ({ title, status: 'pending' }));
+}
+
+function advanceTask(owner) {
+  const t = (owner.tasks || []).find((x) => x.status === 'pending');
+  if (t) t.status = 'active';
+}
+
+function noteTaskEvent(ev) {
+  const owner = taskOwner(ev.chat_id || state.chatId);
+  if (!owner || !ev) return;
+  if (!Array.isArray(owner.tasks)) owner.tasks = [];
+  const tasks = owner.tasks;
+  let touched = false;
+  if (ev.type === 'plan_proposed') {
+    const steps = parsePlanSteps(ev.plan_text || '');
+    if (steps.length >= 2) {
+      owner.tasks = steps.map((s, i) => ({ id: 'plan-' + i, title: s.title, status: s.status }));
+      if (!owner.tasks.some((t) => t.status === 'active' || t.status === 'done')) {
+        owner.tasks[0].status = 'active';
+      }
+      owner.tasksBig = owner.tasksBig || owner.tasks.length >= 3;
+      owner.tasksSeeded = true;
+      owner.tasksFromModel = false;
+      if (owner.tasksOpen === undefined) owner.tasksOpen = true;
+      touched = true;
+    }
+  } else if (ev.type === 'graph_task_started') {
+    let t = tasks.find((x) => x.id === ev.id);
+    if (!t) { t = { id: ev.id, title: ev.title || ev.id || '', status: 'active' }; tasks.push(t); }
+    t.status = 'active'; t.title = ev.title || t.title;
+    owner.tasksBig = true; owner.tasksSeeded = true; owner.tasksFromModel = false; touched = true;
+  } else if (ev.type === 'graph_task_done') {
+    let t = tasks.find((x) => x.id === ev.id);
+    if (!t) { t = { id: ev.id, title: ev.id || '', status: 'done' }; tasks.push(t); }
+    const r = String(ev.result || '');
+    t.status = /fail|panic|error/i.test(r) ? 'failed' : 'done';
+    owner.tasksBig = true; owner.tasksSeeded = true; owner.tasksFromModel = false;
+    advanceTask(owner); touched = true;
+  } else if (ev.type === 'graph_task_rolled_back') {
+    const t = tasks.find((x) => x.id === ev.id);
+    if (t) { t.status = 'pending'; touched = true; }
+  } else if (ev.type === 'graph_complete') {
+    for (const t of tasks) if (t.status === 'active') t.status = 'done';
+    touched = tasks.length > 0;
+  } else if (ev.type === 'tasks_updated') {
+    // The model owns this list (native update_tasks tool): replace
+    // wholesale and trust its statuses until the next update.
+    const list = (ev.tasks || []).filter((t) => t && t.title);
+    if (list.length >= 2) {
+      owner.tasks = list.map((t, i) => ({
+        id: 'model-' + i,
+        title: String(t.title).slice(0, 90),
+        status: ['pending', 'active', 'done', 'failed'].includes(t.status) ? t.status : 'pending',
+      }));
+      owner.tasksBig = true;
+      owner.tasksSeeded = true;
+      owner.tasksFromModel = true;
+      if (owner.tasksOpen === undefined) owner.tasksOpen = true;
+      touched = true;
+    }
+  } else if (ev.type === 'action') {
+    if (!owner.tasksBig) return;
+    if (owner.tasksSeeded) {
+      if (!tasks.some((t) => t.status === 'active')) advanceTask(owner);
+      touched = true;
+    } else {
+      const id = 'tool:' + (ev.tool || '') + ':' + (ev.preview || '');
+      let t = tasks.find((x) => x.id === id);
+      if (!t && tasks.length < 30) {
+        t = { id, title: (ev.preview || ev.tool || 'Working').slice(0, 90), status: 'active' };
+        tasks.push(t);
+      }
+      if (t) t.status = 'active';
+      touched = !!t;
+    }
+  } else if (ev.type === 'result') {
+    if (!owner.tasksBig || !tasks.length) return;
+    // A model-maintained list is the source of truth: its own
+    // update_tasks calls advance it, results must not double-advance.
+    if (owner.tasksSeeded && owner.tasksFromModel) return;
+    const t = owner.tasksSeeded
+      ? (tasks.find((x) => x.status === 'active') || tasks.find((x) => x.status === 'pending'))
+      : [...tasks].reverse().find((x) => x.status === 'active');
+    if (t) {
+      t.status = ev.ok ? 'done' : 'failed';
+      if (owner.tasksSeeded) advanceTask(owner);
+      touched = true;
+    }
+  } else if (ev.type === 'done') {
+    if (!owner.tasksBig || owner.tasksSeeded) return;
+    const t = [...tasks].reverse().find((x) => x.status === 'active');
+    if (t) { t.status = 'done'; touched = true; }
+  }
+  if (touched) renderTaskStrip();
+}
+
+// Back-compat alias (older call sites).
+function noteGraphTask(ev) { noteTaskEvent(ev); }
+
 function renderTaskStrip() {
   const strip = els.taskStrip;
   if (!strip) return;
-  const tasks = chatTasks(state.chatId) || [];
+  const owner = taskOwner(state.chatId);
+  const tasks = owner && Array.isArray(owner.tasks) ? owner.tasks : [];
+  const show = !!owner && !!owner.tasksBig && tasks.length >= 2;
+  strip.hidden = !show;
   strip.textContent = '';
-  strip.hidden = !tasks.length;
+  if (!show) return;
+  const open = owner.tasksOpen !== false;
+  const doneCount = tasks.filter((t) => t.status === 'done').length;
+  const current = tasks.find((t) => t.status === 'active');
+  const head = el('button', 'ts-head');
+  head.type = 'button';
+  head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  head.appendChild(el('span', 'ts-chev', '▾'));
+  head.appendChild(el('span', 'ts-label', 'Tasks'));
+  if (current) head.appendChild(el('span', 'ts-current', current.title));
+  head.appendChild(el('span', 'ts-count', doneCount + '/' + tasks.length));
+  head.addEventListener('click', () => {
+    owner.tasksOpen = !(owner.tasksOpen !== false);
+    renderTaskStrip();
+  });
+  strip.appendChild(head);
+  strip.classList.toggle('is-open', open);
+  if (!open) return;
+  const body = el('div', 'ts-body');
   for (const t of tasks) {
-    const row = el('div', 'ts-row' + (t.done ? ' done' : ''), '');
-    row.appendChild(el('span', 'ts-mark', t.done ? '✓' : '▸'));
+    const row = el('div', 'ts-row ' + t.status);
+    const mark = t.status === 'done' ? '✓' : t.status === 'failed' ? '✗' : t.status === 'active' ? '' : '○';
+    row.appendChild(el('span', 'ts-mark ' + t.status, mark));
     row.appendChild(el('span', 'ts-title', t.title || t.id || ''));
-    strip.appendChild(row);
+    body.appendChild(row);
+  }
+  strip.appendChild(body);
+}
+
+function collapseFinishedTasks() {
+  const owner = taskOwner(state.chatId);
+  if (!owner || !owner.tasksBig || !Array.isArray(owner.tasks) || !owner.tasks.length) return;
+  if (owner.tasks.every((t) => t.status === 'done' || t.status === 'failed')) {
+    owner.tasksOpen = false;
+    renderTaskStrip();
   }
 }
 
-function noteGraphTask(ev) {
-  const tasks = chatTasks(ev.chat_id || state.chatId);
-  if (!tasks) return;
-  if (ev.type === 'plan_proposed') {
-    if (!tasks.length) {
-      const first = String(ev.plan_text || '').split('\n').map((s) => s.trim()).filter(Boolean)[0] || 'Plan';
-      tasks.push({ id: 'plan', title: first.slice(0, 90), done: false });
-    }
-  } else if (ev.type === 'graph_task_started') {
-    const t = tasks.find((x) => x.id === ev.id);
-    if (t) { t.title = ev.title || t.title; t.done = false; }
-    else tasks.push({ id: ev.id, title: ev.title || ev.id || '', done: false });
-  } else if (ev.type === 'graph_task_done') {
-    const t = tasks.find((x) => x.id === ev.id);
-    if (t) t.done = true;
-    else tasks.push({ id: ev.id, title: ev.id || '', done: true });
-  } else if (ev.type === 'graph_task_rolled_back') {
-    const t = tasks.find((x) => x.id === ev.id);
-    if (t) t.done = false;
-  } else if (ev.type === 'graph_complete') {
-    for (const t of tasks) t.done = true;
+/* ---- signed run receipt: quiet proof line + copyable card ---- */
+
+function receiptText(r) {
+  const when = r.finished_at_unix
+    ? new Date(r.finished_at_unix * 1000).toLocaleString()
+    : '—';
+  const model = [r.provider, r.model].filter(Boolean).join('/') || '—';
+  return [
+    'code run receipt',
+    'Run        ' + (r.run_id || '—'),
+    'Model      ' + model,
+    'Finished   ' + when,
+    'Elapsed    ' + (r.elapsed_secs || 0) + 's',
+    'SLSA       ' + (r.slsa_level || '—') + ' · ' + (r.signed ? 'signed' : 'unsigned'),
+    'Signer     ' + (r.signer_fingerprint || '—'),
+    'Content    ' + (r.content_hash || '—'),
+    'Artifacts  ' + (r.artifact_count || 0) + ' · Evidence ' + (r.evidence_count || 0),
+    'Workspace  ' + (r.workspace || '—'),
+  ].join('\n');
+}
+
+async function loadReceipt(chatId) {
+  if (chatId === undefined || chatId === null) return;
+  let r = null;
+  try { r = await invoke('run_receipt', { chatId }); } catch (_) { return; }
+  if (!r) return;
+  const owner = taskOwner(chatId);
+  if (owner) owner.receipt = r;
+  if (String(chatId) === String(state.chatId) && state.streamEl) appendReceiptLine(r);
+}
+
+function appendReceiptLine(r) {
+  if (!state.streamEl) return;
+  const line = el('button', 'receipt-line');
+  line.type = 'button';
+  const short = String(r.content_hash || '').replace(/^sha256:/, '').slice(0, 10);
+  line.textContent = (r.signed ? '✓' : '•') + ' Signed receipt · ' + (r.slsa_level || '') + ' · #' + short;
+  line.title = 'View signed run receipt';
+  line.addEventListener('click', () => openReceipt(r));
+  state.streamEl.appendChild(line);
+  state.streamEl.scrollTop = state.streamEl.scrollHeight;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    ta.remove();
+    return ok;
   }
-  renderTaskStrip();
+}
+
+function openReceipt(r) {
+  const ov = el('div', 'legal-overlay');
+  const card = el('div', 'legal-card receipt-card');
+  card.appendChild(el('h3', null, 'Run receipt'));
+  card.appendChild(el('p', 'receipt-sub',
+    (r.signed ? '✓ Signed' : 'Unsigned') + ' · ' + (r.slsa_level || '') +
+    ' · content #' + String(r.content_hash || '').replace(/^sha256:/, '').slice(0, 12)));
+  card.appendChild(el('pre', 'receipt-body', receiptText(r)));
+  const actions = el('div', 'receipt-actions');
+  const copy = el('button', 'btn solid', 'Copy receipt');
+  copy.type = 'button';
+  copy.addEventListener('click', async () => {
+    if (await copyText(receiptText(r))) {
+      copy.textContent = 'Copied';
+      setTimeout(() => { copy.textContent = 'Copy receipt'; }, 1400);
+    }
+  });
+  const close = el('button', 'btn', 'Close');
+  close.type = 'button';
+  close.addEventListener('click', () => ov.remove());
+  actions.append(copy, close);
+  card.appendChild(actions);
+  ov.appendChild(card);
+  ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
+  document.body.appendChild(ov);
 }
 
 /* ---- checkpoints pop ---- */
@@ -1056,6 +1311,7 @@ const SETTINGS_GROUPS = [
   ] },
   { group: 'Data', items: [
     { id: 'privacy', label: 'Data & Privacy', icon: setIcon('<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/>') },
+    { id: 'benchmarks', label: 'Benchmarks', icon: setIcon('<path d="M12 15l3.5-5.5M4 15a8 8 0 1 1 16 0"/><path d="M4 15h16M12 15v-3"/>') },
     { id: 'about', label: 'About', icon: setIcon('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>') },
   ] },
 ];
@@ -1236,6 +1492,9 @@ function renderSettingsTab(tabId, settings, acct, bill) {
     case 'about':
       html = renderAboutTab();
       break;
+    case 'benchmarks':
+      html = renderBenchmarksTab();
+      break;
   }
   
   content.innerHTML = html;
@@ -1254,7 +1513,38 @@ function renderSettingsTab(tabId, settings, acct, bill) {
       }
     }
   }
+  if (tabId === 'benchmarks') {
+    const host = $('bench-body');
+    if (host && typeof invoke === 'function') {
+      invoke('bench_run').then((bench) => {
+        if (host.isConnected) host.innerHTML = benchTableHtml(bench);
+      }).catch(() => {
+        if (host.isConnected) host.textContent = 'Suite validation unavailable.';
+      });
+    }
+  }
   attachSettingsListeners(settings, acct, bill);
+}
+
+function renderBenchmarksTab() {
+  return `
+    <div class="settings-section">
+      <h3 class="settings-section-title">Benchmarks</h3>
+      <p class="settings-section-sub">The starter suite — the same fixtures and machine-checkable acceptance for every harness. Validated locally, identical on any machine.</p>
+      <div id="bench-body"><p class="bench-note">Validating suite…</p></div>
+      <p class="bench-note">Agent scores run through the bench harness with the same tasks and checks (<code>cargo test bench_real_world</code>) — no per-harness special cases. Every run also leaves a signed receipt in its chat.</p>
+    </div>`;
+}
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function benchTableHtml(bench) {
+  const rows = (bench.tasks || []).map((t) =>
+    `<div class="bench-row"><span class="bench-title">${escHtml(t.title)}</span><span class="bench-meta">${escHtml(t.category)} · ${escHtml(t.difficulty)}</span><span class="bench-checks">${t.checks} checks</span></div>`
+  ).join('');
+  return `<p class="bench-valid">✓ ${escHtml(bench.name)} v${escHtml(bench.version)} validated — ${bench.task_count} tasks</p><div class="bench-list">${rows}</div>`;
 }
 
 function renderGeneralTab(settings, acct) {
@@ -1831,11 +2121,12 @@ function renderAboutTab() {
   return `
     <div class="settings-section about-section">
       <h3>About</h3>
-      <p class="about-credit"><img class="about-mark" src="code.png" alt="code" draggable="false" width="22" height="22" />code</p>
+      <p class="about-credit"><img class="about-mark" src="code.png" alt="" aria-hidden="true" draggable="false" width="22" height="22" />code</p>
       <small>code — an autonomous engineering workbench.</small>
+      <p class="about-by">Made by Paweł Walawski</p>
       <div class="settings-row">
         <label>Version</label>
-        <span class="setting-value" id="about-version">…</span>
+        <span class="setting-value" id="about-version">0.1.0</span>
       </div>
       <div class="settings-row">
         <label>Status</label>
@@ -1886,7 +2177,7 @@ function wireAboutTab() {
       const cfg = $('#about-config');
       if (cfg && info.config_path) cfg.textContent = info.config_path;
     }).catch(() => {
-      versionEl.textContent = '—';
+      versionEl.textContent = '0.1.0';
     });
   }
   $('#btn-check-update')?.addEventListener('click', () => {
@@ -3030,17 +3321,19 @@ async function refreshProjects() {
 async function newChatInProject(projectId) {
   try {
     const id = await invoke('create_chat', { title: 'New chat', projectId });
-    state.chats = await invoke('list_chats');
-    const row = state.chats.find((c) => c.id === id) || { id, title: 'New chat' };
-    // The folder: the first chat of the project that has one.
+    // The folder: the first chat of the project that has one. Known
+    // locally, so neither the list refresh nor the bind below may
+    // delay the switch.
     const where = projectChats(projectId).find((c) => c.workspace_path);
-    if (where && where.workspace_path) {
-      try { await invoke('set_workspace', { chatId: id, path: where.workspace_path }); } catch (_) { /* bind later */ }
-    }
+    const wsPath = where && where.workspace_path ? where.workspace_path : null;
     state.activeProject = projectId;
-    state.tabs.push(makeTab(row.id, row.title, row.workspace_path, row.sealed, []));
-    await activateTab(row.id);
+    state.chats = state.chats || [];
+    if (!state.chats.some((c) => c.id === id)) state.chats.unshift({ id, title: 'New chat', workspace_path: wsPath });
+    state.tabs.push(makeTab(id, 'New chat', wsPath, false, []));
+    await activateTab(id, true);
     setView('chat');
+    if (wsPath) invoke('set_workspace', { chatId: id, path: wsPath }).catch(() => { /* bind later */ });
+    invoke('list_chats').then((rows) => { state.chats = rows || state.chats; renderHistory(); }).catch(() => {});
   } catch (e) { notice(String(e)); }
 }
 
@@ -3417,6 +3710,28 @@ function renderChatBar() {
   renderHistory();
 }
 
+/** No chat open: a blank canvas, not a fresh chat. Creating one is
+ *  deferred to the first send (see `send()`), so deleting or closing
+ *  the last empty chat actually leaves NOTHING behind — the old
+ *  behaviour spawned a replacement "New chat" on the spot, which
+ *  read as "empty chats cannot be deleted". */
+function showEmptyChatState() {
+  state.chatId = null;
+  state.activeTab = null;
+  state.streamEl = null;
+  hideThinking();
+  state.thinkEl = null;
+  state.runText = '';
+  els.stream.textContent = '';
+  els.input.value = '';
+  autosize();
+  setRunning(false);
+  renderTaskStrip();
+  renderChatBar();
+  setView('chat');
+  els.input.focus();
+}
+
 /** Close one open chat.
  *
  * Closing a running chat interrupts it: the run is cancelled first
@@ -3440,13 +3755,13 @@ async function closeTab(id) {
     state.chatId = null;
     const next = state.tabs[Math.min(idx, state.tabs.length - 1)];
     if (next) { await activateTab(next.id); return; }
-    await newChat();
+    showEmptyChatState();
     return;
   }
   renderChatBar();
 }
 
-async function activateTab(id) {
+async function activateTab(id, fresh = false) {
   if (state.activeTab === id) return;
   const tab = tabById(id);
   if (!tab) return;
@@ -3464,11 +3779,17 @@ async function activateTab(id) {
   // tab A keeps writing to tab A while tab B is focused. Refusing here
   // is what made "work on two projects at once" impossible.
   let msgs;
-  try {
-    msgs = await invoke('select_chat', { chatId: id });
-  } catch (e) {
-    notice(String(e));
-    return;
+  if (fresh) {
+    // A brand-new chat has no history by construction: fetching one
+    // (`select_chat` round trip + decrypt) only delayed the switch.
+    msgs = [];
+  } else {
+    try {
+      msgs = await invoke('select_chat', { chatId: id });
+    } catch (e) {
+      notice(String(e));
+      return;
+    }
   }
   state.activeTab = id;
   state.chatId = id;
@@ -3503,8 +3824,11 @@ async function activateTab(id) {
   // The run indicator follows the focused tab, not the process.
   setRunning(!!tab.running);
   // The working strength belongs to the chat, so it is read per chat.
-  await loadEffort();
-  await refreshWorkspace();
+  // A fresh chat has nothing to load: fire both without blocking the
+  // switch, so a new tab is on screen in one frame instead of after
+  // three sequential backend round trips.
+  if (fresh) { loadEffort(); refreshWorkspace(); }
+  else { await loadEffort(); await refreshWorkspace(); }
 }
 
 let newChatBusy = false;
@@ -3513,12 +3837,13 @@ async function newChat() {
   newChatBusy = true;
   try {
     const id = await invoke('create_chat', { title: 'New chat', projectId: null });
-    state.chats = await invoke('list_chats');
-    const row = state.chats.find((c) => c.id === id) || { id, title: 'New chat' };
-    state.tabs.push(makeTab(row.id, row.title, row.workspace_path, row.sealed, []));
-    await activateTab(row.id);
+    state.chats = state.chats || [];
+    if (!state.chats.some((c) => c.id === id)) state.chats.unshift({ id, title: 'New chat' });
+    state.tabs.push(makeTab(id, 'New chat', null, false, []));
+    await activateTab(id, true);
     setView('chat');
     els.input.focus();
+    invoke('list_chats').then((rows) => { state.chats = rows || state.chats; renderHistory(); }).catch(() => {});
   } catch (e) { notice(String(e)); }
   finally { newChatBusy = false; }
 }
@@ -3602,7 +3927,11 @@ async function removeChat(c) {
     await invoke('delete_chat', { chatId: c.id });
     state.tabs = state.tabs.filter((t) => t.id !== c.id);
     state.chats = await invoke('list_chats');
-    if (state.chatId === c.id) { state.chatId = null; state.activeTab = null; await newChat(); }
+    if (state.chatId === c.id) {
+      state.chatId = null; state.activeTab = null;
+      const next = state.tabs[state.tabs.length - 1];
+      if (next) await activateTab(next.id); else showEmptyChatState();
+    }
     renderChatBar();
     renderSetup();
   } catch (e) { notice(String(e)); }
@@ -3619,7 +3948,21 @@ function updateSendBtn() {
   const b = els.send;
   if (!b) return;
   b.classList.toggle('is-loading', !!state.isRunning);
+  b.classList.toggle('is-stop', !!state.isRunning);
   b.classList.toggle('has-draft', !!state.isRunning && !!els.input && els.input.value.trim().length > 0);
+  b.title = state.isRunning ? 'Stop' : 'Send (Enter)';
+  b.setAttribute('aria-label', state.isRunning ? 'Stop' : 'Send');
+  // The token ring sits right next to the send button; while a run
+  // loads it crowds the spinner. It steps aside for the run.
+  if (els.ctxBtn) els.ctxBtn.style.display = (state.isRunning || state.sending) ? 'none' : '';
+}
+
+async function cancelCurrentRun() {
+  if (!state.chatId) return;
+  hideThinking();
+  try { await invoke('cancel_run', { chatId: state.chatId }); } catch (_) { /* already gone */ }
+  setRunning(false);
+  finishRun();
 }
 
 function setRunning(on) {
@@ -3633,10 +3976,12 @@ function setRunning(on) {
   updateWorkRing();
   // The thinking indicator lives and dies with the run: it appears the
   // moment a run starts and is cleared the moment it stops.
-  if (state.isRunning) showThinking(); else hideThinking();
+  if (state.isRunning) { _thinkCarry = ''; showThinking(); } else hideThinking();
   // The run slot is per chat, so the composer reflects the focused tab
   // only: a background project may run while this one is free to send.
-  els.send.disabled = state.isRunning || state.sending;
+  // While a run is live the Send button becomes the Stop button and
+  // stays clickable; only the brief `sending` handshake disables it.
+  els.send.disabled = state.sending && !state.isRunning;
   updateSendBtn();
   if (state.isRunning) { startApprovalPoll(); markRunningTabs(); } else { stopApprovalPoll(); }
   // The agent panel says HOW LONG, so the moment the run started has to
@@ -4285,6 +4630,38 @@ function ensureStream() {
   return n;
 }
 
+/** Whole-text variant for history rendering: some models (Ollama's
+ *  deepseek-coder-v2) write their reasoning as literal
+ *  `<thinking>...</thinking>` markup inside the answer content. That
+ *  is transport noise, never transcript content. */
+function stripThinkTags(text) {
+  return String(text || '')
+    .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '')
+    .replace(/<think(?:ing)?>[\s\S]*$/i, '');
+}
+
+/* Live-stream variant: a tag can split across deltas, so an
+   unterminated `<thinking>` (or a trailing `<thi` prefix) is held in
+   `_thinkCarry` until a later delta completes it. */
+let _thinkCarry = '';
+function stripThinkDeltas(delta) {
+  let s = _thinkCarry + delta;
+  _thinkCarry = '';
+  s = s.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '');
+  const open = s.search(/<think(?:ing)?>/i);
+  if (open !== -1) {
+    _thinkCarry = s.slice(open);
+    s = s.slice(0, open);
+  } else {
+    const m = s.match(/<t(?:h(?:i(?:n(?:k(?:i(?:n(?:g)?)?)?)?)?)?)?$/i);
+    if (m) {
+      _thinkCarry = m[0];
+      s = s.slice(0, s.length - m[0].length);
+    }
+  }
+  return s;
+}
+
 function ensureThink() {
   if (state.thinkEl && state.thinkEl.isConnected) return state.thinkEl.firstChild;
   const det = document.createElement('details');
@@ -4329,6 +4706,10 @@ function showThinking() {
 function hideThinking() {
   const t = document.getElementById('think-indicator');
   if (t) t.remove();
+  // The reasoning block must leave the DOM with the indicator: nulling
+  // the reference alone (the old finishRun) left a stale "Reasoning"
+  // block on screen after the answer was already complete.
+  if (state.thinkEl) { state.thinkEl.remove(); state.thinkEl = null; }
 }
 
 function renderTranscript(messages) {
@@ -4350,8 +4731,12 @@ function renderTranscript(messages) {
     // text. Without this it became an empty bubble on every reload -
     // a rendering artefact presented as if it were content.
     if (!m.content) continue;
-    addMsg(role, m.content);
+    const clean = role === 'assistant' ? stripThinkTags(m.content) : m.content;
+    if (!clean.trim()) continue;
+    addMsg(role, clean);
   }
+  const receiptOwner = taskOwner(state.chatId);
+  if (receiptOwner && receiptOwner.receipt && state.streamEl) appendReceiptLine(receiptOwner.receipt);
   afterAppend();
 }
 
@@ -4444,11 +4829,7 @@ async function send() {
     state.thinkEl = null;
     state.runText = '';
     resetToolGroup();
-    if (!isCmd) {
-      const strip0 = chatTasks(state.chatId);
-      if (strip0) strip0.length = 0;
-      renderTaskStrip();
-    }
+    if (!isCmd) seedTasksForSend(state.chatId, text);
 
     // The attachments travel with the message. The block says what each
     // file is and, for the ones that were inlined, what is in it.
@@ -4462,6 +4843,19 @@ async function send() {
     let res = null;
     try {
       res = await invoke('send_message', { args: { text: body, chatId: state.chatId } });
+      // The previous run may still be releasing its slot in the same
+      // instant the composer freed up. That refusal is transient —
+      // heal-check once and retry instead of showing an error for a
+      // run that is already over.
+      if (res && res.ok === false && /already working/i.test(String(res.error || '')) && state.chatId) {
+        await new Promise((r) => setTimeout(r, 400));
+        let still = true;
+        try { still = await invoke('chat_running', { chatId: state.chatId }); } catch (_) { still = true; }
+        if (!still) {
+          if (!isCmd) setRunning(true);
+          res = await invoke('send_message', { args: { text: body, chatId: state.chatId } });
+        }
+      }
     } catch (e) {
       showErrorOnce(e);
       if (!isCmd) setRunning(false);
@@ -4478,7 +4872,8 @@ async function send() {
     }
   } finally {
     state.sending = false;
-    els.send.disabled = state.isRunning;
+    els.send.disabled = false;
+    updateSendBtn();
     els.input.focus();
   }
 }
@@ -4489,9 +4884,10 @@ function autosize() {
 }
 
 function finishRun() {
+  hideThinking();
+  collapseFinishedTasks();
   state.streamEl = null;
   state.thinkEl = null;
-  hideThinking();
   const tab = currentTab();
   if (tab) tab.updated = false;
   speakOut(state.runText);
@@ -5352,7 +5748,7 @@ function modelBlurb(m) {
     return bits.join(' · ');
   }
   
-  if (m.id === 'deepseek-free') return 'deepseek-coder-v2 · local · 50/day';
+  if (m.id === 'deepseek-free') return 'local · smart routing · 50/day';
 
   const bits = [];
   if (m.local) {
@@ -7037,7 +7433,7 @@ function syncFooter() {
 // composer is where the user is looking when nothing comes back.
 function applyPlaceholder() {
   els.input.placeholder = state.isRunning
-    ? 'code is working … · stop anytime in Agents'
+    ? 'code is working … · click ■ to stop'
     : (state.mode === 'ghost'
       ? 'Quiet - the answers are not shown'
       : 'Describe the task');
@@ -7477,12 +7873,13 @@ function handleAgentEvent(ev) {
     if (state.pop === 'ctx') renderCtxPop();
   }
 
-  // Visible task list: graph progress is recorded for the owning
-  // chat (focused or background) before the focus guard below.
+  // Visible task list: plan/graph/tool progress is recorded for the
+  // owning chat (focused or background) before the focus guard below.
   if (ev.type === 'graph_task_started' || ev.type === 'graph_task_done'
     || ev.type === 'graph_task_rolled_back' || ev.type === 'graph_complete'
-    || ev.type === 'plan_proposed') {
-    noteGraphTask(ev);
+    || ev.type === 'plan_proposed' || ev.type === 'tasks_updated' || ev.type === 'action'
+    || ev.type === 'result' || ev.type === 'done') {
+    noteTaskEvent(ev);
   }
 
   // Every run event is stamped with the chat that owns it: a delta for a
@@ -7510,8 +7907,12 @@ function handleAgentEvent(ev) {
       hideThinking();
       resetToolGroup();
       const node = ensureStream();
-      node.textContent += delta;
-      state.runText += delta;
+      const clean = stripThinkDeltas(delta);
+      if (!clean) break;
+      const text = node.textContent ? clean : clean.replace(/^\n+/, '');
+      if (!text) break;
+      node.textContent += text;
+      state.runText += text;
       scrollBottom();
       break;
     }
@@ -7549,6 +7950,14 @@ function handleAgentEvent(ev) {
     case 'test_run':
       resetToolGroup();
       addMsg('testline', ev.ok ? '✓ Tests passed' : '✗ Tests failed — ' + clipped(ev.summary || '', 220));
+      break;
+    case 'done':
+      // The turn is substantively over the moment the model stops:
+      // free the composer now instead of waiting for the backend's
+      // post-run bookkeeping (settlement, attestation) to finish.
+      // `finishRun` still runs on `agent-run-complete`.
+      hideThinking();
+      setRunning(false);
       break;
     case 'consent_required':
       attention('needs', state.chatId);
@@ -7789,6 +8198,8 @@ async function markRunningTabs() {
     document.title = active ? '● code' : 'code';
     applyPlaceholder();
     updateWorkRing();
+    updateSendBtn();
+    if (els.send) els.send.disabled = state.sending && !active;
     if (active) showThinking(); else hideThinking();
     changed = true;
   }
@@ -8137,6 +8548,9 @@ wire(els.stream, 'scroll', () => {
 
 wire(els.composer, 'submit', (e) => {
   e.preventDefault();
+  // While a run is live, the Send button is the Stop button: clicking
+  // the loader cancels the run instead of queuing another message.
+  if (state.isRunning) { cancelCurrentRun(); return; }
   send();
 });
 
@@ -8806,6 +9220,7 @@ async function boot() {
   listen('agent-event', (e) => handleAgentEvent(e.payload));
   listen('agent-run-complete', (e) => {
     const payload = e.payload || {};
+    loadReceipt(payload.chat_id);
     attention('finish', payload.chat_id !== undefined && payload.chat_id !== null ? payload.chat_id : state.chatId);
     if (payload.chat_id !== undefined && payload.chat_id !== null && String(payload.chat_id) !== String(state.chatId)) {
       markTabUpdated(payload.chat_id);

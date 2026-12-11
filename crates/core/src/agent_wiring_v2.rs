@@ -2789,6 +2789,7 @@ fn tool_policy_target(call: &ToolCall) -> Option<(RuleKind, String)> {
         ToolCall::ImpactOf { .. } => None,
         ToolCall::WhoCalls { .. } => None,
         ToolCall::MemoryWrite { key, .. } => Some((RuleKind::Secrets, key.clone())),
+        ToolCall::UpdateTasks { .. } => None,
     }
 }
 
@@ -2830,6 +2831,7 @@ fn map_tool_to_approval_kind(call: &ToolCall, preview: &str) -> ApprovalKind {
         | ToolCall::RenameIdentifier { .. }
         | ToolCall::ImpactOf { .. }
         | ToolCall::WhoCalls { .. }
+        | ToolCall::UpdateTasks { .. }
         | ToolCall::MemoryWrite { .. } => ApprovalKind::Custom {
             label: truncate(preview, 64),
         },

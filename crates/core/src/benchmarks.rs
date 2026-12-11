@@ -717,6 +717,7 @@ async fn run_one_task(
                 | AgentEvent::GraphTaskDone { .. }
                 | AgentEvent::GraphTaskRolledBack { .. }
                 | AgentEvent::GraphComplete { .. }
+                | AgentEvent::TasksUpdated { .. }
                 | AgentEvent::ScopeBlocked { .. }
                 | AgentEvent::CapabilityDenied { .. }
                 | AgentEvent::ModelRouted { .. }

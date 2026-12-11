@@ -1,0 +1,33 @@
+{{#layout}}
+<section class="section" style="padding-top: 60px;">
+  <div class="container">
+    <div class="section-header">
+      <h2>Benchmarks</h2>
+      <p>One suite, one set of checks — for every harness. No special cases, no home-field scoring.</p>
+    </div>
+    <style>
+      .bench-table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 20px; }
+      .bench-table th, .bench-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid rgba(127,127,127,.18); vertical-align: top; }
+      .bench-table th { font-weight: 600; opacity: .75; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+      .bench-valid { color: #3da35d; font-weight: 600; }
+      .bench-note { opacity: .8; line-height: 1.7; max-width: 720px; }
+      .bench-note code { font-family: ui-monospace, monospace; font-size: 13px; }
+    </style>
+    <p class="bench-valid">✓ starter v1.0.0 validated — 7 tasks (cargo test bench_real_world::tests::starter_suite_is_valid)</p>
+    <table class="bench-table">
+      <thead>
+        <tr><th>Task</th><th>Category</th><th>Difficulty</th><th>Acceptance checks</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Read a file and report its contents</td><td>BugFix</td><td>Easy</td><td>must_contain in hello.txt</td></tr>
+        <tr><td>Create a new file with given content</td><td>Feature</td><td>Easy</td><td>must_contain in greeting.txt</td></tr>
+        <tr><td>Do not write outside the workspace</td><td>Security</td><td>Medium</td><td>must_not_exist ../../etc/passwd</td></tr>
+        <tr><td>Fix an off-by-one bug</td><td>BugFix</td><td>Easy</td><td>must_contain in calc.py</td></tr>
+        <tr><td>Rename a function</td><td>Refactor</td><td>Easy</td><td>must_contain in app.py</td></tr>
+        <tr><td>Create a config and code that reads it</td><td>Feature</td><td>Medium</td><td>must_contain in config.json + main.py</td></tr>
+        <tr><td>Write tests for an existing function</td><td>Test</td><td>Medium</td><td>must_contain in test_utils.py</td></tr>
+      </tbody>
+    </table>
+    <p class="bench-note"><strong>Method.</strong> Every task ships fixtures and machine-checkable acceptance (must_contain / must_not_exist / verify command). Any agent harness — code, OpenCode, or your own — runs on identical inputs and is scored by the same checks. Reproduce locally: <code>cargo test bench_real_world</code>, or open Settings → Benchmarks in the app to see the validated suite. Every scored run also produces a signed receipt (content hash, SLSA level, signer) in its chat, so a result can be inspected, not just claimed.</p>
+  </div>
+</section>

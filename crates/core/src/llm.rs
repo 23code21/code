@@ -1561,6 +1561,36 @@ fn build_standard_tools() -> Vec<serde_json::Value> {
                 }
             }
         }),
+        // ---- Task list (model-maintained, drives the UI dropdown) ----
+        json!({
+            "type": "function",
+            "function": {
+                "name": "update_tasks",
+                "description": "Replace the visible task list for this run. Call it at the start of a large task with every step, then after each step with updated statuses (pending/active/done/failed). Exactly one step should be active at a time.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "tasks": {
+                            "type": "array",
+                            "description": "The full step list, in order.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "title": { "type": "string", "description": "Short step title." },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": ["pending", "active", "done", "failed"],
+                                        "description": "Step state."
+                                    }
+                                },
+                                "required": ["title"]
+                            }
+                        }
+                    },
+                    "required": ["tasks"],
+                }
+            }
+        }),
     ]
 }
 
@@ -2319,6 +2349,16 @@ fn sanitize_ollama_tool_schemas(v: &mut serde_json::Value) {
     }
 }
 
+/// Models (per base_url|model) that rejected a request carrying
+/// `tools` with Ollama's "... does not support tools" 400. Cached for
+/// the process so later turns skip the doomed first request instead
+/// of paying a failed round-trip per LLM call.
+fn ollama_tools_unsupported() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
+}
+
 async fn stream_ollama(
     base_url: &str,
     model: &str,
@@ -2353,10 +2393,24 @@ async fn stream_ollama(
             .map(|v| v.trim() == "1")
             .unwrap_or(false);
 
+    let had_tools = !tools.is_empty();
+    // Some Ollama models (deepseek-coder-v2:16b among them) reject any
+    // request carrying `tools` with HTTP 400 "... does not support
+    // tools". Send without tools for models known to reject them, and
+    // retry once without tools when a model surprises us: a text-only
+    // answer beats a hard error, and the agent loop already treats
+    // "no tool calls" as a normal completion.
+    let cache_key = format!("{base_url}|{model}");
+    let mut send_tools = had_tools
+        && !ollama_tools_unsupported()
+            .lock()
+            .map(|c| c.contains(&cache_key))
+            .unwrap_or(false);
+
     let mut body = json!({
         "model": model,
         "messages": messages,
-        "tools": tools,
+        "tools": if send_tools { tools } else { Vec::new() },
         "stream": true,
         "options": {
             "temperature": opts.temperature,
@@ -2372,14 +2426,17 @@ async fn stream_ollama(
         body["format"] = json!("json");
     }
 
-    let resp = client
-        .post(&url)
-        .json(&body)
-        .send()
-        .await
-        .with_context(|| format!("POST {url}"))?;
+    let resp = loop {
+        let resp = client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await
+            .with_context(|| format!("POST {url}"))?;
 
-    if !resp.status().is_success() {
+        if resp.status().is_success() {
+            break resp;
+        }
         let status = resp.status();
         // BUGFIX: a body-read failure must not erase the root cause
         // (previous unwrap_or_default produced "HTTP 500: " with no body).
@@ -2388,8 +2445,17 @@ async fn stream_ollama(
             Ok(t) => t,
             Err(e) => format!("<body unreadable: {e:#}>"),
         };
+        if send_tools && status.as_u16() == 400 && text.contains("does not support tools") {
+            warn!("Ollama model {model} does not support tools; retrying without tools");
+            if let Ok(mut c) = ollama_tools_unsupported().lock() {
+                c.insert(cache_key.clone());
+            }
+            send_tools = false;
+            body["tools"] = json!([]);
+            continue;
+        }
         return Err(anyhow!("Ollama HTTP {status}: {}", truncate(text, 512)));
-    }
+    };
 
     // Ollama streams NDJSON: one JSON object per line.
     let mut stream = resp.bytes_stream();

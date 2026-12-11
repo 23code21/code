@@ -551,6 +551,7 @@ fn cacheable_name(call: &ToolCall) -> Option<&'static str> {
         | ToolCall::RenameIdentifier { .. }
         | ToolCall::ImpactOf { .. }
         | ToolCall::WhoCalls { .. }
+        | ToolCall::UpdateTasks { .. }
         | ToolCall::MemoryWrite { .. } => None,
     }
 }
@@ -589,6 +590,7 @@ fn arg_fields(call: &ToolCall) -> Vec<Vec<u8>> {
         | ToolCall::RenameIdentifier { .. }
         | ToolCall::ImpactOf { .. }
         | ToolCall::WhoCalls { .. }
+        | ToolCall::UpdateTasks { .. }
         | ToolCall::MemoryWrite { .. } => Vec::new(),
     }
 }
@@ -644,6 +646,7 @@ fn declared_dependencies(call: &ToolCall) -> Option<Vec<&str>> {
         | ToolCall::RenameIdentifier { .. }
         | ToolCall::ImpactOf { .. }
         | ToolCall::WhoCalls { .. }
+        | ToolCall::UpdateTasks { .. }
         | ToolCall::MemoryWrite { .. } => None,
     }
 }

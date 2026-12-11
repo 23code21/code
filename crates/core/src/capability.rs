@@ -789,6 +789,7 @@ impl CapabilitySet {
             ToolCall::RunTest { .. } => self.check_run_test(),
             ToolCall::RunCommand { cmd, args } => self.check_run_command(cmd, args),
             ToolCall::MemoryWrite { .. } => self.check_memory_write(),
+            ToolCall::UpdateTasks { .. } => self.check_metadata_only("update_tasks"),
         }
     }
 
