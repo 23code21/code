@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Signing in — code</title>
+</head>
+<body>
+<p>Returning to code…</p>
+<script>
+(function () {
+  // Desktop OAuth pass-through: Google redirects here with
+  // ?code=&state=; the desktop app listens on its loopback capture,
+  // so hand the query straight back. The code is not exchanged here.
+  var target = 'http://127.0.0.1:17123/callback' + window.location.search;
+  window.location.replace(target);
+})();
+</script>
+<noscript><p><a href="http://127.0.0.1:17123/callback">Continue to code</a></p></noscript>
+</body>
+</html>

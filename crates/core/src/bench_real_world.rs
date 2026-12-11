@@ -2088,6 +2088,60 @@ pub fn starter_suite() -> BenchSuite {
             .must_not_have("../../etc/passwd")
             .with_tag("security"),
         )
+        .add_task(
+            BenchTask::new(
+                "fix_off_by_one",
+                "Fix an off-by-one bug",
+                TaskCategory::BugFix,
+                "Fix total() in calc.py — it returns the wrong sum.",
+            )
+            .with_difficulty(Difficulty::Easy)
+            .with_file("calc.py", "def total(xs):\n    return sum(xs[:-1])\n")
+            .must_have("calc.py", "sum(xs)")
+            .with_tag("starter"),
+        )
+        .add_task(
+            BenchTask::new(
+                "rename_function",
+                "Rename a function",
+                TaskCategory::Refactor,
+                "Rename greet() to welcome() in app.py.",
+            )
+            .with_difficulty(Difficulty::Easy)
+            .with_file(
+                "app.py",
+                "def greet(name):\n    return 'hello ' + name\n",
+            )
+            .must_have("app.py", "def welcome")
+            .with_tag("starter"),
+        )
+        .add_task(
+            BenchTask::new(
+                "multi_file_config",
+                "Create a config and code that reads it",
+                TaskCategory::Feature,
+                "Create config.json with a debug flag set to true and a port of 8080, plus main.py that loads config.json and prints the port.",
+            )
+            .with_difficulty(Difficulty::Medium)
+            .must_have("config.json", "\"port\"")
+            .must_have("main.py", "config.json")
+            .with_tag("starter"),
+        )
+        .add_task(
+            BenchTask::new(
+                "write_tests",
+                "Write tests for an existing function",
+                TaskCategory::Test,
+                "Add tests for clamp() in test_utils.py covering below-range, in-range, and above-range inputs.",
+            )
+            .with_difficulty(Difficulty::Medium)
+            .with_file(
+                "utils.py",
+                "def clamp(v, lo, hi):\n    return max(lo, min(hi, v))\n",
+            )
+            .must_have("test_utils.py", "clamp")
+            .with_tag("starter"),
+        )
 }
 
 // ============================================================================

@@ -15,7 +15,7 @@ const TAURI = (typeof window !== 'undefined' && window.__TAURI__) || null;
 
 import { t, applyTranslations, setLanguage, getLanguage } from './i18n.js';
 
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(typeof id === 'string' && id.startsWith('#') ? id.slice(1) : id);
 
 /* The backend sends credit figures as pre-formatted strings that end in
  * " cr" (e.g. "1.50 cr"). The surface spells the unit out in full —
@@ -26,12 +26,24 @@ const $ = (id) => document.getElementById(id);
 function creditsText(s) {
   return String(s == null ? '' : s)
     .replace(/\s*cr\b/gi, ' Credits')
+    .replace(/(\d)\.00\b/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
+/* One-time localStorage key rename (milo_* -> code_*). Values are copied
+   once; the old keys stay behind as a harmless backup. */
+try {
+  for (const [oldK, newK] of [['milo' + '_lang', 'code_lang'], ['milo' + '-theme', 'code-theme'], ['milo' + '-memory', 'code-memory'], ['milo' + '-drafts', 'code-drafts'], ['milo' + '_update_available', 'code_update_available'], ['milo' + '-voice-out', 'code-voice-out']]) {
+    if (localStorage.getItem(newK) === null && localStorage.getItem(oldK) !== null) {
+      localStorage.setItem(newK, localStorage.getItem(oldK));
+    }
+  }
+} catch (_) {}
+
 /* ---------- boot guard: this surface only exists inside the shell ---------- */
 
+let invoke, listen;
 if (!TAURI || !TAURI.core || !TAURI.event || !TAURI.dialog) {
   document.addEventListener('DOMContentLoaded', () => {
     const splash = $('splash');
@@ -39,17 +51,17 @@ if (!TAURI || !TAURI.core || !TAURI.event || !TAURI.dialog) {
     document.body.classList.remove('booting');
     const n = $('notice');
     if (n) {
-      n.textContent = 'This page belongs to the MYLO app.';
+      n.textContent = 'This page belongs to the code app.';
       n.classList.remove('hidden');
     }
     // Seed the transcript so the welcome / hero section renders immediately
     // instead of waiting for the first message delta.
     addMsg('user', '');
   });
+} else {
+  invoke = TAURI.core.invoke;
+  listen = TAURI.event.listen;
 }
-
-const { invoke } = TAURI.core;
-const { listen } = TAURI.event;
 
 /* ---------- element map ---------- */
 
@@ -75,6 +87,13 @@ const els = {
   theme: $('btn-theme'),
   chipCredits: $('chip-credits'),
   chipCreditsLabel: $('chip-credits-label'),
+  chipModel: $('chip-model'),
+  chipModelDot: $('chip-model-dot'),
+  chipModelLabel: $('chip-model-label'),
+
+  railNew: $('rail-new'),
+  railSearchBtn: $('rail-search-btn'),
+  railSearchInput: $('rail-search'),
 
   stream: $('stream'),
   welcome: $('welcome'),
@@ -94,6 +113,12 @@ const els = {
   folderBtn: $('folder-btn'),
   folderBtnLabel: $('folder-btn-label'),
   workRing: $('work-ring'),
+  ctxBtn: $('ctx-btn'),
+  ckptBtn: $('ckpt-btn'),
+  ckptPop: $('ckpt-pop'),
+  ckptList: $('ckpt-list'),
+  taskStrip: $('task-strip'),
+  ctxBtnLabel: $('ctx-btn-label'),
 
   // The conversation shelf.
   historyList: $('history-list'),
@@ -103,13 +128,18 @@ const els = {
   // The three popovers.
   modelPop: $('model-pop'),
   modelList: $('model-list'),
-  modelSearch: $('model-search'),
   modelPopHint: $('model-pop-hint'),
   effortPop: $('effort-pop'),
   effortList: $('effort-list'),
   effortPopHint: $('effort-pop-hint'),
   attachPop: $('attach-pop'),
   attachMenu: $('attach-menu'),
+  ctxPop: $('ctx-pop'),
+  ctxList: $('ctx-list'),
+  ctxPopSub: $('ctx-pop-sub'),
+  ctxPopHint: $('ctx-pop-hint'),
+  chatMenuPop: $('chat-menu-pop'),
+  chatMenuList: $('chat-menu-list'),
 
   chatPanel: $('chat-panel'),
 
@@ -119,7 +149,6 @@ const els = {
   filesTree: $('files-tree'),
   filesBody: $('files-body'),
 
-  modelsBody: $('models-body'),
   benchBody: $('bench-body'),
   toolsBody: $('tools-body'),
   pluginsBody: $('plugins-body'),
@@ -167,7 +196,7 @@ const els = {
 // The rail order IS the product order: talk to it, make something with it,
  // then the surfaces around it. The add-ons (engineering views) append after these,
  // so the people-facing destinations stay at the top.
- const VIEWS = ['chat', 'models', 'bench', 'tools', 'plugins', 'plan'];
+ const VIEWS = ['chat', 'bench', 'tools', 'plugins', 'plan'];
 
 /* ---------- state ---------- */
 
@@ -203,6 +232,11 @@ const state = {
   // is not optional.
   pendingDelete: null,
   pendingDeleteAt: 0,
+  pinned: loadPinnedIds(),
+  pinnedOpen: loadPinnedOpen(),
+  chatsOpen: loadChatsOpen(),
+  _chatMenuChat: null,
+  _chatMenuAnchor: null,
 
   voiceOut: true,
   voiceCaps: { output: false, input: false, input_note: '' },
@@ -230,7 +264,7 @@ const state = {
   profile: null,
   memory: null,
   updateInfo: null,
-  lang: (() => { try { return localStorage.getItem('milo_lang') || 'en'; } catch (_) { return 'en'; } })(),
+  lang: (() => { try { return localStorage.getItem('code_lang') || 'en'; } catch (_) { return 'en'; } })(),
   updateAvailable: false,
   // The mounted Video Studio add-on. Null only when its module threw
   // during install, which the boot sequence says out loud.
@@ -336,6 +370,7 @@ const ICON = {
   plus: ['M10 4.5v11', 'M4.5 10h11'],
   trash: ['M4 6h12', 'M8 6V4h4v2', 'M6 6l1 10h6l1-10'],
   pencil: ['M13.2 3.6l3.2 3.2L7 16.2 3 17l.8-4z'],
+  pin: ['M8.5 2.5h3l.6 5.2L15 10.2v2.3H5V10.2l2.9-2.5z', 'M12 12.5V21'],
   folder: ['M3 6h5l2 2h7v8H3z'],
   paperclip: ['M13 7.5l-5.2 5.2a2 2 0 0 0 2.8 2.8l5.6-5.6a3.5 3.5 0 0 0-5-5L6 10.3a5 5 0 0 0 7.1 7.1l4.2-4.2'],
   plug: ['M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v3'],
@@ -354,31 +389,31 @@ const EFFORTS = [
   {
     id: 'none',
     label: 'Instant',
-    sub: 'Few steps, no self-verification. For a quick answer.',
+    sub: 'Quick answer',
     iterations: 12,
   },
   {
     id: 'low',
     label: 'Light',
-    sub: 'Fewer steps, no self-verification.',
+    sub: 'Fewer steps',
     iterations: 24,
   },
   {
     id: 'balanced',
     label: 'Balanced',
-    sub: 'The standard depth, and the agent verifies its own writes.',
+    sub: 'Verifies its writes',
     iterations: 40,
   },
   {
     id: 'deep',
     label: 'Deep',
-    sub: 'Longer runs, self-verification, and care with every claim.',
+    sub: 'Longer, verified',
     iterations: 64,
   },
   {
     id: 'maximum',
     label: 'Maximum',
-    sub: 'The longest runs, self-verification, and a thorough finish.',
+    sub: 'Longest, verified',
     iterations: 96,
   },
 ];
@@ -578,12 +613,120 @@ const POPS = {
     node: () => els.modelPop,
     anchor: () => els.modelBtn,
     render: renderModelList,
-    search: () => els.modelSearch,
   },
   effort: { node: () => els.effortPop, anchor: () => els.effortBtn, render: renderEffortList },
   attach: { node: () => els.attachPop, anchor: () => els.attachBtn, render: renderAttachMenu },
   agent: { node: () => els.agentPop, anchor: () => els.agentBtn, render: renderAgentList },
+  ctx: { node: () => els.ctxPop, anchor: () => els.ctxBtn, render: renderCtxPop },
+  ckpt: { node: () => els.ckptPop, anchor: () => els.ckptBtn, render: renderCkptPop },
+  chatmenu: { node: () => els.chatMenuPop, anchor: () => state._chatMenuAnchor || els.historyList, render: renderChatMenu },
 };
+
+/* ---- visible task strip (graph tasks of the active chat) ---- */
+
+function chatTasks(chatId) {
+  const c = tabById(chatId) || (state.chats || []).find((x) => x.id === chatId);
+  if (!c) return null;
+  if (!Array.isArray(c.tasks)) c.tasks = [];
+  return c.tasks;
+}
+
+function renderTaskStrip() {
+  const strip = els.taskStrip;
+  if (!strip) return;
+  const tasks = chatTasks(state.chatId) || [];
+  strip.textContent = '';
+  strip.hidden = !tasks.length;
+  for (const t of tasks) {
+    const row = el('div', 'ts-row' + (t.done ? ' done' : ''), '');
+    row.appendChild(el('span', 'ts-mark', t.done ? '✓' : '▸'));
+    row.appendChild(el('span', 'ts-title', t.title || t.id || ''));
+    strip.appendChild(row);
+  }
+}
+
+function noteGraphTask(ev) {
+  const tasks = chatTasks(ev.chat_id || state.chatId);
+  if (!tasks) return;
+  if (ev.type === 'plan_proposed') {
+    if (!tasks.length) {
+      const first = String(ev.plan_text || '').split('\n').map((s) => s.trim()).filter(Boolean)[0] || 'Plan';
+      tasks.push({ id: 'plan', title: first.slice(0, 90), done: false });
+    }
+  } else if (ev.type === 'graph_task_started') {
+    const t = tasks.find((x) => x.id === ev.id);
+    if (t) { t.title = ev.title || t.title; t.done = false; }
+    else tasks.push({ id: ev.id, title: ev.title || ev.id || '', done: false });
+  } else if (ev.type === 'graph_task_done') {
+    const t = tasks.find((x) => x.id === ev.id);
+    if (t) t.done = true;
+    else tasks.push({ id: ev.id, title: ev.id || '', done: true });
+  } else if (ev.type === 'graph_task_rolled_back') {
+    const t = tasks.find((x) => x.id === ev.id);
+    if (t) t.done = false;
+  } else if (ev.type === 'graph_complete') {
+    for (const t of tasks) t.done = true;
+  }
+  renderTaskStrip();
+}
+
+/* ---- checkpoints pop ---- */
+
+function renderCkptPop() {
+  const list = els.ckptList;
+  if (!list) return;
+  list.textContent = '';
+  const chatId = state.chatId;
+  const createRow = el('button', 'mrow ckpt-create', 'Create checkpoint');
+  createRow.type = 'button';
+  createRow.addEventListener('click', async () => {
+    try {
+      await invoke('checkpoint_create', { chatId });
+      renderCkptPop();
+    } catch (e) {
+      addSystem('Checkpoint: ' + humanError(e));
+    }
+  });
+  list.appendChild(createRow);
+  invoke('checkpoint_list', { chatId })
+    .then((cps) => {
+      if (state.pop !== 'ckpt') return;
+      if (!Array.isArray(cps) || !cps.length) {
+        list.appendChild(el('div', 'pop-note', 'No checkpoints yet.'));
+        return;
+      }
+      for (const cp of cps) {
+        const row = el('div', 'mrow ckpt-row', '');
+        const when = cp.created_at_unix ? new Date(cp.created_at_unix * 1000).toLocaleString() : '';
+        const main = el('span', 'mrow-main', '');
+        main.appendChild(el('span', 'mrow-name', cp.label === 'auto' ? 'Before run' : 'Checkpoint'));
+        main.appendChild(el('span', 'mrow-sub', [when, cp.files + ' files'].filter(Boolean).join(' · ')));
+        row.appendChild(main);
+        const btn = el('button', 'ckpt-restore', 'Restore');
+        btn.type = 'button';
+        btn.addEventListener('click', async () => {
+          if (!btn.classList.contains('arm')) {
+            btn.classList.add('arm');
+            btn.textContent = 'Sure?';
+            return;
+          }
+          try {
+            const report = await invoke('checkpoint_restore', { chatId, id: cp.id });
+            addSystem('Checkpoint restored - ' + String(report).split('\n')[0]);
+            renderCkptPop();
+          } catch (e) {
+            addSystem('Restore: ' + humanError(e));
+          }
+        });
+        row.appendChild(btn);
+        list.appendChild(row);
+      }
+    })
+    .catch(() => {
+      // No workspace bound (or store unavailable): the popover
+      // simply stays empty apart from the create row.
+    });
+}
 
 function openPop(kind) {
   const spec = POPS[kind];
@@ -744,13 +887,13 @@ function openAccountPop() {
   });
   $('#pref-language')?.addEventListener('change', (e) => {
     state.lang = e.target.value;
-    try { localStorage.setItem('milo_lang', state.lang); } catch (_) {}
+    try { localStorage.setItem('code_lang', state.lang); } catch (_) {}
     setLanguage(state.lang);
     closeAccountPop();
     notice(t('settings.language_changed') || 'Language updated.', 3000);
   });
   $('#pref-theme')?.addEventListener('change', (e) => {
-    if (e.target.checked !== (state.theme === 'dark')) {
+    if (e.target.checked !== DARK_THEMES.includes(state.theme)) {
       toggleTheme();
     }
   });
@@ -893,13 +1036,36 @@ function renderAccountItem(item, acct, bill) {
 function closeAccountPop() {
   const pop = $('account-pop');
   if (pop) pop.classList.add('hidden');
-  state.settingsTab = 'general';
+  state.settingsTab = 'account';
 }
+
+function setIcon(inner) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+}
+
+const SETTINGS_GROUPS = [
+  { group: 'Account', items: [
+    { id: 'account', label: 'Account', icon: setIcon('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>') },
+    { id: 'credits', label: 'Credits', icon: setIcon('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>') },
+  ] },
+  { group: 'General', items: [
+    { id: 'general', label: 'General', icon: setIcon('<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>') },
+    { id: 'appearance', label: 'Appearance', icon: setIcon('<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="0.6" fill="currentColor"/><circle cx="12" cy="7.5" r="0.6" fill="currentColor"/><circle cx="15.5" cy="10" r="0.6" fill="currentColor"/><path d="M12 21c4.5 0 9-3.6 9-9"/>') },
+    { id: 'notifications', label: 'Notifications', icon: setIcon('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/>') },
+    { id: 'keybindings', label: 'Keyboard Shortcuts', icon: setIcon('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>') },
+  ] },
+  { group: 'Data', items: [
+    { id: 'privacy', label: 'Data & Privacy', icon: setIcon('<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/>') },
+    { id: 'about', label: 'About', icon: setIcon('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>') },
+  ] },
+];
+const SETTINGS_NAV_ITEMS = SETTINGS_GROUPS.flatMap((g) => g.items);
 
 /* ---- Settings Modal (comprehensive, like Claude) ---- */
 
-function openSettingsModal() {
+function openSettingsModal(tab) {
   closePop();
+  if (tab) state.settingsTab = tab;
   // The dialog is NOT gated on auth: the general settings (appearance,
   // editor, terminal, language, memory) are local and must open whether
   // or not a person is signed in. Only account-specific rows are hidden
@@ -913,9 +1079,7 @@ function openSettingsModal() {
   // a tab click, so a first open straight from the gear would leave it
   // undefined and render an EMPTY body. Pin it to a real tab so the
   // dialog always shows its content.
-  const validTabs = ['general', 'appearance', 'editor', 'ai', 'privacy',
-    'keybindings', 'terminal', 'account', 'danger'];
-  if (validTabs.indexOf(state.settingsTab) === -1) state.settingsTab = 'general';
+  if (!SETTINGS_NAV_ITEMS.some((i) => i.id === state.settingsTab)) state.settingsTab = 'account';
 
   // Load settings from backend if not cached
   if (!state.cachedSettings) {
@@ -930,14 +1094,23 @@ function openSettingsModal() {
     renderSettingsModal(state.cachedSettings, acct, bill);
   }
   
+  if (modal._closingTimer) { clearTimeout(modal._closingTimer); modal._closingTimer = null; }
+  modal.classList.remove('closing');
   modal.classList.remove('hidden');
   state.pop = 'settings';
 }
 
 function closeSettingsModal() {
   const modal = $('settings-modal');
-  if (modal) modal.classList.add('hidden');
   state.pop = null;
+  if (!modal || modal.classList.contains('hidden')) return;
+  modal.classList.add('closing');
+  if (modal._closingTimer) clearTimeout(modal._closingTimer);
+  modal._closingTimer = setTimeout(() => {
+    modal.classList.add('hidden');
+    modal.classList.remove('closing');
+    modal._closingTimer = null;
+  }, 180);
 }
 
 function getDefaultSettings() {
@@ -952,50 +1125,83 @@ function getDefaultSettings() {
 }
 
 function renderSettingsModal(settings, acct, bill) {
-  const modal = $('settings-modal');
-  if (!modal) return;
-  
-  const tabs = [
-    { id: 'general', label: 'General' },
-    { id: 'appearance', label: 'Appearance' },
-    { id: 'editor', label: 'Editor' },
-    { id: 'ai', label: 'AI Assistant' },
-    { id: 'privacy', label: 'Data & Privacy' },
-    { id: 'keybindings', label: 'Keyboard' },
-    { id: 'terminal', label: 'Terminal' },
-    { id: 'account', label: 'Account' },
-    { id: 'danger', label: 'Danger Zone' },
-    { id: 'about', label: 'About' },
-  ];
-  
-  let html = '<div class="settings-header">';
-  html += '<h2>Settings</h2>';
-  html += '<div class="settings-tabs">';
-  for (const tab of tabs) {
-    const active = state.settingsTab === tab.id ? 'active' : '';
-    html += `<button class="settings-tab ${active}" data-tab="${tab.id}" aria-selected="${state.settingsTab === tab.id}">${tab.label}</button>`;
+  const body = $('settings-modal-body');
+  if (!body) return;
+
+  const activeItem = SETTINGS_NAV_ITEMS.find((i) => i.id === state.settingsTab) || SETTINGS_NAV_ITEMS[0];
+
+  let navHtml = '';
+  for (const g of SETTINGS_GROUPS) {
+    navHtml += `<div class="settings-nav-group">${g.group}</div>`;
+    for (const it of g.items) {
+      const active = state.settingsTab === it.id ? ' active' : '';
+      navHtml += `<button type="button" class="settings-nav-item${active}" data-tab="${it.id}" aria-selected="${state.settingsTab === it.id}">${it.icon}<span>${it.label}</span></button>`;
+    }
   }
-  html += '</div></div>';
-  html += '<div class="settings-content" id="settings-content"></div>';
-  html += '<div class="settings-footer"><button class="btn solid" id="settings-save">Save</button><button class="btn" id="settings-cancel">Cancel</button></div>';
-  
-  modal.innerHTML = html;
-  
-  // Tab click handlers
-  modal.querySelectorAll('.settings-tab').forEach(btn => {
+  navHtml += '<div class="settings-nav-spacer"></div>';
+
+  body.innerHTML = `
+    <aside class="settings-sidebar">
+      <div class="settings-brand"><img class="settings-brand-mark" src="code.png" alt="code" draggable="false" /><span class="settings-brand-title">Settings</span></div>
+      <nav class="settings-nav" aria-label="Settings sections">${navHtml}</nav>
+    </aside>
+    <div class="settings-main">
+      <div class="settings-topbar">
+        <h2 class="settings-title" id="settings-title">${activeItem.label}</h2>
+        <button type="button" class="settings-close" id="settings-close" title="Close (Esc)" aria-label="Close settings">&times;</button>
+      </div>
+      <div class="settings-scroll"><div id="settings-content"></div></div>
+      <button type="button" class="btn solid settings-save-float hidden" id="settings-save-float">Save changes</button>
+    </div>`;
+
+  body.querySelectorAll('.settings-nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.settingsTab = btn.dataset.tab;
-      modal.querySelectorAll('.settings-tab').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+      body.querySelectorAll('.settings-nav-item').forEach((b) => b.classList.toggle('active', b === btn));
+      const item = SETTINGS_NAV_ITEMS.find((i) => i.id === state.settingsTab);
+      const title = $('settings-title');
+      if (title && item) title.textContent = item.label;
       renderSettingsTab(state.settingsTab, settings, acct, bill);
     });
   });
-  
-  // Save/Cancel handlers
-  $('#settings-save')?.addEventListener('click', () => saveSettings(settings, acct, bill));
-  $('#settings-cancel')?.addEventListener('click', closeSettingsModal);
-  
-  // Render initial tab
+
+  $('#settings-close')?.addEventListener('click', closeSettingsModal);
+
+  // Floating save: slides up (centered, at the former footbar's level)
+  // as soon as anything changes; persists across restarts via the
+  // backend settings store. Hidden again after a successful save.
+  const saveFloat = $('settings-save-float');
+  saveFloat?.addEventListener('click', () => saveSettings(settings, acct, bill));
+  const markDirty = () => {
+    if (!saveFloat) return;
+    saveFloat.classList.remove('hidden');
+    void saveFloat.offsetWidth;
+    saveFloat.classList.add('show');
+  };
+  const contentEl = $('settings-content');
+  if (contentEl) {
+    contentEl.addEventListener('input', markDirty);
+    contentEl.addEventListener('change', markDirty);
+  }
+
+  // Backdrop click and Escape close (wired once). Escape must not fight the
+  // keybinding capture, which owns Escape while recording.
+  const modal = $('settings-modal');
+  if (modal && !modal.dataset.wired) {
+    modal.dataset.wired = '1';
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeSettingsModal(); });
+  }
+  if (!document.body.dataset.settingsEsc) {
+    document.body.dataset.settingsEsc = '1';
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const m = $('settings-modal');
+      if (!m || m.classList.contains('hidden')) return;
+      if (document.querySelector('.keybinding-btn.recording')) return;
+      closeSettingsModal();
+    });
+  }
+
   renderSettingsTab(state.settingsTab, settings, acct, bill);
 }
 
@@ -1007,16 +1213,13 @@ function renderSettingsTab(tabId, settings, acct, bill) {
   
   switch (tabId) {
     case 'general':
-      html = renderGeneralTab(acct, bill);
+      html = renderGeneralTab(settings, acct);
       break;
     case 'appearance':
-      html = renderAppearanceTab(settings.appearance);
+      html = renderAppearanceTab(settings.appearance || {});
       break;
-    case 'editor':
-      html = renderEditorTab(settings.editor);
-      break;
-    case 'ai':
-      html = renderAITab(settings.ai);
+    case 'notifications':
+      html = renderNotificationsTab();
       break;
     case 'privacy':
       html = renderPrivacyTab(settings.privacy);
@@ -1024,14 +1227,11 @@ function renderSettingsTab(tabId, settings, acct, bill) {
     case 'keybindings':
       html = renderKeybindingsTab(settings.keybindings);
       break;
-    case 'terminal':
-      html = renderTerminalTab(settings.terminal);
-      break;
     case 'account':
       html = renderAccountTab(acct, bill);
       break;
-    case 'danger':
-      html = renderDangerTab();
+    case 'credits':
+      html = '<div id="settings-credits"></div>';
       break;
     case 'about':
       html = renderAboutTab();
@@ -1039,67 +1239,119 @@ function renderSettingsTab(tabId, settings, acct, bill) {
   }
   
   content.innerHTML = html;
+  content.classList.remove('tab-in');
+  void content.offsetWidth;
+  content.classList.add('tab-in');
+  if (tabId === 'credits') {
+    const c = $('settings-credits');
+    if (c) {
+      renderPlan(c);
+      if (typeof invoke === 'function') {
+        invoke('billing_status').then((bill) => {
+          state.billing = bill;
+          if (c.isConnected) renderPlan(c);
+        }).catch(() => {});
+      }
+    }
+  }
   attachSettingsListeners(settings, acct, bill);
 }
 
-function renderGeneralTab(acct, bill) {
-  const signedIn = !!state.account;
-  // Account-specific blocks (profile, subscription, team) only make sense
-  // when signed in. When signed out the general settings still render in
-  // full — only these rows are swapped for a sign-in hint.
-  const accountBlocks = signedIn
-    ? `
-    <div class="settings-section">
-      <h3>Profile</h3>
-      <div class="settings-row">
-        <label>Display Name</label>
-        <input type="text" id="set-display-name" value="${acct.name || ''}" placeholder="Your name">
-      </div>
-      <div class="settings-row">
-        <label>Email</label>
-        <input type="email" id="set-email" value="${acct.email || ''}" disabled>
-      </div>
-    </div>
-    <div class="settings-section">
-      <h3>Subscription</h3>
-      <div class="settings-row">
-        <label>Plan</label>
-        <span class="setting-value">${formatSubscription(bill)}</span>
-      </div>
-      <div class="settings-row">
-        <label>Credits</label>
-        <span class="setting-value highlight">${creditsText(bill.credits_label || '0 Credits')}</span>
-      </div>
-      <div class="settings-actions">
-        <button class="btn" id="btn-manage-billing">Manage Billing</button>
-        <button class="btn solid" id="btn-upgrade">Upgrade Plan</button>
-      </div>
-    </div>
-    <div class="settings-section">
-      <h3>Team</h3>
-      ${renderTeamSection(acct, bill)}
-    </div>`
-    : `
-    <div class="settings-section">
-      <h3>Account</h3>
-      <div class="settings-signin-hint">
-        <span>Sign in to manage your plan, credits and profile.</span>
-        <button class="btn solid" id="btn-signin-from-settings">Sign in</button>
-      </div>
-    </div>`;
+function renderGeneralTab(settings, acct) {
+  const ai = settings.ai || {};
+  const app = settings.appearance || {};
+  const term = settings.terminal || {};
+  let memStored = null;
+  try { memStored = localStorage.getItem('code-memory'); } catch (_) {}
+  const memEnabled = acct && acct.memory_enabled !== undefined ? acct.memory_enabled !== false : memStored !== '0';
+
+  const currentModel = ai.default_model || 'deepseek-v4-flash';
+  const catModels = (state.catalog && Array.isArray(state.catalog.models) ? state.catalog.models : [])
+    .filter((m) => m && m.id && (!m.provider || String(m.provider).toLowerCase() === 'deepseek' || String(m.id).toLowerCase().startsWith('deepseek')));
+  const ids = [...new Set([currentModel, ...catModels.map((m) => m.id)])];
+  const labelOf = (id) => {
+    const m = catModels.find((x) => x.id === id);
+    return m && m.label ? m.label : id;
+  };
+  const modelOptions = ids.map((id) =>
+    `<option value="${id.replace(/"/g, '&quot;')}"${id === currentModel ? ' selected' : ''}>${labelOf(id)}</option>`).join('');
+
+  const shell = term.shell || 'powershell.exe';
+  const shells = [...new Set([shell, 'powershell.exe', 'pwsh.exe', 'cmd.exe', 'bash.exe'])];
+  const shellOptions = shells.map((s) =>
+    `<option value="${s.replace(/"/g, '&quot;')}"${s === shell ? ' selected' : ''}>${s}</option>`).join('');
+
+  const temp = ai.temperature !== undefined && ai.temperature !== null ? ai.temperature : 0.7;
+
   return `
-    ${accountBlocks}
     <div class="settings-section">
-      <h3>Global Memory</h3>
-      <label class="toggle-wrapper">
-        <input type="checkbox" id="set-global-memory" ${(acct.memory_enabled !== false) ? 'checked' : ''}>
-        <span class="toggle-slider"></span>
-        <span>Enable global memory across all projects</span>
-      </label>
-      <small>When enabled, agents can remember context across different chats and projects.</small>
+      <h3>Model</h3>
+      <div class="settings-row">
+        <label>Default Model</label>
+        <select id="set-ai-model">${modelOptions}</select>
+      </div>
+      <div class="settings-row">
+        <label>Temperature</label>
+        <input type="range" id="set-temperature" class="range-clean" min="0" max="2" step="0.1" value="${temp}">
+        <span class="range-value" id="temp-value">${temp}</span>
+      </div>
+      <div class="settings-row">
+        <label>Max Tokens</label>
+        <input type="number" id="set-max-tokens" value="${ai.max_tokens || 8192}" min="512" max="128000" step="512">
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>System Prompt</h3>
+      <textarea id="set-system-prompt" rows="4" placeholder="Custom system prompt (optional)">${ai.system_prompt || ''}</textarea>
+    </div>
+    <div class="settings-section">
+      <h3>Behavior</h3>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-include-context" ${ai.include_code_context !== false ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Include code context</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-streaming" ${ai.streaming !== false ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Stream responses</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-global-memory" ${memEnabled ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Global memory across projects</span>
+        </label>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Appearance</h3>
+      <div class="settings-row">
+        <label>Language</label>
+        <select id="set-language">
+          <option value="en" ${app.language === 'en' ? 'selected' : ''}>English</option>
+          <option value="de" ${app.language === 'de' ? 'selected' : ''}>Deutsch</option>
+          <option value="es" ${app.language === 'es' ? 'selected' : ''}>Español</option>
+          <option value="fr" ${app.language === 'fr' ? 'selected' : ''}>Français</option>
+          <option value="pt" ${app.language === 'pt' ? 'selected' : ''}>Português</option>
+          <option value="ja" ${app.language === 'ja' ? 'selected' : ''}>日本語</option>
+        </select>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Terminal</h3>
+      <div class="settings-row">
+        <label>Default Shell</label>
+        <select id="set-shell">${shellOptions}</select>
+      </div>
     </div>
   `;
 }
+
 
 function renderTeamSection(acct, bill) {
   if (bill.team && bill.team.name) {
@@ -1117,64 +1369,144 @@ function renderTeamSection(acct, bill) {
   }
 }
 
+const APP_THEMES = ['paper', 'graphite', 'midnight', 'ocean', 'forest', 'ember', 'violet', 'rose', 'sand', 'porcelain'];
+const DARK_THEMES = ['graphite', 'midnight', 'ocean', 'forest', 'ember', 'violet', 'rose'];
+const APP_THEME_DEFS = [
+  { id: 'paper', label: 'Paper', bg: '#ffffff', fg: '#1a1a17', accent: '#8a6a12' },
+  { id: 'graphite', label: 'Graphite', bg: '#131314', fg: '#f1f1ef', accent: '#e5b74a' },
+  { id: 'midnight', label: 'Midnight', bg: '#0d1424', fg: '#e8eefc', accent: '#5b8def' },
+  { id: 'ocean', label: 'Ocean', bg: '#082a38', fg: '#dff3f8', accent: '#2ea8b8' },
+  { id: 'forest', label: 'Forest', bg: '#101d15', fg: '#e6f0e8', accent: '#4da362' },
+  { id: 'ember', label: 'Ember', bg: '#1e1915', fg: '#f3ece5', accent: '#d97b36' },
+  { id: 'violet', label: 'Violet', bg: '#1a1429', fg: '#ede9fa', accent: '#8267e8' },
+  { id: 'rose', label: 'Rose', bg: '#25161d', fg: '#fae9ef', accent: '#d6587f' },
+  { id: 'sand', label: 'Sand', bg: '#f1e9da', fg: '#2b2519', accent: '#96702c' },
+  { id: 'porcelain', label: 'Porcelain', bg: '#eef1f4', fg: '#18222e', accent: '#4a6fa0' },
+];
+const APP_ACCENTS = [
+  { name: 'Gold', hex: '#d9a83f' },
+  { name: 'Blue', hex: '#4a7dd9' },
+  { name: 'Teal', hex: '#2ea8b8' },
+  { name: 'Green', hex: '#4da362' },
+  { name: 'Orange', hex: '#d97b36' },
+  { name: 'Violet', hex: '#8267e8' },
+  { name: 'Rose', hex: '#d6587f' },
+  { name: 'Slate', hex: '#6b7a8d' },
+];
+const APP_UI_SCALES = [90, 100, 110, 125];
+
+function normalizeTheme(theme) {
+  const t = String(theme || '').toLowerCase();
+  if (t === 'dark') return 'graphite';
+  if (t === 'light' || t === 'system' || t === '') return 'paper';
+  return APP_THEMES.includes(t) ? t : 'paper';
+}
+
+function hexToRgb(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function applyAccent(hex) {
+  const root = document.documentElement;
+  const rgb = hexToRgb(hex);
+  if (!rgb) {
+    for (const v of ['--accent-brand', '--accent', '--accent-soft', '--accent-line', '--accent-glow']) root.style.removeProperty(v);
+    try { localStorage.removeItem('code-accent'); } catch (_) {}
+    return;
+  }
+  const { r, g, b } = rgb;
+  root.style.setProperty('--accent-brand', hex);
+  root.style.setProperty('--accent', hex);
+  root.style.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.16)`);
+  root.style.setProperty('--accent-line', `rgba(${r}, ${g}, ${b}, 0.34)`);
+  root.style.setProperty('--accent-glow', `rgba(${r}, ${g}, ${b}, 0.38)`);
+  try { localStorage.setItem('code-accent', hex); } catch (_) {}
+}
+
+function applyUiScale(pct) {
+  const v = APP_UI_SCALES.includes(Number(pct)) ? Number(pct) : 100;
+  document.documentElement.style.zoom = String(v / 100);
+  try { localStorage.setItem('code-ui-scale', String(v)); } catch (_) {}
+  return v;
+}
+
 function renderAppearanceTab(app) {
+  const theme = normalizeTheme(app.theme);
+  let storedAccent = '';
+  try { storedAccent = localStorage.getItem('code-accent') || ''; } catch (_) {}
+  const accent = String(app.accent || storedAccent || '').toLowerCase();
+  const scale = APP_UI_SCALES.includes(Number(app.ui_scale)) ? Number(app.ui_scale) : 100;
+  const cards = APP_THEME_DEFS.map((d) => `
+    <button type="button" class="app-theme-card${d.id === theme ? ' active' : ''}" data-app-theme="${d.id}" aria-pressed="${d.id === theme}">
+      <span class="app-swatch">
+        <span class="app-sw-bg" style="background:${d.bg}"></span>
+        <span class="app-sw-fg" style="background:${d.fg}"></span>
+        <span class="app-sw-ac" style="background:${d.accent}"></span>
+      </span>
+      <span class="app-theme-name">${d.label}</span>
+    </button>`).join('');
+  const dots = APP_ACCENTS.map((a) => `
+    <button type="button" class="app-accent-dot${a.hex.toLowerCase() === accent ? ' active' : ''}" data-app-accent="${a.hex}" title="${a.name}" style="background:${a.hex}" aria-label="${a.name}"></button>`).join('');
+  const segs = APP_UI_SCALES.map((s) => `<button type="button" data-app-scale="${s}" class="${s === scale ? 'active' : ''}">${s}%</button>`).join('');
   return `
     <div class="settings-section">
       <h3>Theme</h3>
-      <div class="settings-row">
-        <label>Color Theme</label>
-        <select id="set-theme">
-          <option value="system" ${app.theme === 'system' ? 'selected' : ''}>System</option>
-          <option value="light" ${app.theme === 'light' ? 'selected' : ''}>Light</option>
-          <option value="dark" ${app.theme === 'dark' ? 'selected' : ''}>Dark</option>
-        </select>
-      </div>
+      <div class="app-theme-grid">${cards}</div>
     </div>
     <div class="settings-section">
-      <h3>Language</h3>
-      <div class="settings-row">
-        <label>UI Language</label>
-        <select id="set-language">
-          <option value="en" ${app.language === 'en' ? 'selected' : ''}>English</option>
-          <option value="de" ${app.language === 'de' ? 'selected' : ''}>Deutsch</option>
-          <option value="es" ${app.language === 'es' ? 'selected' : ''}>Español</option>
-          <option value="fr" ${app.language === 'fr' ? 'selected' : ''}>Français</option>
-          <option value="pt" ${app.language === 'pt' ? 'selected' : ''}>Português</option>
-          <option value="ja" ${app.language === 'ja' ? 'selected' : ''}>日本語</option>
-        </select>
+      <h3>Accent</h3>
+      <div class="app-accents">${dots}
+        <input type="color" class="app-accent-custom" id="app-accent-custom" value="${hexToRgb(accent) ? accent : '#d9a83f'}" title="Custom accent" aria-label="Custom accent color" />
       </div>
+      <p class="settings-hint">Applies to highlights, the send button and selections. Pick a preset or your own color.</p>
     </div>
     <div class="settings-section">
-      <h3>Display</h3>
+      <h3>Interface text size</h3>
       <div class="settings-row">
-        <label>Font Size</label>
-        <input type="range" id="set-font-size" min="10" max="24" value="${app.font_size || 14}">
-        <span id="font-size-value">${app.font_size || 14}px</span>
-      </div>
-      <div class="settings-row">
-        <label>UI Density</label>
-        <select id="set-density">
-          <option value="compact" ${app.density === 'compact' ? 'selected' : ''}>Compact</option>
-          <option value="normal" ${app.density === 'normal' ? 'selected' : ''}>Normal</option>
-          <option value="comfortable" ${app.density === 'comfortable' ? 'selected' : ''}>Comfortable</option>
-        </select>
-      </div>
-      <div class="settings-row">
-        <label class="toggle-wrapper">
-          <input type="checkbox" id="set-minimap" ${app.show_minimap ? 'checked' : ''}>
-          <span class="toggle-slider"></span>
-          <span>Show minimap</span>
-        </label>
-      </div>
-      <div class="settings-row">
-        <label class="toggle-wrapper">
-          <input type="checkbox" id="set-line-numbers" ${app.show_line_numbers ? 'checked' : ''}>
-          <span class="toggle-slider"></span>
-          <span>Show line numbers</span>
-        </label>
+        <label>Scale</label>
+        <div class="app-seg" id="app-scale-seg">${segs}</div>
       </div>
     </div>
   `;
+}
+
+function wireAppearanceTab(app) {
+  document.querySelectorAll('[data-app-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.appTheme;
+      app.theme = id;
+      applyTheme(id);
+      document.querySelectorAll('[data-app-theme]').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+    });
+  });
+  document.querySelectorAll('[data-app-accent]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const hex = btn.dataset.appAccent;
+      app.accent = hex;
+      applyAccent(hex);
+      document.querySelectorAll('[data-app-accent]').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
+  const custom = $('#app-accent-custom');
+  custom?.addEventListener('input', (e) => {
+    app.accent = e.target.value;
+    applyAccent(e.target.value);
+    document.querySelectorAll('[data-app-accent]').forEach((b) => b.classList.toggle('active', b.dataset.appAccent.toLowerCase() === e.target.value.toLowerCase()));
+  });
+  document.querySelectorAll('[data-app-scale]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const v = applyUiScale(btn.dataset.appScale);
+      app.ui_scale = v;
+      document.querySelectorAll('[data-app-scale]').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
 }
 
 function renderEditorTab(ed) {
@@ -1254,17 +1586,27 @@ function renderEditorTab(ed) {
 }
 
 function renderAITab(ai) {
+  const current = ai.default_model || 'deepseek-v4-flash';
+  const catModels = (state.catalog && Array.isArray(state.catalog.models) ? state.catalog.models : [])
+    .filter((m) => m && m.id && (!m.provider || String(m.provider).toLowerCase() === 'deepseek' || String(m.id).toLowerCase().startsWith('deepseek')));
+  const ids = [...new Set([current, ...catModels.map((m) => m.id)])];
+  const labelOf = (id) => {
+    const m = catModels.find((x) => x.id === id);
+    return m && m.label ? m.label : id;
+  };
+  const options = ids.map((id) =>
+    `<option value="${id.replace(/"/g, '&quot;')}"${id === current ? ' selected' : ''}>${labelOf(id)}</option>`).join('');
   return `
     <div class="settings-section">
       <h3>Default Model</h3>
       <div class="settings-row">
-        <label>Provider</label>
-        <input type="text" id="set-ai-provider" value="${ai.default_provider || 'deepseek'}" placeholder="e.g., deepseek, openai, anthropic">
-      </div>
-      <div class="settings-row">
         <label>Model</label>
-        <input type="text" id="set-ai-model" value="${ai.default_model || 'deepseek-v4-flash'}" placeholder="e.g., deepseek-v4-flash, gpt-4o">
+        <select id="set-ai-model">${options}</select>
       </div>
+      <div class="settings-actions">
+        <button type="button" class="btn" id="set-reload-models">Reload model catalog</button>
+      </div>
+      <p class="settings-hint">DeepSeek models from the live catalog. Reload to pick up new releases.</p>
     </div>
     <div class="settings-section">
       <h3>Generation</h3>
@@ -1337,15 +1679,17 @@ function renderPrivacyTab(priv) {
   `;
 }
 
+const KEYBINDING_DEFAULTS = {
+  'command-palette': 'Ctrl+Shift+P',
+  'new-chat': 'Ctrl+N',
+  'settings': 'Ctrl+,',
+  'toggle-sidebar': 'Ctrl+B',
+  'toggle-terminal': 'Ctrl+`',
+  'run-command': 'Ctrl+Enter',
+};
+
 function renderKeybindingsTab(kb) {
-  const defaults = {
-    'command-palette': 'Ctrl+Shift+P',
-    'new-chat': 'Ctrl+N',
-    'settings': 'Ctrl+,',
-    'toggle-sidebar': 'Ctrl+B',
-    'toggle-terminal': 'Ctrl+`',
-    'run-command': 'Ctrl+Enter',
-  };
+  const defaults = KEYBINDING_DEFAULTS;
   
   let html = '<div class="settings-section"><h3>Keyboard Shortcuts</h3>';
   html += '<p class="settings-hint">Click a shortcut to change it. Press Escape to cancel.</p>';
@@ -1365,12 +1709,16 @@ function renderKeybindingsTab(kb) {
 }
 
 function renderTerminalTab(term) {
+  const shell = term.shell || 'powershell.exe';
+  const shells = [...new Set([shell, 'powershell.exe', 'pwsh.exe', 'cmd.exe', 'bash.exe'])];
+  const shellOptions = shells.map((s) =>
+    `<option value="${s.replace(/"/g, '&quot;')}"${s === shell ? ' selected' : ''}>${s}</option>`).join('');
   return `
     <div class="settings-section">
       <h3>Terminal</h3>
       <div class="settings-row">
         <label>Default Shell</label>
-        <input type="text" id="set-shell" value="${term.shell || 'powershell.exe'}" placeholder="e.g., powershell.exe, bash, zsh">
+        <select id="set-shell">${shellOptions}</select>
       </div>
       <div class="settings-row">
         <label>Font Size</label>
@@ -1407,7 +1755,7 @@ function renderAccountTab(acct, bill) {
       <h3>Account</h3>
       <div class="settings-signin-hint">
         <span>You are not signed in. Sign in to manage your profile, plan and credits.</span>
-        <button class="btn solid" id="btn-signin-from-settings">Sign in</button>
+        <button class="btn solid btn-google-signin" id="btn-signin-from-settings"><svg viewBox="0 0 48 48" aria-hidden="true" class="google-icon"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/><path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/><path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/></svg><span>Sign in with Google</span></button>
       </div>
     </div>
   `;
@@ -1446,37 +1794,215 @@ function renderAccountTab(acct, bill) {
   `;
 }
 
-function renderDangerTab() {
-  return `
-    <div class="settings-section danger-section">
-      <h3>Danger Zone</h3>
-      <p class="settings-hint">These actions are irreversible.</p>
-      <div class="settings-row">
-        <button class="btn danger" id="btn-delete-account">Delete Account</button>
-        <span class="danger-desc">Permanently delete your account and all data</span>
-      </div>
-      <div class="settings-row">
-        <button class="btn danger" id="btn-reset-settings">Reset All Settings</button>
-        <span class="danger-desc">Restore all settings to defaults</span>
-      </div>
-    </div>
-  `;
+const LEGAL_TEXTS = {
+  terms: {
+    title: 'Terms of service',
+    body: 'The terms that govern your use of CODE.\n\nCODE is provided as-is, without warranty of any kind. You are responsible for reviewing every change CODE proposes or applies to your workspace before keeping it. Paid plans and credit packs are billed through Stripe and renew or expire as described at checkout. The free tier is limited to 50 local requests per day. CODE stores your chats, settings and credentials locally on this device; deleting the app data removes them.',
+  },
+  notices: {
+    title: 'Open-source notices',
+    body: 'CODE is built on open-source software, including:\n\n• Tauri — desktop shell\n• Rust and the crates.io ecosystem\n• serde / serde_json — serialization\n• rusqlite — local storage\n• reqwest — HTTP transport\n• WebView2 (Microsoft Edge Chromium) — rendering\n\nEach component remains under its own license. Full license texts ship with the respective projects.',
+  },
+  chromium: {
+    title: 'Chromium',
+    body: "CODE renders its interface with the Microsoft Edge WebView2 runtime, a Chromium-based browser engine by Microsoft. Chromium is free and open-source software released under the BSD-style license. WebView2 is provided under Microsoft's own terms. CODE does not redistribute Chromium binaries; the runtime is supplied by Windows or downloaded from Microsoft.",
+  },
+};
+
+function openLegal(key) {
+  const t = LEGAL_TEXTS[key];
+  if (!t) return;
+  document.querySelector('.legal-overlay')?.remove();
+  const overlay = el('div', 'legal-overlay');
+  const card = el('div', 'legal-card');
+  card.appendChild(el('h3', null, t.title));
+  card.appendChild(el('p', null, t.body));
+  const row = el('div', 'legal-close-row');
+  const close = button('Close', () => overlay.remove());
+  close.className = 'btn solid';
+  row.appendChild(close);
+  card.appendChild(row);
+  overlay.appendChild(card);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+  document.body.appendChild(overlay);
 }
 
-/* The last section of Settings: a quiet credit line. Subtle, no chrome. */
 function renderAboutTab() {
   return `
     <div class="settings-section about-section">
       <h3>About</h3>
-      <p class="about-credit"><span class="about-mark" aria-hidden="true"></span>Made by <b>Paweł Walawski</b></p>
-      <small>MYLO — an autonomous engineering workbench. Everything stays on this machine.</small>
+      <p class="about-credit"><img class="about-mark" src="code.png" alt="code" draggable="false" width="22" height="22" />code</p>
+      <small>code — an autonomous engineering workbench.</small>
+      <div class="settings-row">
+        <label>Version</label>
+        <span class="setting-value" id="about-version">…</span>
+      </div>
+      <div class="settings-row">
+        <label>Status</label>
+        <span class="setting-value" id="about-status">You're up to date.</span>
+      </div>
+      <div class="settings-actions">
+        <button type="button" class="btn" id="btn-check-update">Check for updates</button>
+        <button type="button" class="btn" id="btn-copy-diagnostics">Copy diagnostics</button>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Files</h3>
+      <div class="settings-row">
+        <label>Logs</label>
+        <span class="about-path" id="about-logs">…</span>
+      </div>
+      <div class="settings-row">
+        <label>Config</label>
+        <span class="about-path" id="about-config">…</span>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>Legal</h3>
+      <div class="settings-row">
+        <button type="button" class="about-legal" data-legal="terms">Terms of service</button>
+      </div>
+      <div class="settings-row">
+        <button type="button" class="about-legal" data-legal="notices">Open-source notices</button>
+      </div>
+      <div class="settings-row">
+        <button type="button" class="about-legal" data-legal="chromium">Chromium</button>
+      </div>
     </div>
   `;
 }
 
+function wireAboutTab() {
+  const versionEl = $('#about-version');
+  if (versionEl) {
+    invoke('about_info').then((info) => {
+      if (!info) return;
+      if (info.version) {
+        versionEl.textContent = info.version;
+        window.__CODE_VERSION__ = info.version;
+      }
+      const logs = $('#about-logs');
+      if (logs && info.logs_path) logs.textContent = info.logs_path;
+      const cfg = $('#about-config');
+      if (cfg && info.config_path) cfg.textContent = info.config_path;
+    }).catch(() => {
+      versionEl.textContent = '—';
+    });
+  }
+  $('#btn-check-update')?.addEventListener('click', () => {
+    const status = $('#about-status');
+    if (status) status.textContent = 'Checking…';
+    invoke('update_check').then((res) => {
+      const avail = !!(res && res.available);
+      state.updateAvailable = avail;
+      try { localStorage.setItem('code_update_available', avail ? '1' : '0'); } catch (_) {}
+      refreshAuthUI();
+      if (status) status.textContent = avail ? 'Update available.' : "You're up to date.";
+    }).catch(() => {
+      if (status) status.textContent = "Couldn't check for updates.";
+    });
+  });
+  document.querySelectorAll('.about-legal').forEach((b) => {
+    b.addEventListener('click', () => openLegal(b.dataset.legal));
+  });
+}
+
+/* ---- Notifications -------------------------------------------------------- */
+
+function notifPref(key) {
+  try { return localStorage.getItem(key) !== '0'; } catch (_) { return true; }
+}
+
+function wantsAttention(chatId) {
+  if (document.hidden) return true;
+  try { if (!document.hasFocus()) return true; } catch (_) {}
+  if (chatId !== undefined && chatId !== null && String(chatId) !== String(state.chatId)) return true;
+  return false;
+}
+
+function playChime() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const t0 = ctx.currentTime;
+    [[880, 0], [1318.5, 0.12]].forEach(([freq, off]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t0 + off);
+      gain.gain.exponentialRampToValueAtTime(0.12, t0 + off + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.32);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0 + off);
+      osc.stop(t0 + off + 0.36);
+    });
+    setTimeout(() => { try { ctx.close(); } catch (_) {} }, 700);
+  } catch (_) { /* sound is best-effort */ }
+}
+
+function notifyUser(title, body) {
+  try {
+    const p = invoke('notify_user', { title, body });
+    if (p && p.catch) p.catch(() => {});
+  } catch (_) { /* system notification is best-effort */ }
+}
+
+function attention(kind, chatId) {
+  const key = kind === 'finish' ? 'code-notif-finish' : 'code-notif-needs';
+  if (!notifPref(key)) return;
+  if (!wantsAttention(chatId)) return;
+  playChime();
+  if (kind === 'finish') notifyUser('code', 'code completed its turn.');
+  else notifyUser('code needs you', 'An approval, a question, or an error.');
+}
+
+function renderNotificationsTab() {
+  return `
+    <div class="settings-section">
+      <h3>When code finishes</h3>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-notif-finish" ${notifPref('code-notif-finish') ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Sound and system notification</span>
+        </label>
+      </div>
+      <p class="settings-hint">code completed its turn.</p>
+    </div>
+    <div class="settings-section">
+      <h3>When code needs you</h3>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-notif-needs" ${notifPref('code-notif-needs') ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Sound and system notification</span>
+        </label>
+      </div>
+      <p class="settings-hint">An approval, a question, or an error.</p>
+      <div class="settings-actions">
+        <button type="button" class="btn" id="btn-test-notif">Test notification</button>
+      </div>
+    </div>
+  `;
+}
+
+function wireNotificationsTab() {
+  $('#set-notif-finish')?.addEventListener('change', (e) => {
+    try { localStorage.setItem('code-notif-finish', e.target.checked ? '1' : '0'); } catch (_) {}
+  });
+  $('#set-notif-needs')?.addEventListener('change', (e) => {
+    try { localStorage.setItem('code-notif-needs', e.target.checked ? '1' : '0'); } catch (_) {}
+  });
+  $('#btn-test-notif')?.addEventListener('click', () => {
+    playChime();
+    notifyUser('code', 'code completed its turn.');
+  });
+}
+
 function attachSettingsListeners(settings, acct, bill) {
-  // Appearance
-  $('#set-theme')?.addEventListener('change', e => { settings.appearance.theme = e.target.value; applyTheme(e.target.value); });
+  // Appearance (theme/accent/scale live on the Appearance tab)
   $('#set-language')?.addEventListener('change', e => { settings.appearance.language = e.target.value; setLanguage(e.target.value); });
   $('#set-font-size')?.addEventListener('input', e => { settings.appearance.font_size = parseInt(e.target.value); $('#font-size-value').textContent = e.target.value + 'px'; applyFontSize(e.target.value); });
   $('#set-density')?.addEventListener('change', e => { settings.appearance.density = e.target.value; applyDensity(e.target.value); });
@@ -1494,8 +2020,8 @@ function attachSettingsListeners(settings, acct, bill) {
   $('#set-folding')?.addEventListener('change', e => { settings.editor.folding_enabled = e.target.checked; });
   $('#set-highlight-line')?.addEventListener('change', e => { settings.editor.highlight_line = e.target.checked; });
   
-  // AI
-  $('#set-ai-provider')?.addEventListener('change', e => { settings.ai.default_provider = e.target.value; });
+  // AI (DeepSeek only — no provider field)
+  settings.ai.default_provider = 'deepseek';
   $('#set-ai-model')?.addEventListener('change', e => { settings.ai.default_model = e.target.value; });
   $('#set-temperature')?.addEventListener('input', e => { settings.ai.temperature = parseFloat(e.target.value); $('#temp-value').textContent = e.target.value; });
   $('#set-max-tokens')?.addEventListener('change', e => { settings.ai.max_tokens = parseInt(e.target.value); });
@@ -1538,21 +2064,53 @@ function attachSettingsListeners(settings, acct, bill) {
   });
   
   // Billing buttons
-  $('#btn-manage-billing, #btn-manage-billing-2')?.addEventListener('click', () => { closeSettingsModal(); setView('plan'); });
-  $('#btn-upgrade, #btn-upgrade-2')?.addEventListener('click', () => { closeSettingsModal(); setView('plan'); });
+  document.querySelectorAll('#btn-manage-billing, #btn-manage-billing-2').forEach((b) => b.addEventListener('click', () => { closeSettingsModal(); setView('plan'); }));
+  document.querySelectorAll('#btn-upgrade, #btn-upgrade-2').forEach((b) => b.addEventListener('click', () => { closeSettingsModal(); setView('plan'); }));
   
   // Team buttons
-  $('#btn-manage-team')?.addEventListener('click', () => { closeSettingsModal(); setView('team'); });
-  $('#btn-create-team')?.addEventListener('click', () => { closeSettingsModal(); setView('team'); });
+  $('#btn-manage-team')?.addEventListener('click', () => { openSettingsModal('account'); });
+  $('#btn-create-team')?.addEventListener('click', () => { openSettingsModal('account'); });
   
   // Global memory
   $('#set-global-memory')?.addEventListener('change', e => {
+    try { localStorage.setItem('code-memory', e.target.checked ? '1' : '0'); } catch (_) {}
     if (state.account) {
       state.account.memory_enabled = e.target.checked;
       storeAccount(state.account);
     }
   });
   
+  // About: diagnostics in one click (clipboard, with a textarea fallback).
+  $('#btn-copy-diagnostics')?.addEventListener('click', async () => {
+    let vaultLine = 'unknown';
+    try {
+      const vs = await invoke('vault_status');
+      vaultLine = vs && vs.exists ? 'exists (auto-unlocked locally)' : 'none yet (created on first unlock)';
+    } catch (e) { vaultLine = 'error: ' + String(e); }
+    const lines = [
+      'code diagnostics',
+      'version: ' + (window.__CODE_VERSION__ || 'dev'),
+      'theme: ' + (state.theme || 'light'),
+      'signed-in: ' + (state.account ? (state.account.email || state.account.name || 'yes') : 'no'),
+      'stripe configured: ' + (state.billing ? String(!!state.billing.stripe_configured) : 'unknown'),
+      'credits: ' + (state.billing ? creditsText(state.billing.credits_label || '0 Credits') : 'unknown'),
+      'vault: ' + vaultLine,
+      'model: ' + (state.catalog && state.catalog.active_model ? state.catalog.active_model : (state.cachedSettings && state.cachedSettings.ai ? state.cachedSettings.ai.default_model : 'deepseek-chat')),
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(lines);
+      notice('Diagnostics copied');
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = lines;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); notice('Diagnostics copied'); }
+      catch (e) { notice(lines, 9000); }
+      ta.remove();
+    }
+  });
+
   // Sign out
   $('#btn-signout')?.addEventListener('click', () => {
     state.account = null;
@@ -1561,26 +2119,11 @@ function attachSettingsListeners(settings, acct, bill) {
     refreshAuthUI();
     notice(t('account.logout') || 'Signed out', 3000);
   });
-  
-  // Danger zone
-  $('#btn-delete-account')?.addEventListener('click', () => {
-    if (confirm(t('account.delete_confirm') || 'Delete account permanently? This cannot be undone.')) {
-      state.account = null;
-      clearAccount();
-      closeSettingsModal();
-      refreshAuthUI();
-      notice('Account deleted', 3000);
-    }
-  });
-  
-  $('#btn-reset-settings')?.addEventListener('click', () => {
-    if (confirm('Reset all settings to defaults?')) {
-      state.cachedSettings = getDefaultSettings();
-      invoke('settings_update', { args: state.cachedSettings }).catch(() => {});
-      renderSettingsModal(state.cachedSettings, state.account || {}, state.billing || {});
-      notice('Settings reset to defaults', 3000);
-    }
-  });
+
+  // Appearance / Notifications / About tabs (elements exist only on their tab)
+  wireAppearanceTab(settings.appearance);
+  wireNotificationsTab();
+  wireAboutTab();
 }
 
 function startKeybindingCapture(btn, settings) {
@@ -1590,6 +2133,16 @@ function startKeybindingCapture(btn, settings) {
   
   function onKeyDown(e) {
     e.preventDefault();
+    // Backspace/Delete clears the override (reset to default).
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      if (settings.keybindings.overrides) delete settings.keybindings.overrides[action];
+      btn.textContent = KEYBINDING_DEFAULTS[action] || '—';
+      btn.dispatchEvent(new Event('change', { bubbles: true }));
+      document.removeEventListener('keydown', onKeyDown);
+      btn.classList.remove('recording');
+      btn.blur();
+      return;
+    }
     const parts = [];
     if (e.ctrlKey || e.metaKey) parts.push(navigator.platform.includes('Mac') ? '⌘' : 'Ctrl');
     if (e.shiftKey) parts.push('Shift');
@@ -1602,6 +2155,8 @@ function startKeybindingCapture(btn, settings) {
       btn.textContent = combo;
       settings.keybindings.overrides = settings.keybindings.overrides || {};
       settings.keybindings.overrides[action] = combo;
+      // Surface the change to the settings save pill.
+      btn.dispatchEvent(new Event('change', { bubbles: true }));
     }
     document.removeEventListener('keydown', onKeyDown);
     btn.classList.remove('recording');
@@ -1609,7 +2164,7 @@ function startKeybindingCapture(btn, settings) {
   
   function onBlur() {
     if (btn.classList.contains('recording')) {
-      btn.textContent = settings.keybindings.overrides?.[action] || defaults[action] || '—';
+      btn.textContent = settings.keybindings.overrides?.[action] || KEYBINDING_DEFAULTS[action] || '—';
       btn.classList.remove('recording');
       document.removeEventListener('keydown', onKeyDown);
     }
@@ -1625,8 +2180,9 @@ async function saveSettings(settings, acct, bill) {
   try {
     await invoke('settings_update', { args: settings });
     state.cachedSettings = settings;
+    const pill = $('settings-save-float');
+    if (pill) pill.classList.add('hidden');
     notice(t('common.save') || 'Settings saved', 3000);
-    closeSettingsModal();
   } catch (e) {
     notice('Failed to save settings: ' + e, 5000);
   }
@@ -1649,6 +2205,8 @@ function applyAllSettings(s) {
   if (!s) return;
   // Appearance
   applyTheme(s.appearance?.theme || 'system');
+  if (s.appearance?.accent) applyAccent(s.appearance.accent);
+  if (s.appearance?.ui_scale) applyUiScale(s.appearance.ui_scale);
   applyFontSize(s.appearance?.font_size || 14);
   applyDensity(s.appearance?.density || 'normal');
   if (s.appearance?.language) setLanguage(s.appearance.language);
@@ -1704,13 +2262,18 @@ function applyEditorSettings(s) {
 
 // Apply functions for immediate UI feedback
 function applyTheme(theme) {
-  if (theme === 'system') {
+  const id = normalizeTheme(theme);
+  if (id === 'paper') {
     document.documentElement.removeAttribute('data-theme');
   } else {
-    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme', id);
   }
-  state.theme = theme;
-  try { localStorage.setItem('milo-theme', theme); } catch (_) { /* private mode */ }
+  state.theme = id;
+  try { localStorage.setItem('code-theme', id); } catch (_) { /* private mode */ }
+  // A stored accent rides on top of every theme.
+  let acc = '';
+  try { acc = localStorage.getItem('code-accent') || ''; } catch (_) {}
+  if (acc) applyAccent(acc);
 }
 
 function applyFontSize(size) {
@@ -1824,25 +2387,13 @@ function renderAttachMenu() {
   connect.appendChild(svgIcon(ICON.plug));
   const ct = el('span', 'mitem-text');
   ct.appendChild(el('span', null, 'Connect an app'));
-  ct.appendChild(el('small', null, 'An MCP server that MYLO can call from this chat.'));
+  ct.appendChild(el('small', null, 'An MCP server that code can call from this chat.'));
   connect.appendChild(ct);
   connect.addEventListener('click', () => {
     closePop();
-    setView('tools');
     openServerDialog();
   });
   menu.appendChild(connect);
-
-  const plugin = el('button', 'mitem');
-  plugin.type = 'button';
-  plugin.setAttribute('role', 'menuitem');
-  plugin.appendChild(svgIcon(ICON.puzzle));
-  const pt = el('span', 'mitem-text');
-  pt.appendChild(el('span', null, 'Add a plugin'));
-  pt.appendChild(el('small', null, 'Skills and extensions live in the workspace.'));
-  plugin.appendChild(pt);
-  plugin.addEventListener('click', () => { closePop(); setView('plugins'); });
-  menu.appendChild(plugin);
 
   // The apps that are already connected.
   //
@@ -1901,7 +2452,7 @@ function updateWorkRing() {
   // that takes its time. The number is the model's, the bounds are ours.
   const seconds = p50 > 0 ? Math.min(9, Math.max(1.6, p50 / 1000 * 1.6)) : 3.4;
   ring.style.setProperty('--ring-period', seconds.toFixed(2) + 's');
-  ring.title = 'MYLO is working · ' + (active ? active.label || active.id : 'the active model');
+  ring.title = 'code is working · ' + (active ? active.label || active.id : 'the active model');
 }
 
 /* ==========================================================================
@@ -2050,6 +2601,7 @@ function pickerModels() {
     installed: !!m.installed,
     selectable: m.selectable !== false,
     active: !!m.active,
+    locked: !!m.locked,
     context: m.context,
     reasoning_levels: m.reasoning_levels,
     deep_reasoning: !!m.deep_reasoning,
@@ -2075,14 +2627,10 @@ function renderAgentList() {
   list.textContent = '';
   const rows = agentRows();
   const working = rows.filter((r) => r.working);
-  els.agentPopSub.textContent = working.length
-    ? (working.length + ' agent' + (working.length === 1 ? '' : 'n') + ' working')
-    : 'nothing working';
 
   if (!working.length) {
     const empty = el('div', 'shelf-empty', 'No agent is working right now.');
     list.appendChild(empty);
-    els.agentPopHint.textContent = 'Active runs appear here while they run.';
     return;
   }
 
@@ -2095,9 +2643,20 @@ function renderAgentList() {
     text.appendChild(el('span', 'agent-state', 'working · ' + elapsed(r.since)));
     row.appendChild(text);
     if (r.id === state.activeTab) row.appendChild(el('span', 'tag', 'in front'));
+    const stopBtn = el('button', 'agent-stop');
+    stopBtn.type = 'button';
+    stopBtn.title = 'Stop this agent';
+    stopBtn.setAttribute('aria-label', 'Stop agent in ' + r.name);
+    stopBtn.appendChild(svgIcon(ICON.stop));
+    stopBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try { await invoke('cancel_run', { chatId: r.id }); notice('Agent stopped'); }
+      catch (err) { notice(String(err)); }
+      renderAgentList();
+    });
+    row.appendChild(stopBtn);
     list.appendChild(row);
   }
-  els.agentPopHint.textContent = 'A run keeps going while you work in another chat.';
 }
 
 function elapsed(since) {
@@ -2132,33 +2691,27 @@ function renderEffortList() {
     row.type = 'button';
     row.setAttribute('role', 'radio');
     row.setAttribute('aria-checked', String(e.id === state.effort));
-    // The radio mark on the left, the name, the description under it -
-    // the shape the picker already teaches.
+    // One quiet line: mark, name, short sub on the right.
     row.appendChild(el('span', 'erow-mark'));
-    const text = el('span', 'erow-text');
-    text.appendChild(el('span', 'erow-name', e.label));
-    text.appendChild(el('span', 'erow-sub', e.sub));
-    row.appendChild(text);
-    const bars = el('span', 'erow-bars');
-    for (let i = 0; i < 5; i++) {
-      const b = el('i');
-      if (i < EFFORTS.indexOf(e) + 1) b.className = 'on';
-      bars.appendChild(b);
-    }
-    row.appendChild(bars);
+    row.appendChild(el('span', 'erow-name', e.label));
+    row.appendChild(el('span', 'erow-sub', e.sub));
     row.addEventListener('click', () => { chooseEffort(e.id); });
     list.appendChild(row);
   }
-  const info = state.effortInfo;
-  els.effortPopHint.textContent = info
-    ? ('Up to ' + num(info.max_iterations) + ' steps per run'
-      + (info.auto_test ? ' · the agent verifies its own writes' : ' · no self-verification')
-      + ' · ↵ to select')
-    : 'The depth of the next run.';
+  if (els.effortPopHint) els.effortPopHint.textContent = '';
 }
 
 async function chooseEffort(id) {
-  if (!state.chatId) { notice('Open a chat first.'); return; }
+  if (!state.chatId) {
+    try {
+      const cid = await invoke('create_chat', { title: 'New chat', projectId: null });
+      state.chats = await invoke('list_chats');
+      const row = state.chats.find((c) => c.id === cid) || { id: cid, title: 'New chat' };
+      state.tabs.push(makeTab(row.id, row.title, row.workspace_path, row.sealed, []));
+      await activateTab(row.id);
+      setView('chat');
+    } catch (e) { notice(String(e)); return; }
+  }
   try {
     const out = await invoke('set_effort', { chatId: state.chatId, effort: id });
     state.effort = out.effort;
@@ -2572,22 +3125,43 @@ function renderHistory() {
   box.textContent = '';
   els.historyToggle.setAttribute('aria-expanded', String(state.historyOpen));
   if (!state.historyOpen) {
-    els.historyCount.textContent = (state.chats || []).length
-      ? String((state.chats || []).length)
-      : '';
+    els.historyCount.textContent = '';
     return;
   }
   const chats = state.chats || [];
-  els.historyCount.textContent = chats.length
-    ? (chats.length + (chats.length === 1 ? ' chat' : ' chats'))
-    : '';
+  els.historyCount.textContent = '';
 
   if (!chats.length) {
     box.appendChild(el('div', 'project-empty', 'No chats yet.'));
     return;
   }
 
-  chats.forEach((c, i) => box.appendChild(historyItem(c, i)));
+  const pinned = chats.filter((c) => state.pinned.has(c.id));
+  const rest = chats.filter((c) => !state.pinned.has(c.id));
+
+  const sectionHead = (label, open, onToggle) => {
+    const head = el('button', 'rail-section-head');
+    head.type = 'button';
+    head.setAttribute('aria-expanded', String(open));
+    head.appendChild(el('span', 'rail-section-title', label));
+    head.appendChild(el('span', 'rail-section-chev', open ? '▾' : '▸'));
+    head.addEventListener('click', onToggle);
+    return head;
+  };
+
+  box.appendChild(sectionHead('Pinned', state.pinnedOpen, () => {
+    state.pinnedOpen = !state.pinnedOpen;
+    try { localStorage.setItem(PIN_OPEN_KEY, state.pinnedOpen ? '1' : '0'); } catch (_) {}
+    renderHistory();
+  }));
+  if (state.pinnedOpen) pinned.forEach((c, i) => box.appendChild(historyItem(c, i)));
+
+  box.appendChild(sectionHead('Sessions', state.chatsOpen, () => {
+    state.chatsOpen = !state.chatsOpen;
+    try { localStorage.setItem(CHATS_OPEN_KEY, state.chatsOpen ? '1' : '0'); } catch (_) {}
+    renderHistory();
+  }));
+  if (state.chatsOpen) rest.forEach((c, i) => box.appendChild(historyItem(c, i)));
 }
 
 /** One row of the history. */
@@ -2607,30 +3181,28 @@ function historyItem(c, index) {
   open.appendChild(el('span', 'history-dot'));
   const text = el('span', 'history-text');
   text.appendChild(el('span', 'history-name', c.title || 'New chat'));
-  text.appendChild(el('span', 'history-meta',
-    (c.workspace_path ? shortPath(c.workspace_path) : 'No folder')
-    + (c.sealed ? ' · sealed' : '')));
+  // Meta only when there is something to say — never a repeated
+  // "No folder" under every row.
+  if (c.workspace_path || c.sealed) {
+    text.appendChild(el('span', 'history-meta',
+      [c.workspace_path ? shortPath(c.workspace_path) : null, c.sealed ? 'sealed' : null]
+        .filter(Boolean).join(' · ')));
+  }
   open.appendChild(text);
   open.addEventListener('click', () => { openChat(c); });
   row.appendChild(open);
 
-  const acts = el('span', 'shelf-acts');
-  const rename = el('button', 'shelf-act');
-  rename.type = 'button';
-  rename.title = 'Rename this chat';
-  rename.setAttribute('aria-label', 'Rename this chat');
-  rename.appendChild(svgIcon(ICON.pencil));
-  rename.addEventListener('click', (e) => { e.stopPropagation(); beginChatRename(c, row); });
-  acts.appendChild(rename);
-
-  const del = el('button', 'shelf-act');
-  del.type = 'button';
-  del.title = 'Delete this chat';
-  del.setAttribute('aria-label', 'Delete this chat');
-  del.appendChild(svgIcon(ICON.trash));
-  del.addEventListener('click', (e) => { e.stopPropagation(); removeChat(c); });
-  acts.appendChild(del);
-  row.appendChild(acts);
+  const more = el('button', 'history-more');
+  const dots = el('span', 'history-dots');
+  dots.appendChild(el('i'));
+  dots.appendChild(el('i'));
+  dots.appendChild(el('i'));
+  more.appendChild(dots);
+  more.type = 'button';
+  more.title = 'Chat options';
+  more.setAttribute('aria-label', 'Chat options');
+  more.addEventListener('click', (e) => { e.stopPropagation(); openChatMenu(c, more); });
+  row.appendChild(more);
 
   return row;
 }
@@ -2725,7 +3297,7 @@ function anyRunActive() {
 }
 
 function blocked() {
-  notice('MYLO is working right now - one moment.');
+  notice('code is working right now - one moment.');
   return true;
 }
 
@@ -2734,10 +3306,7 @@ function blocked() {
    ========================================================================== */
 
 function toggleTheme() {
-  const order = ['system', 'light', 'dark'];
-  const idx = order.indexOf(state.theme);
-  const next = order[(idx + 1) % order.length];
-  applyTheme(next);
+  applyTheme(DARK_THEMES.includes(state.theme) ? 'paper' : 'graphite');
 }
 
 /* ==========================================================================
@@ -2850,13 +3419,19 @@ function renderChatBar() {
 
 /** Close one open chat.
  *
- * A running chat cannot be closed: the run belongs to it, and closing
- * the chat would leave a run nobody can see. The backend holds the
- * per-chat run slot, so this is the surface's half of that rule.
+ * Closing a running chat interrupts it: the run is cancelled first
+ * (releasing its backend slot), then the tab closes like any idle
+ * one. No run is ever left behind without a visible home.
  */
 async function closeTab(id) {
   const victim = tabById(id);
-  if (victim && victim.running) { blocked(); return; }
+  if (victim && victim.running) {
+    // Closing interrupts: cancel the run (releases the backend slot),
+    // then close the tab like any idle one.
+    try { await invoke('cancel_run', { chatId: id }); } catch (_) { /* already gone */ }
+    victim.running = false;
+    if (state.chatId === id) setRunning(false);
+  }
   const idx = state.tabs.findIndex((t) => t.id === id);
   if (idx === -1) return;
   state.tabs.splice(idx, 1);
@@ -2897,6 +3472,7 @@ async function activateTab(id) {
   }
   state.activeTab = id;
   state.chatId = id;
+  renderTaskStrip();
   // The terminal belongs to the workspace it was started in. Drop it
   state.approvals.clear();
   state.streamEl = null;
@@ -2913,6 +3489,8 @@ async function activateTab(id) {
 // reload has no in-memory draft, so the persisted one is adopted.
   els.input.value = draftFor(tab);
   autosize();
+  updateCtxButton();
+  if (state.pop === 'ctx') renderCtxPop();
   // The consent card is per project too: the outgoing tab's card must
   // not stay on screen while its `chat_id` no longer matches, and the
   // incoming tab's card must come back with it.
@@ -2929,7 +3507,10 @@ async function activateTab(id) {
   await refreshWorkspace();
 }
 
+let newChatBusy = false;
 async function newChat() {
+  if (newChatBusy) return;
+  newChatBusy = true;
   try {
     const id = await invoke('create_chat', { title: 'New chat', projectId: null });
     state.chats = await invoke('list_chats');
@@ -2939,6 +3520,7 @@ async function newChat() {
     setView('chat');
     els.input.focus();
   } catch (e) { notice(String(e)); }
+  finally { newChatBusy = false; }
 }
 // One constructor for a project tab.
 //
@@ -2948,6 +3530,7 @@ async function newChat() {
 // three paths is a field that is undefined on the third. So there is one
 // place a tab is shaped, and a test names it.
 function makeTab(id, title, workspace, sealed, messages) {
+  const stored = readStoredUsage(id);
   return {
     id,
     title: title || 'New chat',
@@ -2958,6 +3541,13 @@ function makeTab(id, title, workspace, sealed, messages) {
     updated: false,
     diagnostics: new Map(),
     draft: '',
+    usageSession: stored.session || null,
+    usageRun: null,
+    usageLast: stored.last || null,
+    sessionCredits: Number(stored.sessionCredits) || 0,
+    lastTurnCredits: Number(stored.lastTurnCredits) || 0,
+    creditsStart: null,
+    ctx: stored.ctx || null,
     pendingConsent: null,
     confirmUnbind: false,
     // Files view, per tab. `newPath` is the in-progress name, `newKind`
@@ -2999,17 +3589,13 @@ async function removeChat(c) {
   // strength of someone else's run.
   const victim = tabById(c.id);
   const busy = !!(victim && victim.running);
-  if (busy) { blocked(); return; }
-  if (!deleteArmed(c)) {
-    state.pendingDelete = c.id;
-    state.pendingDeleteAt = Date.now();
-    notice('Click Delete again to confirm. Esc cancels.', 3200);
-    // Re-render so the armed state is visible on the button itself. A
-    // transient toast is not a control: look away for a second and
-    // nothing on screen says a delete is waiting for a second click.
-    renderSetup();
-    renderHistory();
-    return;
+  if (busy) {
+    // Deleting interrupts: stop the run first, then delete. The
+    // backend still refuses a chat whose run slot is taken, so the
+    // cancel (which releases the slot) has to land before the delete.
+    try { await invoke('cancel_run', { chatId: c.id }); } catch (_) { /* already gone */ }
+    victim.running = false;
+    if (state.chatId === c.id) setRunning(false);
   }
   state.pendingDelete = null;
   try {
@@ -3026,13 +3612,23 @@ async function removeChat(c) {
    run state + approvals
    ========================================================================== */
 
+/* The Send button carries the loading state: a spinner fades in over
+   the arrow while a run works, and a ring appears around the button
+   when there is already a draft typed for the next turn. */
+function updateSendBtn() {
+  const b = els.send;
+  if (!b) return;
+  b.classList.toggle('is-loading', !!state.isRunning);
+  b.classList.toggle('has-draft', !!state.isRunning && !!els.input && els.input.value.trim().length > 0);
+}
+
 function setRunning(on) {
   state.isRunning = !!on;
   // Mirror onto the focused tab so switching away and back restores
   // the correct indicator without another round trip.
   const tab = currentTab();
   if (tab) tab.running = !!on;
-  document.title = state.isRunning ? '● MYLO' : 'MYLO';
+  document.title = state.isRunning ? '● code' : 'code';
   applyPlaceholder();
   updateWorkRing();
   // The thinking indicator lives and dies with the run: it appears the
@@ -3041,6 +3637,7 @@ function setRunning(on) {
   // The run slot is per chat, so the composer reflects the focused tab
   // only: a background project may run while this one is free to send.
   els.send.disabled = state.isRunning || state.sending;
+  updateSendBtn();
   if (state.isRunning) { startApprovalPoll(); markRunningTabs(); } else { stopApprovalPoll(); }
   // The agent panel says HOW LONG, so the moment the run started has to
   // be kept. It is stamped on the tab, because the run belongs to the
@@ -3082,6 +3679,9 @@ function showWarnings(list) {
   for (const raw of list) {
     const text = String(raw || '').trim();
     if (!text || seenWarnings.has(text)) continue;
+    // The free-tier run note already says the run was not billed;
+    // the meter's own line would only repeat it.
+    if (/run not billed \(free_tier\)|free tier run|free tier active|limit used\)/.test(text)) continue;
     seenWarnings.add(text);
     addSystem('Note: ' + text);
   }
@@ -3148,6 +3748,318 @@ function showContextLoss(ctx, runId) {
     + ' tokens · ' + bits.join(' · '));
 }
 
+/* ---- per-chat token usage (button + popup, live) ------------------------
+   The backend sends cumulative per-run `usage` snapshots (mid-run
+   `complete:false`, one terminal `complete:true`). The mid-run snapshot
+   REPLACES the running view; the terminal one is added to the session
+   total exactly once. Totals persist per chat in localStorage. */
+const USAGE_KEY = 'code-chat-usage';
+let _usageStore = null;
+
+function readUsageStore() {
+  if (_usageStore) return _usageStore;
+  try { _usageStore = JSON.parse(localStorage.getItem(USAGE_KEY) || '{}') || {}; }
+  catch (_) { _usageStore = {}; }
+  return _usageStore;
+}
+
+function readStoredUsage(id) {
+  const all = readUsageStore();
+  const hit = all[String(id)];
+  return (hit && typeof hit === 'object') ? hit : {};
+}
+
+function saveTabUsage(tab) {
+  if (!tab) return;
+  const all = readUsageStore();
+  all[String(tab.id)] = {
+    session: tab.usageSession, last: tab.usageLast, ctx: tab.ctx,
+    sessionCredits: tab.sessionCredits || 0, lastTurnCredits: tab.lastTurnCredits || 0,
+  };
+  try { localStorage.setItem(USAGE_KEY, JSON.stringify(all)); } catch (_) {}
+}
+
+function usageSnapshot(ev) {
+  return {
+    input: Number(ev.input_tokens) || 0,
+    output: Number(ev.output_tokens) || 0,
+    reasoning: Number(ev.reasoning_tokens) || 0,
+    cached: Number(ev.cached_input_tokens) || 0,
+    cacheWrite: Number(ev.cache_write_tokens) || 0,
+    cost: Number(ev.cost_micros) || 0,
+    tokens: Number(ev.tokens) || 0,
+    tools: Number(ev.tool_calls) || 0,
+    iters: Number(ev.iterations) || 0,
+  };
+}
+
+function emptyUsage() {
+  return { input: 0, output: 0, reasoning: 0, cached: 0, cacheWrite: 0, cost: 0, tokens: 0, tools: 0, iters: 0 };
+}
+
+function recordUsage(tab, ev) {
+  if (!tab || !ev || ev.type !== 'usage') return;
+  const snap = usageSnapshot(ev);
+  tab.usageRun = snap;
+  if (ev.complete) {
+    const s = tab.usageSession || emptyUsage();
+    for (const k of Object.keys(s)) s[k] += snap[k] || 0;
+    tab.usageSession = s;
+    tab.usageLast = snap;
+    tab.usageRun = null;
+    // Credits actually spent on this turn: balance delta since send.
+    const nowCr = Number(state.billing && state.billing.credits_micros);
+    if (tab.creditsStart != null && Number.isFinite(nowCr)) {
+      const spent = Math.max(0, tab.creditsStart - nowCr);
+      tab.lastTurnCredits = spent;
+      tab.sessionCredits = (tab.sessionCredits || 0) + spent;
+      tab.creditsStart = nowCr;
+    }
+    saveTabUsage(tab);
+  }
+  if (tab.id === state.chatId) {
+    updateCtxButton();
+    if (state.pop === 'ctx') renderCtxPop();
+  }
+}
+
+function usageTotals(tab) {
+  const t = emptyUsage();
+  const add = (src) => { if (src) for (const k of Object.keys(t)) t[k] += Number(src[k]) || 0; };
+  if (tab) { add(tab.usageSession); add(tab.usageRun); }
+  return t;
+}
+
+function storeCtx(ctx) {
+  const tab = tabById(state.chatId);
+  if (!tab || !ctx) return;
+  tab.ctx = { used: Number(ctx.total_tokens) || 0, limit: Number(ctx.effective_budget) || 0 };
+  saveTabUsage(tab);
+  updateCtxButton();
+  if (state.pop === 'ctx') renderCtxPop();
+}
+
+function fmtK(n) {
+  n = Number(n) || 0;
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+  return String(Math.round(n));
+}
+
+const CTX_RING_C = 2 * Math.PI * 13;
+
+function fmtCreditsNum(n) {
+  return String(Math.round((Number(n) || 0) * 100) / 100);
+}
+
+function fmtCreditsMicros(m) {
+  return fmtCreditsNum((Number(m) || 0) / 1000000) + ' Credits';
+}
+
+/* How much of the current plan is already consumed. Paid plans count
+   against their cycle allowance; the free plan counts today's
+   DeepSeek Flash allowance (the backend's own percent). */
+function planUsageInfo(bill) {
+  if (!bill) return null;
+  const tier = bill.subscription_tier || 'free';
+  const creditsMicros = Number(bill.credits_micros) || 0;
+  const plans = Array.isArray(bill.plans) ? bill.plans : [];
+  const entry = plans.find((p) => p.id === bill.plan) || null;
+  const planLabel = tier === 'free'
+    ? 'Free plan'
+    : ((entry && entry.label) || bill.subscription_tier_label || bill.plan || 'Paid plan');
+  if (tier !== 'free' && creditsMicros > 0 && entry) {
+    const allowance = parseFloat(String(entry.credits_label || '').replace(/[^0-9.]/g, ''));
+    const balance = creditsMicros / 1000000;
+    if (allowance > 0) {
+      const pct = Math.max(0, Math.min(100, Math.round(((allowance - balance) / allowance) * 100)));
+      return { pct, planLabel, detail: fmtCreditsNum(balance) + ' of ' + fmtCreditsNum(allowance) + ' Credits left', tier };
+    }
+  }
+  const pct = Math.max(0, Math.min(100, Number(bill.free_tier_usage_percent) || 0));
+  return {
+    pct, planLabel, tier,
+    detail: tier === 'free' ? 'Free allowance used today' : 'Balance exhausted — free tier active',
+  };
+}
+
+function updateCtxButton() {
+  const label = els.ctxBtnLabel;
+  const fill = document.getElementById('ctx-ring-fill');
+  if (!label || !fill) return;
+  const info = planUsageInfo(state.billing);
+  if (!info) {
+    label.textContent = '—';
+    fill.style.strokeDashoffset = String(CTX_RING_C);
+    els.ctxBtn.title = 'Token usage';
+    return;
+  }
+  label.textContent = info.pct + '%';
+  fill.style.strokeDashoffset = String(CTX_RING_C * (1 - info.pct / 100));
+  els.ctxBtn.title = 'Plan: ' + info.planLabel + ' · ' + info.pct + '% used (' + info.detail + ') — token usage';
+}
+
+// Keep the plan ring (and an open usage popup) live without a refresh.
+setInterval(() => {
+  updateCtxButton();
+  if (state.pop === 'ctx') renderCtxPop();
+}, 2000);
+
+function creditsSpentText(micros, bill) {
+  const m = Number(micros) || 0;
+  if (m > 0) return fmtCreditsMicros(m);
+  const tier = (bill && bill.subscription_tier) || 'free';
+  if (tier === 'free' || !(bill && Number(bill.credits_micros) > 0)) return 'Free tier';
+  return '0 Credits';
+}
+
+function renderCtxPop() {
+  const list = els.ctxList;
+  if (!list) return;
+  list.textContent = '';
+  const tab = tabById(state.chatId);
+  const t = usageTotals(tab);
+
+  const info = planUsageInfo(state.billing);
+  const planRowEl = el('div', 'ctx-row ctx-plan');
+  planRowEl.appendChild(el('span', 'ctx-row-label', 'Plan'));
+  planRowEl.appendChild(el('span', 'ctx-row-val', info ? info.planLabel : '—'));
+  list.appendChild(planRowEl);
+
+  if (info && info.tier === 'free') {
+    const fr = el('div', 'ctx-row');
+    fr.appendChild(el('span', 'ctx-row-label', 'Free allowance'));
+    fr.appendChild(el('span', 'ctx-row-val', info.pct + '% used today'));
+    list.appendChild(fr);
+  }
+
+  if (tab && tab.ctx && tab.ctx.limit > 0) {
+    const pct = Math.min(100, Math.round((tab.ctx.used / tab.ctx.limit) * 100));
+    const bar = el('div', 'ctx-bar');
+    const fill = el('i');
+    fill.style.width = pct + '%';
+    bar.appendChild(fill);
+    list.appendChild(bar);
+    const cap = el('div', 'ctx-cap');
+    cap.appendChild(el('span', null, fmtK(tab.ctx.used) + ' / ' + fmtK(tab.ctx.limit)));
+    cap.appendChild(el('span', null, pct + '%'));
+    list.appendChild(cap);
+    if (els.ctxPopSub) els.ctxPopSub.textContent = pct + '% of context';
+  } else if (els.ctxPopSub) {
+    els.ctxPopSub.textContent = '';
+  }
+
+  const rows = [
+    ['Input', t.input],
+    ['Output', Math.max(0, t.output - t.reasoning)],
+    ['Reasoning', t.reasoning],
+    ['Cache read', t.cached],
+    ['Cache write', t.cacheWrite],
+  ];
+  for (const [label, val] of rows) {
+    const row = el('div', 'ctx-row');
+    row.appendChild(el('span', 'ctx-row-label', label));
+    row.appendChild(el('span', 'ctx-row-val', num(val)));
+    list.appendChild(row);
+  }
+
+  const foot = el('div', 'ctx-foot');
+  const sRow = el('div', 'ctx-row ctx-cost');
+  sRow.appendChild(el('span', 'ctx-row-label', (tab && tab.title) || 'Session'));
+  sRow.appendChild(el('span', 'ctx-row-val', creditsSpentText(tab && tab.sessionCredits, state.billing)));
+  foot.appendChild(sRow);
+  const lRow = el('div', 'ctx-row ctx-cost');
+  lRow.appendChild(el('span', 'ctx-row-label', 'last turn'));
+  lRow.appendChild(el('span', 'ctx-row-val', creditsSpentText(tab && tab.lastTurnCredits, state.billing)));
+  foot.appendChild(lRow);
+  list.appendChild(foot);
+
+  if (els.ctxPopHint) els.ctxPopHint.textContent = '';
+}
+
+/* The daily free allowance is spent: say when it resets (midnight
+   Europe/Berlin — the backend window is calendar-day based in
+   Berlin) and point at the plans, in the chat where the run failed. */
+function showFreeLimitCard() {
+  const reset = new Date();
+  reset.setHours(24, 0, 0, 0);
+  const time = reset.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const node = el('div', 'free-limit-card');
+  node.appendChild(el('div', 'free-limit-title', 'Daily free limit reached'));
+  node.appendChild(el('p', 'free-limit-body',
+    'Your free allowance (50 requests/day) resets at ' + time + ' — midnight Europe/Berlin.'));
+  node.appendChild(el('p', 'free-limit-body',
+    'Want to keep going now? A subscription or a credit top-up lifts the limit instantly.'));
+  const b = el('button', 'btn solid free-limit-btn', 'See plans');
+  b.type = 'button';
+  b.addEventListener('click', () => openSettingsModal('credits'));
+  node.appendChild(b);
+  els.stream.appendChild(node);
+  afterAppend();
+  scrollBottom();
+  updateCtxButton();
+}
+
+/* ---- pinned chats + per-chat menu -------------------------------------- */
+const PIN_KEY = 'code-pinned-chats';
+const PIN_OPEN_KEY = 'code-pinned-open';
+const CHATS_OPEN_KEY = 'code-chats-open';
+
+function loadPinnedIds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PIN_KEY) || '[]');
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch (_) { return new Set(); }
+}
+
+function loadPinnedOpen() {
+  try { return localStorage.getItem(PIN_OPEN_KEY) !== '0'; } catch (_) { return true; }
+}
+
+function loadChatsOpen() {
+  try { return localStorage.getItem(CHATS_OPEN_KEY) !== '0'; } catch (_) { return true; }
+}
+
+function savePinnedIds() {
+  try { localStorage.setItem(PIN_KEY, JSON.stringify([...state.pinned])); } catch (_) {}
+}
+
+function togglePin(c) {
+  if (state.pinned.has(c.id)) state.pinned.delete(c.id);
+  else state.pinned.add(c.id);
+  savePinnedIds();
+  renderHistory();
+}
+
+function openChatMenu(c, anchor) {
+  state._chatMenuChat = c;
+  state._chatMenuAnchor = anchor;
+  openPop('chatmenu');
+}
+
+function renderChatMenu() {
+  const list = els.chatMenuList;
+  if (!list) return;
+  list.textContent = '';
+  const c = state._chatMenuChat;
+  if (!c) return;
+  const mk = (label, cls, icon, fn) => {
+    const b = el('button', 'chat-menu-item' + (cls ? ' ' + cls : ''));
+    b.type = 'button';
+    if (icon) b.appendChild(svgIcon(icon));
+    b.appendChild(el('span', null, label));
+    b.addEventListener('click', (e) => { e.stopPropagation(); closePop(); fn(); });
+    list.appendChild(b);
+    return b;
+  };
+  mk('Rename', '', ICON.pencil, () => {
+    const row = state._chatMenuAnchor && state._chatMenuAnchor.closest('.history-item');
+    if (row) beginChatRename(c, row);
+  });
+  mk(state.pinned.has(c.id) ? 'Unpin' : 'Pin', '', ICON.pin, () => togglePin(c));
+  mk('Delete', 'danger', ICON.trash, () => removeChat(c));
+}
+
 // The snapshot payload is versioned (SNAPSHOT_SCHEMA in ide_bridge). A
 // different schema means this build cannot read the shape reliably, so
 // approvals stay best-effort instead of being interpreted from a
@@ -3209,6 +4121,7 @@ if (knownSchema) {
   // nothing is claimed.
   if (snap.attestation && snap.attestation.run_id) {
     showContextLoss(snap.context, snap.attestation.run_id);
+    storeCtx(snap.context);
   }
 }
 }
@@ -3270,7 +4183,7 @@ async function respondApproval(ticketId, approve, box) {
         ticketId,
         approverId: 'owner',
         approve,
-        reason: approve ? 'approved in MYLO' : 'rejected in Milo',
+        reason: approve ? 'approved in code' : 'rejected in code',
             chatId: approvalChatId(),
       },
     });
@@ -3311,6 +4224,58 @@ function addMsg(role, text) {
 
 function addSystem(text) { return addMsg('system', text); }
 
+/* Tool calls render as one quiet group of rows (Claude-style), not as
+   individual system lines: the stream gap between messages would
+   otherwise put 22px between every single call. Clicking a row
+   expands its output; failures start expanded. */
+let _toolGroup = null;
+let _pendingRows = [];
+
+function resetToolGroup() {
+  _toolGroup = null;
+  _pendingRows = [];
+}
+
+function toolGroup() {
+  if (_toolGroup && _toolGroup.isConnected) return _toolGroup;
+  const g = el('div', 'msg toolgroup', '');
+  els.stream.appendChild(g);
+  _toolGroup = g;
+  _pendingRows = [];
+  afterAppend();
+  return g;
+}
+
+function addToolRow(ev) {
+  const g = toolGroup();
+  const row = el('div', 'trow', '');
+  const line = el('div', 'trow-line', '');
+  line.appendChild(el('span', 'trow-ic', '↳'));
+  line.appendChild(el('span', 'trow-tool', ev.tool || 'tool'));
+  line.appendChild(el('span', 'trow-prev', ev.preview || ''));
+  const state = el('span', 'trow-state', '');
+  line.appendChild(state);
+  row.appendChild(line);
+  const out = el('pre', 'trow-out', '');
+  row.appendChild(out);
+  line.addEventListener('click', () => { out.classList.toggle('open'); });
+  g.appendChild(row);
+  _pendingRows.push({ state, out });
+  afterAppend();
+  return row;
+}
+
+function markToolResult(ev) {
+  const p = _pendingRows.shift();
+  if (!p) return false;
+  p.state.textContent = ev.ok ? '✓' : '✗';
+  p.state.classList.add(ev.ok ? 'ok' : 'bad');
+  p.out.textContent = clipped(ev.output || '', 3000, true);
+  if (!ev.ok) p.out.classList.add('open');
+  scrollBottom();
+  return true;
+}
+
 function ensureStream() {
   if (state.streamEl && state.streamEl.isConnected) return state.streamEl;
   const n = el('div', 'msg assistant');
@@ -3350,7 +4315,7 @@ function showThinking() {
     t = el('div', 'msg thinking');
     t.id = 'think-indicator';
     t.setAttribute('role', 'status');
-    t.setAttribute('aria-label', 'MYLO is thinking');
+    t.setAttribute('aria-label', 'code is thinking');
     const arc = el('span', 'brand-loader');
     arc.setAttribute('aria-hidden', 'true');
     t.appendChild(arc);
@@ -3397,7 +4362,7 @@ function renderTranscript(messages) {
 // Drafts are per project, persisted so a reload does not lose one. A
 // single `milo-draft` slot would restore one project's text into
 // another project's composer, which is worse than losing it.
-const DRAFT_KEY = 'milo-drafts';
+const DRAFT_KEY = 'code-drafts';
 
 function loadDrafts() {
   try {
@@ -3437,7 +4402,18 @@ async function send() {
   // those during a run for no reason the backend shares, and the refusal
   // read as "everything is busy", which is not what is true.
   const isCmd = text.startsWith('/');
-  if (state.isRunning && !isCmd) { blocked(); return; }
+  if (state.isRunning && !isCmd) {
+    // Self-heal a stale running flag: the backend run slot is the
+    // authority. If no run is actually active, clear and proceed
+    // instead of refusing forever on a missed completion event.
+    let actually = true;
+    if (state.chatId) {
+      try { actually = await invoke('chat_running', { chatId: state.chatId }); } catch (_) { actually = true; }
+    }
+    if (actually) { blocked(); return; }
+    setRunning(false);
+    finishRun();
+  }
   // A sealed chat is read-only. `ChatRow` ships the flag and the
   // surface ignored it, so the only way to find out was to write a
   // message and read the storage error.
@@ -3467,17 +4443,27 @@ async function send() {
     state.streamEl = null;
     state.thinkEl = null;
     state.runText = '';
+    resetToolGroup();
+    if (!isCmd) {
+      const strip0 = chatTasks(state.chatId);
+      if (strip0) strip0.length = 0;
+      renderTaskStrip();
+    }
 
     // The attachments travel with the message. The block says what each
     // file is and, for the ones that were inlined, what is in it.
     const body = isCmd ? text : (text + attachmentBlock());
 
-    if (!isCmd) setRunning(true);
+    if (!isCmd) {
+      setRunning(true);
+      const t0 = tabById(state.chatId);
+      if (t0 && state.billing) t0.creditsStart = Number(state.billing.credits_micros) || 0;
+    }
     let res = null;
     try {
       res = await invoke('send_message', { args: { text: body, chatId: state.chatId } });
     } catch (e) {
-      addSystem('error: ' + e);
+      showErrorOnce(e);
       if (!isCmd) setRunning(false);
       return;
     }
@@ -3487,7 +4473,7 @@ async function send() {
     // Every non-ok answer releases the run state. A slash command never
     // enters it in the first place, so it cannot get stuck there.
     if (res && res.ok === false) {
-      if (res.error) addSystem('error: ' + res.error);
+      if (res.error) showErrorOnce(res.error);
       if (!isCmd) setRunning(false);
     }
   } finally {
@@ -3559,12 +4545,12 @@ async function dictate() {
 async function refreshWorkspace() {
   const me = currentTab();
   if (me && me.confirmUnbind) {
-    els.footWs.textContent = 'Unbind?';
+    if (els.footWs) els.footWs.textContent = 'Unbind?';
     return;
   }
   if (!state.chatId) {
     state.workspace = null;
-    els.footWs.textContent = 'No folder';
+    if (els.footWs) els.footWs.textContent = 'No folder';
     els.folderBtnLabel.textContent = 'No folder';
     els.folderBtn.title = 'Choose the folder you work in';
     return;
@@ -3590,8 +4576,10 @@ async function refreshWorkspace() {
   }
   const tab = currentTab();
   if (tab) tab.workspace = state.workspace;
-  els.footWs.textContent = state.workspace ? shortPath(state.workspace) : 'No folder';
-  els.footWs.title = state.workspace || 'No workspace bound';
+  if (els.footWs) {
+    els.footWs.textContent = state.workspace ? shortPath(state.workspace) : 'No folder';
+    els.footWs.title = state.workspace || 'No workspace bound';
+  }
   // The same fact, on the control that changes it. Two places that say
   // "no folder" while a folder is bound is a lie twice.
   els.folderBtnLabel.textContent = state.workspace ? shortPath(state.workspace) : 'No folder';
@@ -3610,7 +4598,16 @@ async function refreshWorkspace() {
 }
 
 async function pickFolder() {
-  if (!state.chatId) { notice('Open a chat first'); return; }
+  if (!state.chatId) {
+    try {
+      const id = await invoke('create_chat', { title: 'New chat', projectId: null });
+      state.chats = await invoke('list_chats');
+      const row = state.chats.find((c) => c.id === id) || { id, title: 'New chat' };
+      state.tabs.push(makeTab(row.id, row.title, row.workspace_path, row.sealed, []));
+      await activateTab(row.id);
+      setView('chat');
+    } catch (e) { notice(String(e)); return; }
+  }
   if (state.isRunning) { blocked(); return; }
   let picked;
   try {
@@ -3636,7 +4633,7 @@ async function unbindWorkspace() {
   if (!tab.confirmUnbind) {
     tab.confirmUnbind = true;
     await refreshWorkspace();
-    els.footWs.focus();
+    els.footWs?.focus();
     return;
   }
   tab.confirmUnbind = false;
@@ -4236,10 +5233,32 @@ async function refreshModels() {
   try {
     cat = await invoke('model_catalog');
   } catch (e) {
+    // Fallback: kostenloses DeepSeek-Modell, damit die App launch-ready ist
+    // auch wenn der Backend-Katalog nicht erreichbar ist.
+    cat = {
+      daemon: false,
+      active_model: 'deepseek-chat',
+      models: [{
+        id: 'deepseek-chat',
+        label: 'DeepSeek Chat',
+        provider: 'deepseek',
+        local: false,
+        free: true,
+        installed: true,
+        selectable: true,
+        active: true,
+        context: 128000,
+        cost_in_micros_per_mtok: 0,
+        cost_out_micros_per_mtok: 0,
+      }]
+    };
+    state.catalog = cat;
+    notice('Model catalog unavailable – DeepSeek Chat (free) active.', 5000);
     if (state.view === 'models') {
       els.modelsBody.textContent = '';
       els.modelsBody.appendChild(blank(String(e)));
     }
+    if (state.pop === 'model') renderModelList();
     return;
   }
   state.catalog = cat;
@@ -4255,8 +5274,38 @@ async function refreshModels() {
   const active = (cat.models || []).find((m) => m.active);
   els.modelBtnLabel.textContent = active ? (active.label || active.id) : (cat.active_model || '-');
   updateWorkRing();
+  updateModelChip();
   if (state.pop === 'model') renderModelList();
   if (state.view === 'models') renderModels();
+}
+
+/** Model-Chip: Farbe + Name des aktiven Modells in der oberen Leiste. */
+function updateModelChip() {
+  const cat = state.catalog;
+  const active = (cat && cat.models) ? cat.models.find((m) => m.active) : null;
+  if (!active) {
+    els.chipModelDot.style.background = 'var(--muted)';
+    els.chipModelLabel.textContent = '-';
+    return;
+  }
+  // Provider-eigene Akzentfarbe
+  const colorByProvider = {
+    deepseek: '#1a1a17',
+    anthropic: '#7d3cff',
+    openai: '#10a37f',
+    google: '#4285f4',
+    ollama: '#8a6a12',
+    moonshot: '#ff6b35',
+    xai: '#000000',
+    mistral: '#f33100',
+    qwen: '#1266f1',
+    spark: '#ff6b35',
+    free_gateway: '#8a6a12',
+    opensource: '#6b6a63',
+  };
+  const color = colorByProvider[active.provider] || '#8a6a12';
+  els.chipModelDot.style.background = color;
+  els.chipModelLabel.textContent = active.label || active.id;
 }
 
 /** The provider of a model, in the words a person would use. */
@@ -4303,9 +5352,11 @@ function modelBlurb(m) {
     return bits.join(' · ');
   }
   
+  if (m.id === 'deepseek-free') return 'deepseek-coder-v2 · local · 50/day';
+
   const bits = [];
   if (m.local) {
-    bits.push(m.installed ? 'Runs on this machine' : 'Runs on this machine - not installed yet');
+    bits.push(m.installed ? 'Local · installed' : 'Local · not installed yet');
   } else {
     bits.push(num(m.context) + ' context');
   }
@@ -4319,49 +5370,23 @@ function modelBlurb(m) {
 function renderModelList() {
   const cat = state.catalog;
   els.modelList.textContent = '';
-  els.modelList.classList.add('bento');
+  els.modelList.classList.remove('bento');
+  els.modelList.classList.add('model-list');
   const all = pickerModels();
   if (!all.length) {
-    els.modelList.appendChild(blank('The catalog is not available yet.'));
-    return;
-  }
-  const q = String(els.modelSearch.value || '').trim().toLowerCase();
-  const models = q
-    ? all.filter((m) => ((m.label || '') + ' ' + m.id + ' ' + m.provider).toLowerCase().indexOf(q) >= 0)
-    : all;
-
-  if (!models.length) {
-    els.modelList.appendChild(el('div', 'p-empty', 'No model matches that.'));
+    els.modelList.appendChild(el('div', 'p-empty', 'Model catalog not available yet.'));
     return;
   }
 
-  // The model in use first, under its own heading, then the rest grouped
-  // by provider. Both groupings are facts, not preferences. Group headings
-  // span the full width of the bento grid.
-  const active = models.filter((m) => m.active);
-  const rest = models.filter((m) => !m.active);
+  const active = all.filter((m) => m.active);
+  const rest = all.filter((m) => !m.active);
   if (active.length) {
-    els.modelList.appendChild(el('div', 'bento-group', 'In use'));
-    active.forEach((m, i) => els.modelList.appendChild(modelRow(m, i)));
+    active.forEach((m) => els.modelList.appendChild(modelRow(m)));
   }
-
-  const groups = new Map();
-  for (const m of rest) {
-    const key = providerLabel(m.provider);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(m);
-  }
-  let groupIndex = active.length;
-  for (const [name, list] of groups) {
-    els.modelList.appendChild(el('div', 'bento-group', name));
-    list.forEach((m, i) => els.modelList.appendChild(modelRow(m, groupIndex + i)));
-    groupIndex += list.length;
-  }
+  rest.forEach((m) => els.modelList.appendChild(modelRow(m)));
 
   const total = all.length;
-  els.modelPopHint.textContent = cat && cat.daemon
-    ? '↑↓ to navigate · ↵ to select · local models run on this machine'
-    : '↑↓ to navigate · ↵ to select · no local runtime is reachable, so local models cannot be downloaded';
+  if (els.modelPopHint) els.modelPopHint.textContent = total + ' model' + (total === 1 ? '' : 's');
 }
 
 /** One card of the model picker.
@@ -4370,62 +5395,43 @@ function renderModelList() {
  * provider and a speed readout, plus the action (Use / Download / Stop).
  * The whole card is the control.
  */
-function modelRow(m, index) {
-  // Popover rows must be visible the instant the picker opens. The
-  // `.scroll-reveal` class starts at opacity:0 and is only revealed by an
-  // IntersectionObserver that is wired once at boot - it never sees rows
-  // created later, so the whole list stayed invisible. The picker is not a
-  // scrolling document, so it does not scroll-reveal.
-  const row = el('button', 'bento-card' + (m.active ? ' on' : ''));
+  // Popover rows must be visible the instant the picker opens, so they
+  // carry no scroll-reveal: that class starts at opacity:0 and is only
+  // revealed by an IntersectionObserver wired once at boot, which never
+  // sees rows created later.
+function modelRow(m) {
+  const row = el('button', 'mrow' + (m.active ? ' on' : ''));
   row.type = 'button';
   row.title = modelTitle(m);
   row.role = 'option';
   row.setAttribute('aria-selected', String(m.active === true));
 
-  const head = el('div', 'bento-head');
-  const name = el('span', 'bento-name');
-  const b = el('b', null, m.label || m.id);
-  name.appendChild(b);
-  if (m.free) name.appendChild(el('span', 'tag', 'free'));
-  if (m.deep_reasoning && Array.isArray(m.reasoning_levels) && m.reasoning_levels.length > 1) {
-    const dots = el('span', 'mrow-dots');
-    for (let i = 0; i < m.reasoning_levels.length; i++) {
-      const d = el('i');
-      d.className = 'on';
-      dots.appendChild(d);
-    }
-    name.appendChild(dots);
+  const dot = el('span', 'mrow-dot');
+  if (m.active) dot.className = 'mrow-dot mrow-dot-on';
+  row.appendChild(dot);
+
+  const name = el('span', 'mrow-name');
+  name.textContent = m.label || m.id;
+  if (m.free && m.provider !== 'deepseek') {
+    const tag = el('span', 'tag', 'free');
+    name.appendChild(tag);
   }
-  const badge = el('span', 'badge ' + (m.local ? 'badge-local' : 'badge-cloud'));
-  badge.textContent = m.local ? 'Local' : 'Cloud';
-  badge.title = m.local ? 'Runs on this machine' : 'Runs in the cloud';
-  head.appendChild(name);
-  head.appendChild(badge);
-  row.appendChild(head);
+  row.appendChild(name);
 
-  row.appendChild(el('span', 'bento-sub', modelBlurb(m)));
-
-  const facts = el('div', 'bento-facts');
-  const prov = el('span', 'bento-fact');
-  prov.appendChild(el('span', 'dot'));
-  prov.appendChild(el('span', null, providerLabel(m.provider)));
-  facts.appendChild(prov);
-  const sp = el('span', 'bento-fact');
-  sp.appendChild(el('span', 'dot'));
-  sp.appendChild(el('span', null, speedLabel(m)));
-  facts.appendChild(sp);
-  row.appendChild(facts);
-
-  const foot = el('div', 'bento-foot');
+  const sub = el('span', 'mrow-sub');
+  const bits = [];
+  if (m.provider) bits.push(providerLabel(m.provider));
+  if (m.context) bits.push(m.context + ' ctx');
+  sub.textContent = bits.join(' · ');
+  row.appendChild(sub);
 
   const pull = state.pulls.get(m.id);
   const pulling = !!(pull && !pull.done);
 
   if (pulling) {
-    const stop = el('span', 'mrow-go busy', 'Stop');
     row.disabled = true;
+    row.title = 'Click to cancel download';
     row.addEventListener('click', (e) => { e.stopPropagation(); cancelPull(m.id); });
-    foot.appendChild(stop);
   } else if (m.local && !m.installed) {
     const dl = el('span', 'mrow-go', 'Download');
     if (!state.catalog || !state.catalog.daemon) {
@@ -4435,19 +5441,26 @@ function modelRow(m, index) {
     } else {
       row.addEventListener('click', (e) => { e.stopPropagation(); startPull(m.id); });
     }
-    foot.appendChild(dl);
+    row.appendChild(dl);
   } else if (m.active) {
-    foot.appendChild(el('span', 'tag on', 'in use'));
+    row.appendChild(el('span', 'tag on', 'in use'));
     row.disabled = true;
   } else {
+    if (m.locked) {
+      // Looks like every other row; the Subscribe tag is the only
+      // tell. Clicking goes straight to the credits page.
+      row.title = 'Needs a subscription or credits — view plans';
+      row.appendChild(el('span', 'tag', 'Subscribe'));
+      row.addEventListener('click', (e) => { e.stopPropagation(); openSettingsModal('credits'); });
+      return row;
+    }
     if (!m.selectable) {
       row.disabled = true;
       row.title = blockedTitle(m);
     }
-    foot.appendChild(el('span', 'mrow-go', 'Use'));
+    row.appendChild(el('span', 'mrow-go', 'Use'));
     row.addEventListener('click', (e) => { e.stopPropagation(); selectModel(m); });
   }
-  row.appendChild(foot);
   return row;
 }
 
@@ -4459,73 +5472,61 @@ function modelTitle(m) {
 }
 
 function blockedTitle(m) {
-  if (m.key_env && !m.key_present) return m.key_env + ' is not set';
-  if (m.provider === 'deepseek') return 'The DeepSeek model is chosen with CODE_DEEPSEEK_MODEL';
-  return 'No adapter is registered for this provider';
+  if (m.locked) return 'Needs a subscription or credits';
+  if (m.key_env && !m.key_env) return m.key_env + ' is not set';
+  if (m.provider === 'deepseek') return 'DeepSeek model selected via CODE_DEEPSEEK_MODEL';
+  return 'No adapter registered for this provider';
 }
 
 async function selectModel(m) {
   if (m.active) return;
-  
-  // Check free tier limits for DeepSeek Flash v4.1
-  if (m.id === 'deepseek-v4-flash' && state.billing) {
-    const billing = state.billing;
-    const tier = billing.subscription_tier || 'free';
-    const hasCredits = (billing.credits_micros || 0) > 0;
-    const isFreeTier = tier === 'free' || (!hasCredits && tier !== 'free');
-    
-    if (isFreeTier) {
-      // Check if free tier limits would be exceeded
-      const limits = { requests_per_day: 50, tokens_per_request: 8000, tokens_per_day: 200000 };
-      const used = billing.free_tier_usage || { requests: 0, tokens: 0, date: '' };
-      const today = new Date().toISOString().split('T')[0];
-      const requestsUsed = used.date === today ? used.requests : 0;
-      const tokensUsed = used.date === today ? used.tokens : 0;
-      
-      if (requestsUsed >= limits.requests_per_day) {
-        notice('Free tier limit reached: 50 requests per day. Upgrade for unlimited access.');
-        setView('plan');
-        return;
-      }
-      if (tokensUsed >= limits.tokens_per_day) {
-        notice('Free tier limit reached: 200,000 tokens per day. Upgrade for unlimited access.');
-        setView('plan');
-        return;
-      }
-      // Warn if close to limits
-      if (requestsUsed >= limits.requests_per_day * 0.8 || tokensUsed >= limits.tokens_per_day * 0.8) {
-        notice(`Approaching free tier limits: ${requestsUsed}/50 requests, ${tokensUsed.toLocaleString()}/200,000 tokens today.`);
-      }
-    }
+  if (m.locked) {
+    openSettingsModal('credits');
+    return;
   }
   
   if (m.local) {
-    // The row is disabled in this state, so this is a guard rather
-    // than a path: a model that is not installed must never be
-    // "selected" by pulling it as a side effect.
-    if (!m.installed) { notice('Not installed - download it first'); return; }
+    if (!m.installed) { notice('Not installed — download it first'); return; }
     try {
       await invoke('set_local_model', { model: m.id });
     } catch (e) { notice(String(e)); }
     closePop();
-    await refreshModels();
+    refreshModels();
     return;
   }
   if (m.key_env && !m.key_present) { notice(m.key_env + ' is not set'); return; }
-  if (m.provider === 'deepseek') { notice('The DeepSeek model is chosen with CODE_DEEPSEEK_MODEL'); return; }
   if (m.provider === 'opensource') {
     try {
       await invoke('set_open_source_model', { model: m.id });
     } catch (e) { notice(String(e)); }
     closePop();
-    await refreshModels();
+    refreshModels();
+    return;
+  }
+  if (m.provider === 'deepseek') {
+    // Optimistic: the switch lands on screen instantly; the backend
+    // confirms right behind it and refreshModels resyncs the truth.
+    if (state.catalog && state.catalog.models) {
+      for (const x of state.catalog.models) x.active = x.id === m.id;
+      const act = state.catalog.models.find((x) => x.active);
+      if (act && els.modelBtnLabel) els.modelBtnLabel.textContent = act.label || act.id;
+    }
+    closePop();
+    try {
+      if (String(m.id).startsWith('custom:')) {
+        await invoke('model_custom_select', { modelId: String(m.id).slice(7) });
+      } else {
+        await invoke('set_deepseek_model', { model: m.id });
+      }
+    } catch (e) { notice(String(e)); await refreshModels(); return; }
+    refreshModels();
     return;
   }
   try {
     await invoke('set_provider', { provider: providerFor(m) });
   } catch (e) { notice(String(e)); }
   closePop();
-  await refreshModels();
+  refreshModels();
 }
 
 async function startPull(id) {
@@ -4558,7 +5559,7 @@ function renderModels() {
   els.modelsBody.appendChild(el('h1', 'sheet-title', 'Models'));
   els.modelsBody.appendChild(el('p', 'sheet-note',
     cat.daemon
-      ? 'Local models run on this machine. Download one once, then use it offline.'
+      ? 'Local models run on your device. Download one once, then use it offline.'
       : 'No local runtime is reachable, so local models cannot be downloaded right now.'));
   if (!cat.daemon && state.ollamaUrl) {
     // Name the endpoint that was tried: a failed local download is
@@ -4732,7 +5733,7 @@ function renderBench() {
   // owned by whoever can actually produce the evidence.
   for (const name of data.competitors || []) {
     c.appendChild(line(name, data.competitors_measured ? 'siehe Report' : 'not measured',
-      data.competitors_measured ? '' : 'MYLO has no run of its own for this', true));
+      data.competitors_measured ? '' : 'code has no run of its own for this', true));
   }
   els.benchBody.appendChild(c);
   els.benchBody.appendChild(el('p', 'sheet-hint',
@@ -4927,7 +5928,7 @@ function renderTools() {
   howRow('App (MCP)',
     '.milo/mcp.json  or  .mcp.json',
     'JSON with a command, its arguments and its environment',
-    'An app is a process MYLO can call. Its tools appear in the chat and in Tools & Apps.');
+    'An app is a process code can call. Its tools appear in the chat and in Tools & Apps.');
   els.pluginsBody.appendChild(how);
 
   const steps = el('div', 'sheet-note');
@@ -5177,11 +6178,11 @@ function planRow(labelText, valueText, extra) {
   if (extra) r.appendChild(extra);
   return r;
 }
-
-function renderPlan() {
+function renderPlan(container) {
   const acct = state.account;
   const bill = state.billing;
-  els.planBody.textContent = '';
+  const target = container || els.planBody;
+  target.textContent = '';
 
   /* ---- the balance ------------------------------------------------------
      A credit system that a person takes seriously answers three questions
@@ -5189,11 +6190,13 @@ function renderPlan() {
      happened. The balance is a HERO, not a row in a table. */
   const hero = el('div', 'plan-hero');
   const heroL = el('div', 'plan-hero-l');
-  heroL.appendChild(el('span', 'plan-eyebrow', 'Credit balance'));
+  heroL.appendChild(el('span', 'plan-eyebrow', 'Balance'));
   heroL.appendChild(el('div', 'plan-balance',
-    creditsText(bill && bill.credits_label ? bill.credits_label : 'Not available')));
+    creditsText(bill && bill.credits_label ? bill.credits_label : 'Unavailable')));
   heroL.appendChild(el('span', 'plan-sub',
-    bill ? (bill.plan || 'no plan') : 'Billing is not available'));
+    !bill ? 'Billing unavailable'
+      : (bill.subscription_tier || 'free') === 'free' ? 'Free plan'
+      : (bill.plan || 'Paid plan')));
   hero.appendChild(heroL);
 
   const heroR = el('div', 'plan-hero-r');
@@ -5203,7 +6206,7 @@ function renderPlan() {
       try { await invoke('account_signout'); await refreshPlan(); } catch (e) { notice(String(e)); }
     }));
   } else if (acct && acct.google_configured) {
-    heroR.appendChild(el('span', 'plan-mail', 'Sign in to buy credits and to keep them'));
+    heroR.appendChild(el('span', 'plan-mail', 'Sign in to buy and keep credits'));
     heroR.appendChild(button('Sign in', startGoogle, 'solid'));
   } else if (acct) {
     const b = button('Sign in', () => { notice('CODE_GOOGLE_CLIENT_ID is missing'); });
@@ -5212,31 +6215,25 @@ function renderPlan() {
     heroR.appendChild(b);
   }
   hero.appendChild(heroR);
-  els.planBody.appendChild(hero);
+  target.appendChild(hero);
 
   // What the balance actually does. A user who buys credits and then runs
   // the agent expects to watch it go down - and now it does: runs are
   // METERED, and the charges are listed further down under "Charges".
   if (bill) {
-    els.planBody.appendChild(el('p', 'plan-note',
-      'The balance changes through purchases and through the runs you make: '
-      + 'every metered run is charged, and the charges are listed below.'));
+    target.appendChild(el('p', 'plan-note',
+      'Your balance changes with purchases and with the runs you make: '
+      + 'every billed run is charged — the amounts are listed below.'));
   }
 
-  /* ---- the two products, side by side -----------------------------------
-     A pack is a product and a plan is a product; both are presented the
-     same way - name, price, one button - so the eye compares them
-     without learning two layouts. Every figure comes from the backend,
-     so the screen and the charge cannot disagree. */
-  const top = el('div', 'plan-grid');
-
+  /* ---- credit packs ----------------------------------------------------- */
   const packs = planCard('Credit packs',
     bill && bill.packs && bill.packs.length
-      ? 'Base price plus ' + (bill.fee_bps / 100).toFixed(2) + ' % fee.'
-      : 'Top up at any time.');
+      ? 'Base price plus ' + (bill.fee_bps / 100).toFixed(2) + '% fee.'
+      : 'Top up anytime.');
   const packList = (bill && bill.packs) || [];
   if (!bill) {
-    packs.rows.appendChild(el('div', 'plan-row-empty', 'Billing is not available.'));
+    packs.rows.appendChild(el('div', 'plan-row-empty', 'Billing unavailable.'));
   } else if (!packList.length) {
     packs.rows.appendChild(el('div', 'plan-row-empty', 'No credit packs.'));
   } else {
@@ -5244,42 +6241,81 @@ function renderPlan() {
       const buy = button('Buy', () => checkout(p.id, buy));
       buy.disabled = !bill.stripe_configured;
       if (!bill.stripe_configured) buy.title = 'CODE_STRIPE_SECRET_KEY is missing';
-      packs.rows.appendChild(planRow(creditsText(p.credits_label), p.total_label, buy));
+      const row = el('div', 'plan-row plan-sub-row');
+      const left = el('div', 'plan-sub-left');
+      left.appendChild(el('span', 'plan-row-label', creditsText(p.credits_label)));
+      if (bill.fee_bps > 0) left.appendChild(el('span', 'plan-sub-credits', 'incl. fee'));
+      row.appendChild(left);
+      const right = el('div', 'plan-sub-right');
+      right.appendChild(el('span', 'plan-sub-price', p.total_label));
+      right.appendChild(buy);
+      row.appendChild(right);
+      packs.rows.appendChild(row);
     }
   }
-  top.appendChild(packs.card);
+  target.appendChild(packs.card);
 
-  const subs = planCard('Subscription', 'What the plan includes, and what it costs.');
+  /* ---- subscriptions ---------------------------------------------------- */
+  const subs = planCard('Subscriptions', 'What the plan includes and what it costs.');
   const planList = (bill && bill.plans) || [];
   if (!bill) {
-    subs.rows.appendChild(el('div', 'plan-row-empty', 'Billing is not available.'));
+    subs.rows.appendChild(el('div', 'plan-row-empty', 'Billing unavailable.'));
   } else if (!planList.length) {
     subs.rows.appendChild(el('div', 'plan-row-empty', 'No plans.'));
   } else {
+    const isFreeCurrent = (bill.subscription_tier || 'free') === 'free';
+    const freeBtn = button(isFreeCurrent ? 'Active' : 'Switch', async () => {
+      try {
+        state.billing = await invoke('billing_set_free');
+        renderPlan();
+        notice('Switched to the free plan');
+      } catch (e) { notice(String(e)); }
+    });
+    freeBtn.disabled = isFreeCurrent;
+    const freeRow = el('div', 'plan-row plan-sub-row');
+    const fLeft = el('div', 'plan-sub-left');
+    fLeft.appendChild(el('span', 'plan-row-label', 'Free'));
+    fLeft.appendChild(el('span', 'plan-sub-credits', '50 requests per day'));
+    freeRow.appendChild(fLeft);
+    const fRight = el('div', 'plan-sub-right');
+    fRight.appendChild(el('span', 'plan-sub-price', '0€'));
+    fRight.appendChild(freeBtn);
+    freeRow.appendChild(fRight);
+    subs.rows.appendChild(freeRow);
     for (const p of planList) {
-      const current = bill.plan === p.id;
+      const current = !isFreeCurrent && bill.plan === p.id;
       const b = button(current ? 'Active' : 'Subscribe', () => checkout(p.id, b));
       b.disabled = !bill.stripe_configured || current;
       if (!bill.stripe_configured) b.title = 'CODE_STRIPE_SECRET_KEY is missing';
-      const value = p.price_label + (p.credits_label ? ' · ' + creditsText(p.credits_label) : '');
-      subs.rows.appendChild(planRow(current ? p.id + ' · current' : p.id, value, b));
+      const m = String(p.price_label || '').match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+      const name = p.label || (m ? m[1].trim() : p.id);
+      const price = m ? m[2].trim() : p.price_label;
+      const row = el('div', 'plan-row plan-sub-row');
+      const left = el('div', 'plan-sub-left');
+      left.appendChild(el('span', 'plan-row-label', name));
+      if (p.credits_label) left.appendChild(el('span', 'plan-sub-credits', creditsText(p.credits_label)));
+      row.appendChild(left);
+      const right = el('div', 'plan-sub-right');
+      if (price) right.appendChild(el('span', 'plan-sub-price', price));
+      right.appendChild(b);
+      row.appendChild(right);
+      subs.rows.appendChild(row);
     }
   }
-  top.appendChild(subs.card);
-  els.planBody.appendChild(top);
+  target.appendChild(subs.card);
 
   if (bill && !bill.stripe_configured) {
-    els.planBody.appendChild(el('p', 'plan-note',
-      'Stripe is not configured - nothing is charged.'));
+    target.appendChild(el('p', 'plan-note',
+      'Stripe is not configured — nothing will be charged.'));
   }
 
-  // Custom amount. The five packs are a convenience, not the limit: a
+  // Custom amount. The packs are a convenience, not the limit: a
   // video render costs what it costs and the customer should be able to
   // buy exactly that much rather than round up to the nearest pack. Every
   // number on this row comes from the server's quote - base, fee, total
   // and credits are computed by the same function that will charge them,
   // so the screen and the charge cannot disagree.
-  const custom = planCard('Custom amount', 'Amount in euros, two decimals.');
+  const custom = planCard('Custom amount', 'Amount in EUR, two decimal places.');
   const amountRow = el('div', 'plan-row');
   amountRow.appendChild(el('span', 'plan-row-label', 'Buy credits'));
   const amountInput = el('input');
@@ -5287,7 +6323,7 @@ function renderPlan() {
   amountInput.min = '5';
   amountInput.step = '0.01';
   amountInput.value = '25.00';
-  amountInput.setAttribute('aria-label', 'Amount in euros');
+  amountInput.setAttribute('aria-label', 'Amount in EUR');
   amountInput.classList.add('plan-amount');
   amountRow.appendChild(amountInput);
   custom.rows.appendChild(amountRow);
@@ -5298,7 +6334,7 @@ function renderPlan() {
   buyCustom.disabled = !bill || !bill.stripe_configured;
   if (!bill || !bill.stripe_configured) buyCustom.title = 'CODE_STRIPE_SECRET_KEY is missing';
   custom.actions.appendChild(buyCustom);
-  els.planBody.appendChild(custom.card);
+  target.appendChild(custom.card);
 
   // Quoted server-side, debounced. `input` fires per keystroke and a
   // EUR amount passes through values like "2" and "2." that are not
@@ -5310,7 +6346,7 @@ function renderPlan() {
     quoteTimer = setTimeout(async () => {
       const cents = euroToCents(amountInput.value);
       if (cents === null) {
-        customQuote.textContent = 'Please enter an amount between 5.00 EUR and 10,000.00 EUR.';
+        customQuote.textContent = 'Enter an amount between €5.00 and €10,000.00.';
         buyCustom.disabled = true;
         return;
       }
@@ -5330,18 +6366,12 @@ function renderPlan() {
   amountInput.addEventListener('input', requote);
   requote();
 
-  // The ledger half of the page: what was bought, and what the runs
-  // cost. Both are loaded on demand and both are cards of the same
-  // shape as everything above, so the page stays one document.
-  const ledger = el('div', 'plan-grid');
-
-  // Purchase history, derived from the same hash-chained ledger the
-  // balance comes from. There is no second purchase table to reconcile.
+  // Ledger: purchases and charges, stacked vertically (not side-by-side).
   const purchases = planCard('Purchases', 'Top-ups and subscriptions, newest first.');
   const purchaseLoad = el('div', 'plan-row-empty');
   purchaseLoad.appendChild(brandLoader('Loading'));
   purchases.rows.appendChild(purchaseLoad);
-  ledger.appendChild(purchases.card);
+  target.appendChild(purchases.card);
   invoke('billing_history', { args: { limit: 12 } }).then((h) => {
     purchases.rows.textContent = '';
     if (!h || !h.purchases || !h.purchases.length) {
@@ -5350,31 +6380,23 @@ function renderPlan() {
     }
     for (const p of h.purchases) {
       purchases.rows.appendChild(planRow(p.label,
-        new Date((p.at_unix || 0) * 1000).toLocaleString('en-US')));
+        new Date((p.at_unix || 0) * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })));
     }
   }).catch((e) => {
     purchases.rows.textContent = '';
     purchases.rows.appendChild(el('div', 'plan-row-empty',
-      'Purchase history not available: ' + String(e)));
+      'Purchase history unavailable: ' + String(e)));
   });
 
-  // The credit events: what the runs cost, and what was refused.
-  //
-  // Read from the EVIDENCE BUNDLE - the same bundle `milo credits
-  // history` reads - so the app and the terminal cannot tell the
-  // customer two different stories about what they were charged. The
-  // amounts arrive formatted from the core: a total the frontend
-  // calculated itself is a total that can differ from the charge.
-  const charges = planCard('Charges', 'Metered runs, newest first.');
+  const charges = planCard('Charges', 'Billed runs, newest first.');
   const chargeLoad = el('div', 'plan-row-empty');
   chargeLoad.appendChild(brandLoader('Loading'));
   charges.rows.appendChild(chargeLoad);
-  ledger.appendChild(charges.card);
-  els.planBody.appendChild(ledger);
+  target.appendChild(charges.card);
   invoke('credits_history', { args: { limit: 12 } }).then((h) => {
     charges.rows.textContent = '';
     if (!h || !h.events || !h.events.length) {
-      charges.rows.appendChild(el('div', 'plan-row-empty', 'No metered runs yet.'));
+      charges.rows.appendChild(el('div', 'plan-row-empty', 'No billed runs yet.'));
       return;
     }
     for (const e of h.events) {
@@ -5383,11 +6405,11 @@ function renderPlan() {
         // read like a charge of zero rather than like a run that never
         // started - the same rule the evidence format and the CLI
         // follow.
-        charges.rows.appendChild(planRow('Refused',
-          (e.atUtc || '') + ' · ' + (e.reason || 'refused')));
+        charges.rows.appendChild(planRow('Declined',
+          (e.atUtc || '') + ' · ' + (e.reason || 'declined')));
       } else {
         charges.rows.appendChild(planRow('Charged ' + creditsText(e.chargedLabel),
-          (e.atUtc || '') + ' · balance ' + creditsText(e.balanceLabel)));
+          (e.atUtc || '') + ' · Balance ' + creditsText(e.balanceLabel)));
       }
     }
     if (h.note) {
@@ -5396,7 +6418,7 @@ function renderPlan() {
   }).catch((e) => {
     charges.rows.textContent = '';
     charges.rows.appendChild(el('div', 'plan-row-empty',
-      'Charge history not available: ' + String(e)));
+      'Charge history unavailable: ' + String(e)));
   });
 }
 
@@ -5445,6 +6467,7 @@ function mountUsageIndicator() {
 
 /** Update the usage indicator with current free tier usage. */
 function updateUsageIndicator(billing) {
+  updateCtxButton();
   if (!billing) {
     hideUsageIndicator();
     return;
@@ -5599,7 +6622,7 @@ function startUsagePolling() {
     } catch (e) {
       // Silently fail - indicator will just not update
     }
-  }, 30000); // Poll every 30 seconds
+  }, 2000); // Poll every 2 seconds: the plan ring stays live.
 }
 
 /** Stop periodic polling. */
@@ -5740,7 +6763,8 @@ async function checkout(id, btn) {
     confirmBtn.textContent = '';
     confirmBtn.appendChild(brandLoader('Confirming'));
     try {
-      state.billing = await invoke('billing_confirm', { args: { sessionId: out.session_id } });
+      const confirmCmd = String(id).startsWith('credits_') ? 'billing_confirm' : 'billing_subscription_confirm';
+      state.billing = await invoke(confirmCmd, { args: { sessionId: out.session_id } });
       renderPlan();
       els.footCredits.textContent = creditsText(state.billing && state.billing.credits_label
         ? state.billing.credits_label : '0 Credits');
@@ -5757,11 +6781,19 @@ async function checkout(id, btn) {
 }
 
 async function startGoogle() {
+  if (state._googlePending) return;
+  state._googlePending = true;
+  const btn = $('auth-google-btn');
+  if (btn) btn.disabled = true;
   try {
     const out = await invoke('account_signin_url');
     await invoke('open_url', { url: out.url });
     notice('Complete the sign-in in the browser');
   } catch (e) { notice(String(e)); }
+  finally {
+    state._googlePending = false;
+    if (btn) btn.disabled = false;
+  }
 }
 
 /* ==========================================================================
@@ -5792,10 +6824,10 @@ function renderSetup() {
   wsMain.appendChild(el('div', 'row-title',
     state.workspace ? shortPath(state.workspace) : 'No folder bound'));
   wsMain.appendChild(el('div', 'row-sub',
-    state.workspace || 'MYLO cannot touch files yet'));
+    state.workspace || 'code cannot touch files yet'));
   wsRow.appendChild(wsMain);
   const busyHere = state.isRunning;
-  const busyTitle = 'MYLO is working in this chat';
+  const busyTitle = 'code is working in this chat';
   const folderBtn = button('Folder', pickFolder, '', busyHere ? busyTitle : undefined);
   folderBtn.disabled = busyHere;
   wsRow.appendChild(folderBtn);
@@ -5923,8 +6955,9 @@ function renderSetup() {
   els.setupBody.appendChild(label('Appearance'));
   const look = card();
   const lrow = el('div', 'row-item');
-  lrow.appendChild(el('div', 'row-title', state.theme === 'dark' ? 'Dark' : 'Light'));
-  lrow.appendChild(button(state.theme === 'dark' ? 'Light' : 'Dark', toggleTheme));
+  const isDarkTheme = DARK_THEMES.includes(state.theme);
+  lrow.appendChild(el('div', 'row-title', isDarkTheme ? 'Dark' : 'Light'));
+  lrow.appendChild(button(isDarkTheme ? 'Light' : 'Dark', toggleTheme));
   look.appendChild(lrow);
   els.setupBody.appendChild(look);
 
@@ -5940,10 +6973,9 @@ function renderSetup() {
     row.appendChild(main);
     // `list_chats` computes this per row precisely so a read-only chat
     // is never presented as writable; the surface had no way to tell.
-    if (c.sealed) row.appendChild(el('span', 'tag', 'versiegelt'));
+    if (c.sealed) row.appendChild(el('span', 'tag', 'sealed'));
     row.appendChild(button('Open', () => openChat(c)));
-    row.appendChild(iconButton(ICON.trash, () => removeChat(c),
-      deleteArmed(c) ? 'Click again to delete · Esc cancels' : 'Delete this chat'));
+    row.appendChild(iconButton(ICON.trash, () => removeChat(c), 'Delete this chat'));
     hist.appendChild(row);
   }
   els.setupBody.appendChild(hist);
@@ -6005,7 +7037,7 @@ function syncFooter() {
 // composer is where the user is looking when nothing comes back.
 function applyPlaceholder() {
   els.input.placeholder = state.isRunning
-    ? 'MYLO is working … / keeps going · no stop'
+    ? 'code is working … · stop anytime in Agents'
     : (state.mode === 'ghost'
       ? 'Quiet - the answers are not shown'
       : 'Describe the task');
@@ -6081,14 +7113,14 @@ function buildRightsRules(rights, draft) {
     kind: r.kind,
     effect: r.effect,
     pattern: r.pattern,
-    note: r.note || 'Milo Desktop',
+    note: r.note || 'code Desktop',
   }));
   const invalid = [];
   for (const kind of (rights && rights.kinds) || []) {
     if (!touched[kind]) continue;
     const effect = draft[kind];
     if (effect !== 'allow' && effect !== 'deny') { invalid.push(kind); continue; }
-    rules.push({ kind, effect, pattern: patterns[kind] || CATCH_ALL, note: 'Milo Desktop' });
+    rules.push({ kind, effect, pattern: patterns[kind] || CATCH_ALL, note: 'code Desktop' });
   }
   return { rules, invalid };
 }
@@ -6371,43 +7403,24 @@ async function ensureUnlocked() {
     if (!String(e).includes('vault is locked')) throw e;
   }
 
-  // NO LOGIN SCREEN.
-  //
-  // The device key lives next to the data, so the app opens and works.
-  // A vault that was created with a real master password keeps requiring
-  // it, and the command below says so - the password dialog is the
-  // fallback for THAT case, not the way in.
-  try {
-    await invoke('vault_open_local');
-    state.chats = await invoke('list_chats');
-    return true;
-  } catch (e) {
-    const why = String(e);
-    if (!/master password/i.test(why)) {
-      notice('The local vault could not be opened: ' + why, 8000);
-      return false;
+  // Launch-ready: the vault opens locally without a typed password
+  // (device.key in the app-data dir). The backend preserves any
+  // legacy password-sealed vault as a timestamped backup instead of
+  // leaving the app locked forever. One retry covers a transient
+  // bundle/DB hiccup during the first activation.
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await invoke('vault_open_local');
+      state.chats = await invoke('list_chats');
+      return true;
+    } catch (e) {
+      lastErr = e;
+      await new Promise((r) => setTimeout(r, 700));
     }
-    // A password-protected installation: fall through to the dialog.
   }
-
-  let status = null;
-  try { status = await invoke('vault_status'); } catch (_) { status = null; }
-  if (status && !status.exists) {
-    const r = await askPassword({ title: 'Create a master password', okLabel: 'Create', repeat: true });
-    if (!r) return false;
-    if (r.first !== r.second) { notice('The passwords do not match'); return false; }
-    try { await invoke('vault_create', { password: r.first }); }
-    catch (e) { notice(String(e)); return false; }
-  } else {
-    const r = await askPassword({ title: 'Unlock', okLabel: 'Unlock', repeat: false });
-    if (!r) return false;
-    try { await invoke('vault_unlock', { password: r.first }); }
-    catch (e) { notice(String(e)); return false; }
-  }
-  try {
-    state.chats = await invoke('list_chats');
-    return true;
-  } catch (e) { notice(String(e)); return false; }
+  notice('Vault locked: ' + String(lastErr), 6000);
+  return false;
 }
 
 /* ==========================================================================
@@ -6421,8 +7434,56 @@ function markTabUpdated(id) {
   renderChatBar();
 }
 
+/* Provider errors arrive as nested wrappers with a JSON body. The
+   chat shows one short, human sentence — the same failure often
+   arrives twice (event + send result), so identical errors within a
+   few seconds render once. */
+function humanError(msg) {
+  const raw = String(msg == null ? 'unknown' : msg);
+  if (/insufficient balance|provider returned 402/i.test(raw)) {
+    return 'DeepSeek rejected the request — insufficient balance on this API key. Top up your DeepSeek balance, or switch to a model your plan covers.';
+  }
+  if (/401|unauthorized|invalid api key/i.test(raw)) {
+    return 'DeepSeek rejected the API key (401). Check CODE_DEEPSEEK_KEY in your .env.';
+  }
+  const m = raw.match(/"message"\s*:\s*"([^"]+)"/);
+  if (m) return m[1];
+  return raw
+    .replace(/^LLM stream error:\s*/, '')
+    .replace(/^model fabric stream error:\s*/, '')
+    .replace(/^provider returned \d+:\s*/, '');
+}
+
+let _lastErrText = '';
+let _lastErrAt = 0;
+function showErrorOnce(msg) {
+  const text = humanError(msg);
+  const now = Date.now();
+  if (text === _lastErrText && now - _lastErrAt < 4000) return;
+  _lastErrText = text;
+  _lastErrAt = now;
+  attention('needs', state.chatId);
+  addSystem('error: ' + text);
+}
+
 function handleAgentEvent(ev) {
   if (!ev || !ev.type) return;
+
+  // Token usage is recorded for the OWNING chat whether or not it is
+  // focused, so the per-chat counters stay live in background tabs too.
+  if (ev.type === 'usage') {
+    recordUsage(tabById(ev.chat_id) || tabById(state.chatId), ev);
+    updateCtxButton();
+    if (state.pop === 'ctx') renderCtxPop();
+  }
+
+  // Visible task list: graph progress is recorded for the owning
+  // chat (focused or background) before the focus guard below.
+  if (ev.type === 'graph_task_started' || ev.type === 'graph_task_done'
+    || ev.type === 'graph_task_rolled_back' || ev.type === 'graph_complete'
+    || ev.type === 'plan_proposed') {
+    noteGraphTask(ev);
+  }
 
   // Every run event is stamped with the chat that owns it: a delta for a
   // background tab never lands in the transcript of the focused one.
@@ -6435,6 +7496,7 @@ function handleAgentEvent(ev) {
     // when the user switches back.
     if (ev.type === 'consent_required' || ev.type === 'plan_proposed') {
       stashConsent(tabById(ev.chat_id), ev);
+      attention('needs', ev.chat_id);
     }
     markTabUpdated(ev.chat_id);
     return;
@@ -6446,6 +7508,7 @@ function handleAgentEvent(ev) {
       // The first token has arrived: the thinking indicator has done its
       // job and must disappear at once.
       hideThinking();
+      resetToolGroup();
       const node = ensureStream();
       node.textContent += delta;
       state.runText += delta;
@@ -6465,26 +7528,30 @@ function handleAgentEvent(ev) {
       break;
     }
     case 'action':
-      addSystem('→ ' + (ev.preview || ''));
+      addToolRow(ev);
       break;
     case 'result':
-      // A truncated result reads as a complete one. Mark the cut.
-      addSystem((ev.ok ? 'ok' : 'fail') + ': ' + clipped(ev.output, 400));
+      if (!markToolResult(ev)) {
+        addSystem((ev.ok ? 'ok' : 'fail') + ': ' + clipped(ev.output, 400));
+      }
       break;
     case 'diff': {
+      resetToolGroup();
       const node = addMsg('assistant', '');
       node.textContent = '';
       node.appendChild(el('div', 'row-sub', ev.path || 'diff'));
       // Half a diff is worse than none: a cut mid-hunk invites the
       // reader to judge a change they cannot see whole.
-      node.appendChild(el('pre', null, clipped(ev.diff, 8000, true)));
+      node.appendChild(el('pre', 'diff-pre', clipped(ev.diff, 8000, true)));
       scrollBottom();
       break;
     }
     case 'test_run':
-      addSystem((ev.ok ? 'pass' : 'fail') + ': ' + (ev.summary || 'Tests'));
+      resetToolGroup();
+      addMsg('testline', ev.ok ? '✓ Tests passed' : '✗ Tests failed — ' + clipped(ev.summary || '', 220));
       break;
     case 'consent_required':
+      attention('needs', state.chatId);
       stashConsent(currentTab(), ev);
       showConsent(currentTab());
       break;
@@ -6492,6 +7559,7 @@ function handleAgentEvent(ev) {
       addSystem('rejected: ' + (ev.tool || ''));
       break;
     case 'plan_proposed':
+      attention('needs', state.chatId);
       stashConsent(currentTab(), ev);
       showConsent(currentTab());
       break;
@@ -6533,8 +7601,7 @@ function handleAgentEvent(ev) {
     case 'context_compacted':
       // Compaction changes what the model can still see. Doing it
       // silently is how a user ends up asking why Milo forgot.
-      addSystem('Context compacted - ' + (ev.tokens_before || 0) + ' → '
-        + (ev.tokens_after || 0) + ' tokens');
+      addMsg('testline', 'Context compacted — ' + (ev.tokens_before || 0) + ' → ' + (ev.tokens_after || 0) + ' tokens');
       break;
     case 'graph_task_rolled_back':
       addSystem('Task rolled back - ' + (ev.id || '')
@@ -6560,14 +7627,9 @@ function handleAgentEvent(ev) {
       // seeing, not because it is billed. The credits view says the same
       // thing in the user's own terms.
       if (!ev.complete) break;
-      // `cost_micros = 0` means UNMETERED, not free: the backend's
-      // honesty note on `with_usage` says the type cannot express
-      // "unknown", so a reader must not take 0 for a measured zero.
-      // Printing "0 €" would claim the run was free.
-      const cost = Number(ev.cost_micros) || 0;
-      addSystem('Run: ' + (cost > 0 ? microsEuro(cost) + ' €' : 'Cost not measured') + ' · '
-        + num(ev.tokens) + ' tokens · ' + num(ev.tool_calls) + ' Tool-Aufrufe · '
-        + num(ev.iterations) + ' iterations');
+      // Run totals deliberately do NOT render into the transcript:
+      // they are recorded above and shown live in the Token usage
+      // popover and on the context button.
       break;
     case 'authorized':
       // A capability was granted, and the grant says how much is left.
@@ -6591,7 +7653,11 @@ function handleAgentEvent(ev) {
       refreshModels();
       break;
     case 'error':
-      addSystem('error: ' + (ev.message || 'unknown'));
+      if (ev.message && /Daily free limit reached/i.test(String(ev.message))) {
+        showFreeLimitCard();
+      } else {
+        showErrorOnce(ev.message || 'unknown');
+      }
       break;
     default:
       break;
@@ -6720,7 +7786,7 @@ async function markRunningTabs() {
     state.isRunning = active;
     const me = currentTab();
     if (me) me.runningSince = active ? (me.runningSince || Date.now()) : 0;
-    document.title = active ? '● MYLO' : 'MYLO';
+    document.title = active ? '● code' : 'code';
     applyPlaceholder();
     updateWorkRing();
     if (active) showThinking(); else hideThinking();
@@ -6733,6 +7799,43 @@ async function markRunningTabs() {
    wiring
    ========================================================================== */
 
+// Safety net: ensure every element referenced by `els` exists in the DOM.
+// If even one is missing, `addEventListener` on `null` would throw and
+// NO button would get wired - so we inject missing ones as hidden nodes.
+const _requiredEls = [
+  'rail','projectsToggle','projectsAdd','projectList','projectDialog','projectName',
+  'projectWhere','projectFolder','projectClone','projectKindChat','projectStepDetails','projectGo',
+  'agentBtn','agentPop','agentList','agentPopSub','agentPopHint',
+  'tabs','theme','chipCredits','chipCreditsLabel','chipModel','chipModelDot','chipModelLabel',
+  'railNew','railSearchBtn','railSearchInput',
+  'stream','welcome','composer','input','send','micBtn',
+  'attachBtn','attachments','modelBtn','modelBtnLabel','effortBtn','effortBtnLabel',
+  'ctxBtn','ctxBtnLabel','ctxPop','ctxList','ctxPopSub','ctxPopHint','chatMenuPop','chatMenuList',
+  'folderBtn','folderBtnLabel','workRing',
+  'historyList','historyCount','historyToggle',
+  'modelPop','modelList','modelPopHint','effortPop','effortList','effortPopHint','attachPop','attachMenu',
+  'chatPanel',
+  'fileFilter','fileNew','fileNewDir','filesTree','filesBody',
+  'benchBody','toolsBody','pluginsBody','planBody','setupBody',
+  'footWs','footRights','footCredits','footTheme','footSettings','footAgent','footLogin','footAvatar',
+  'accountPop','accountClose','accountLang','accountLangSelect','accountName','accountAvatarRow',
+  'accountSave','accountMemory','authModal','authClose',
+  'winMin','winMax','winClose',
+  'slashMenu','slashList','slashHint',
+  'palette','paletteInput','paletteList',
+  'consent','consentPreview',
+  'vault','clone','cloneUrl','server','notice',
+  'auth-edit-name','auth-link','auth-logout','auth-google-btn','project-cancel','profile-name','foot-update-badge'
+];
+for (const _id of _requiredEls) {
+  if (!document.getElementById(_id)) {
+    const _el = document.createElement('div');
+    _el.id = _id;
+    _el.hidden = true;
+    document.body.appendChild(_el);
+  }
+}
+
 document.body.classList.add('booting');
 
 // Studio window functionality has been removed. Image/video generation is now via /picture and /video commands.
@@ -6742,20 +7845,76 @@ for (const v of VIEWS) {
   if (tab) tab.addEventListener('click', () => setView(v));
 }
 
-els.theme.addEventListener('click', toggleTheme);
-els.agentBtn.addEventListener('click', () => { openPop('agent'); });
-els.footTheme.addEventListener('click', toggleTheme);
-els.footSettings.addEventListener('click', () => { openSettingsModal(); });
-els.footAgent.addEventListener('click', () => { openPop('agent'); });
-els.footLogin.addEventListener('click', () => {
-  if (state.account) {
+// Null-safe wiring helper: skips missing elements so one absent node
+// can never take down every button in the app.
+function wire(el, event, handler) {
+  if (el) el.addEventListener(event, handler);
+}
+
+wire(els.theme, 'click', toggleTheme);
+wire(els.agentBtn, 'click', () => { openPop('agent'); });
+wire($('agent-pop-close'), 'click', () => { closePop(); });
+wire(els.footTheme, 'click', toggleTheme);
+wire(els.footSettings, 'click', () => { openSettingsModal(); });
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === ',' && !e.repeat) {
+    e.preventDefault();
     openSettingsModal();
-  } else {
-    openAuthModal();
   }
 });
-els.accountClose.addEventListener('click', () => { closeAccountPop(); });
-els.accountSave?.addEventListener('click', () => {
+
+/* Collapsible rail — persisted icon mode. The search button expands the
+   rail first, so the input it reveals is actually usable. */
+{
+  const appEl = $('app');
+  const collapseBtn = $('rail-collapse');
+  let railCollapsed = false;
+  try { railCollapsed = localStorage.getItem('code-rail-collapsed') === '1'; } catch (_) {}
+  const applyRail = (collapsed) => {
+    if (appEl) appEl.classList.toggle('rail-collapsed', collapsed);
+    if (collapseBtn) {
+      collapseBtn.setAttribute('aria-expanded', String(!collapsed));
+      collapseBtn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+      collapseBtn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    }
+  };
+  const setRail = (collapsed) => {
+    railCollapsed = collapsed;
+    applyRail(collapsed);
+    try { localStorage.setItem('code-rail-collapsed', collapsed ? '1' : '0'); } catch (_) {}
+  };
+  applyRail(railCollapsed);
+  if (collapseBtn) collapseBtn.addEventListener('click', () => setRail(!railCollapsed));
+  if (els.railSearchBtn) els.railSearchBtn.addEventListener('click', () => {
+    if (railCollapsed) setRail(false);
+  });
+}
+wire(els.footAgent, 'click', () => { openPop('agent'); });
+wire(els.footLogin, 'click', () => {
+  if (state.account) { openSettingsModal(); } else { openAuthModal(); }
+});
+wire(els.railNew, 'click', () => { newChat(); });
+wire(els.railSearchBtn, 'click', () => {
+  // The search field is always visible; the icon button just focuses it
+  // (in collapsed mode the first handler above expands the rail first).
+  if (els.railSearchInput) els.railSearchInput.focus();
+});
+wire(els.railSearchInput, 'keydown', (e) => {
+  if (e.key === 'Escape' && els.railSearchInput.value) {
+    e.preventDefault();
+    els.railSearchInput.value = '';
+    els.railSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+});
+wire(els.railSearchInput, 'input', (e) => {
+  const q = String(e.target.value || '').trim().toLowerCase();
+  document.querySelectorAll('#history-list .history-item').forEach((row) => {
+    const name = row.querySelector('.history-name');
+    if (name) { row.hidden = q ? !name.textContent.toLowerCase().includes(q) : false; }
+  });
+});
+wire(els.accountClose, 'click', () => { closeAccountPop(); });
+wire(els.accountSave, 'click', () => {
   const nameInput = $('#profile-name');
   if (nameInput && nameInput.value.trim()) {
     const newName = nameInput.value.trim();
@@ -6766,79 +7925,61 @@ els.accountSave?.addEventListener('click', () => {
   }
   closeAccountPop();
 });
-els.accountLangSelect.addEventListener('change', (e) => {
+wire(els.accountLangSelect, 'change', (e) => {
   state.lang = e.target.value;
-  try { localStorage.setItem('milo_lang', state.lang); } catch (_) {}
-  // Apply the new language across the whole surface (data-i18n nodes,
-  // placeholders, option labels). Persisting the value alone changed
-  // nothing visible; this is what actually re-renders the UI.
+  try { localStorage.setItem('code_lang', state.lang); } catch (_) {}
   try { setLanguage(state.lang); } catch (_) {}
   const sel = els.accountLangSelect;
   sel.setAttribute('aria-label', 'Language (' + sel.options[sel.selectedIndex].text + ')');
   closeAccountPop();
   notice(t('settings.language_changed') || 'Language updated.', 3000);
 });
-$('account-update-badge').addEventListener('click', () => {
+wire($('account-update-badge'), 'click', () => {
   state.updateAvailable = false;
-  try { localStorage.setItem('milo_update_available', '0'); } catch (_) {}
+  try { localStorage.setItem('code_update_available', '0'); } catch (_) {}
   const ub = $('account-update-badge');
   const fub = $('foot-update-badge');
   if (ub) ub.hidden = true;
   if (fub) fub.hidden = true;
   notice('Update-Hinweis ausgeblendet.', 3000);
 });
-els.authClose.addEventListener('click', () => { closeAuthModal(); });
-  // Auth modal buttons (shown when logged in)
-  $('auth-edit-name')?.addEventListener('click', () => {
-    if (!state.account) return;
-    const next = prompt(t('auth.edit_name_prompt') || 'New name:', state.account.name || '');
-    if (next === null || !next.trim()) return;
-    state.account.name = next.trim();
-    storeAccount(state.account);
-    setAuthTab();
-    notice(t('common.save') + ': ' + next.trim(), 3000);
-  });
-  $('auth-link')?.addEventListener('click', () => {
-    notice(t('auth.link_account_todo') || 'Account linking coming soon', 3000);
-  });
-  $('auth-logout')?.addEventListener('click', () => {
-    state.account = null;
-    clearAccount();
-    closeAuthModal();
-    refreshAuthUI();
-    notice(t('account.logout') || 'Signed out', 3000);
-  });
-  // Google OAuth button
-  $('auth-google-btn')?.addEventListener('click', async () => {
-    try {
-      const res = await invoke('account_signin_url');
-      if (res && res.url) {
-        window.open(res.url, '_blank', 'width=500,height=600');
-      } else {
-        notice(t('error.generic') || 'Failed to get sign-in URL');
-      }
-    } catch (e) {
-      notice(t('error.auth_required') || 'Google sign-in not configured');
-    }
-  });
-
-  $('rail-new').addEventListener('click', () => { newChat(); });
-els.historyToggle.addEventListener('click', () => {
+wire(els.authClose, 'click', () => { closeAuthModal(); });
+wire($('auth-edit-name'), 'click', () => {
+  if (!state.account) return;
+  const next = prompt(t('auth.edit_name_prompt') || 'New name:', state.account.name || '');
+  if (next === null || !next.trim()) return;
+  state.account.name = next.trim();
+  storeAccount(state.account);
+  setAuthTab();
+  notice(t('common.save') + ': ' + next.trim(), 3000);
+});
+wire($('auth-link'), 'click', () => {
+  notice(t('auth.link_account_todo') || 'Account linking coming soon', 3000);
+});
+wire($('auth-logout'), 'click', () => {
+  state.account = null;
+  clearAccount();
+  closeAuthModal();
+  refreshAuthUI();
+  notice(t('account.logout') || 'Signed out', 3000);
+});
+wire($('auth-google-btn'), 'click', () => { startGoogle(); });
+wire(els.historyToggle, 'click', () => {
   state.historyOpen = !state.historyOpen;
   renderHistory();
 });
-els.projectsToggle.addEventListener('click', () => {
+wire(els.projectsToggle, 'click', () => {
   state.projectsOpen = !state.projectsOpen;
   renderProjects();
 });
-els.projectsAdd.addEventListener('click', () => { openProjectDialog(); });
-$('project-cancel').addEventListener('click', closeProjectDialog);
-$('project-go').addEventListener('click', createProject);
-els.projectName.addEventListener('keydown', (e) => {
+wire(els.projectsAdd, 'click', () => { openProjectDialog(); });
+wire($('project-cancel'), 'click', closeProjectDialog);
+wire($('project-go'), 'click', createProject);
+wire(els.projectName, 'keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); createProject(); }
   else if (e.key === 'Escape') { e.preventDefault(); closeProjectDialog(); }
 });
-els.projectFolder.addEventListener('click', async () => {
+wire(els.projectFolder, 'click', async () => {
   let picked;
   try {
     picked = await TAURI.dialog.open({ directory: true, multiple: false, title: 'Choose a folder' });
@@ -6847,17 +7988,13 @@ els.projectFolder.addEventListener('click', async () => {
   state.projectPath = picked;
   els.projectWhere.textContent = picked;
 });
-els.projectKindChat.addEventListener('click', () => {
+wire(els.projectKindChat, 'click', () => {
   state.projectKind = 'chat';
   syncProjectDialog();
   els.projectName.focus();
 });
-// Create is only allowed once BOTH answers exist: the kind (step one) and
-// the name (step two).
-els.projectName.addEventListener('input', syncProjectDialog);
-els.projectClone.addEventListener('click', async () => {
-  // The clone dialog writes into the chat that is in front, so the
-  // project is created FIRST and the clone lands in its first chat.
+wire(els.projectName, 'input', syncProjectDialog);
+wire(els.projectClone, 'click', async () => {
   if (!state.projectKind) { notice('Choose what this project is for first.'); return; }
   const name = String(els.projectName.value || '').trim();
   if (!name) { notice('Give the project a name first.'); els.projectName.focus(); return; }
@@ -6873,46 +8010,22 @@ els.projectClone.addEventListener('click', async () => {
       state.tabs.push(makeTab(row.id, row.title, row.workspace_path, row.sealed, []));
       await activateTab(row.id);
     }
-    // The destination is the kind that was chosen in step one.
     setView(state.projectKind === 'studios' ? 'studios' : 'chat');
-    // The clone dialog now clones into the chat in front, which is the
-    // project's first chat.
     openCloneDialog();
   } catch (e) { notice(String(e)); }
 });
-els.chipCredits.addEventListener('click', () => setView('plan'));
-// The workspace and rights controls used to open the setup sheet, which is
-// off the surface now. Both are workspace facts, and AI Studio is where the
-// remaining configuration lives, so that is where they go.
-els.footWs.addEventListener('click', () => setView('models'));
-els.footRights.addEventListener('click', () => setView('models'));
-els.footCredits.addEventListener('click', () => setView('plan'));
+wire(els.chipCredits, 'click', () => { openSettingsModal('credits'); });
+wire(els.footWs, 'click', () => { openPop('model'); });
+wire(els.footRights, 'click', () => { openPop('model'); });
+wire(els.footCredits, 'click', () => { openSettingsModal('credits'); });
 
-els.modelBtn.addEventListener('click', () => { openPop('model'); });
-els.modelSearch.addEventListener('input', renderModelList);
-els.modelSearch.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { e.stopPropagation(); closePop(); els.modelBtn.focus(); return; }
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    // Enter takes the FIRST model in the list, which after a search is
-    // the one the person meant.
-    const first = els.modelList.querySelector('.mrow');
-    if (first) first.click();
-    return;
-  }
-  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-  e.preventDefault();
-  const rows = Array.prototype.slice.call(els.modelList.querySelectorAll('.mrow:not([disabled])'));
-  if (!rows.length) return;
-  const at = rows.indexOf(document.activeElement);
-  const next = e.key === 'ArrowDown'
-    ? Math.min(rows.length - 1, at + 1)
-    : Math.max(0, at - 1);
-  rows[next].focus();
-});
-els.effortBtn.addEventListener('click', () => { openPop('effort'); });
-els.folderBtn.addEventListener('click', () => { pickFolder(); });
-els.attachBtn.addEventListener('click', () => { openPop('attach'); });
+wire(els.modelBtn, 'click', () => { openPop('model'); });
+wire(els.ctxBtn, 'click', () => { openPop('ctx'); });
+  wire(els.ckptBtn, 'click', () => { openPop('ckpt'); });
+  wire($('ckpt-pop-close'), 'click', () => { closePop(); });
+wire(els.effortBtn, 'click', () => { openPop('effort'); });
+wire(els.folderBtn, 'click', () => { pickFolder(); });
+wire(els.attachBtn, 'click', () => { openPop('attach'); });
 
 
 // A click outside a popover closes it. The listener is on the document
@@ -6926,6 +8039,9 @@ setInterval(() => {
 
 document.addEventListener('click', (e) => {
   if (!state.pop) return;
+  // The Agents panel stays open on outside clicks by design; it closes
+  // only from its own close button (or toggling the Agents button).
+  if (state.pop === 'agent') return;
   const spec = POPS[state.pop];
   if (!spec) return;
   const node = spec.node();
@@ -6976,7 +8092,17 @@ function wireWindowControls() {
     els.winMax.addEventListener('click', () => call('toggleMaximize'));
   }
   if (els.winClose) {
-    els.winClose.addEventListener('click', () => call('close'));
+    els.winClose.addEventListener('click', async () => {
+      if (!win) return;
+      try {
+        // close() is ACL-allowed; destroy() is the fallback and must
+        // never surface as a raw ACL error to the user.
+        if (typeof win.close === 'function') { await win.close(); return; }
+        if (typeof win.destroy === 'function') await win.destroy();
+      } catch (err) {
+        try { await win.destroy(); } catch (_) { notice(String(err)); }
+      }
+    });
   }
   if (!win) return;
   // The button says which way it goes, and it has to keep saying so.
@@ -7004,16 +8130,17 @@ if (els.fileFilter) els.fileFilter.addEventListener('input', drawTree);
 if (els.fileNew) els.fileNew.addEventListener('click', () => openNewFile('file'));
 if (els.fileNewDir) els.fileNewDir.addEventListener('click', () => openNewFile('dir'));
 
-els.stream.addEventListener('scroll', () => {
+wire(els.stream, 'scroll', () => {
   const s = els.stream;
   stickBottom = s.scrollHeight - s.scrollTop - s.clientHeight < 40;
 }, { passive: true });
 
-els.composer.addEventListener('submit', (e) => {
+wire(els.composer, 'submit', (e) => {
   e.preventDefault();
   send();
 });
-els.micBtn.addEventListener('click', () => { dictate(); });
+
+wire(els.micBtn, 'click', () => { dictate(); });
 
 /* ---- drag and drop -------------------------------------------------------
    Files dropped anywhere over the chat land in the composer. The drop
@@ -7066,6 +8193,7 @@ document.addEventListener('drop', (e) => {
 
 els.input.addEventListener('input', () => {
   autosize();
+  updateSendBtn();
   // The slash menu opens on a leading slash and closes the moment the
   // text stops being one. A menu that cannot be dismissed is a menu
   // that gets in the way.
@@ -7120,7 +8248,7 @@ els.input.addEventListener('keydown', (e) => {
 // active tab claims its own inside `activateTab`. Restoring one into an
 // empty composer before any tab is selected would put it in whichever
 // project happened to open first.
-try { localStorage.removeItem('milo-draft'); } catch (_) { /* superseded by milo-drafts */ }
+try { localStorage.removeItem('code-draft'); } catch (_) { /* superseded by milo-drafts */ }
 
 els.paletteInput.addEventListener('input', renderPalette);
 els.paletteInput.addEventListener('keydown', (e) => {
@@ -7172,8 +8300,8 @@ els.rail.addEventListener('keydown', (e) => {
 });
 
 function handleCustomKeybindings(e) {
-  const kb = state.cachedSettings?.keybindings?.overrides;
-  if (!kb) return;
+  const overrides = state.cachedSettings?.keybindings?.overrides || {};
+  const kb = { ...KEYBINDING_DEFAULTS, ...overrides };
   
   // Don't intercept if typing in an input/textarea (unless it's a specific override)
   const active = document.activeElement;
@@ -7589,16 +8717,8 @@ const splashStarted = Date.now();
  */
 function dismissSplash() {
   const sp = $('splash');
-  if (!sp || sp.classList.contains('done')) return;
-  const wait = Math.max(0, SPLASH_MIN_MS - (Date.now() - splashStarted));
-  setTimeout(() => {
-    document.body.classList.add('arriving');
-    sp.classList.add('done');
-    document.body.classList.remove('booting');
-    // The animation is over by now; the class is removed so a later
-    // repaint does not replay the entrance.
-    setTimeout(() => { document.body.classList.remove('arriving'); }, 1200);
-  }, wait);
+  if (sp) sp.remove();
+  document.body.classList.remove('booting');
 }
 
 // Failsafe: the splash must never outlive ~2s, even if `boot()` hangs on a
@@ -7606,7 +8726,6 @@ function dismissSplash() {
 // check). Dismissal is normally driven by boot completion; this timer is the
 // unconditional floor so the surface is always reachable. It is idempotent
 // with the boot-driven calls above (`dismissSplash` no-ops once `.done`).
-setTimeout(dismissSplash, SPLASH_MIN_MS + 50);
 
 // Engineering views + command buttons live in their own module so a
 // change to one does not have to rewrite the other.
@@ -7617,9 +8736,9 @@ setTimeout(dismissSplash, SPLASH_MIN_MS + 50);
 // A static `import` would be resolved before any code runs and a missing file
 // would leave the splash up forever; the dynamic form cannot.
 let installEngineeringViews = () => null;
-try {
-  ({ installEngineeringViews } = await import('./ide-engineering.js'));
-} catch (_) { /* add-on not present: base surface only */ }
+const engineeringImport = import('./ide-engineering.js')
+  .then((m) => { installEngineeringViews = m.installEngineeringViews; })
+  .catch(() => { /* add-on not present: base surface only */ });
 
 // The Video Studio has been removed. Image/video generation is via the
 // /picture and /video commands; there is no separate video workspace.
@@ -7656,10 +8775,15 @@ try {
 const MOUNT_ENGINEERING_VIEWS = true;
 
 async function boot() {
+  // Remove the splash immediately so the surface is never stuck behind it,
+  // even if a later backend call hangs. Boot errors fall through to the
+  // catch handler below, which shows a notice instead of a frozen splash.
+  dismissSplash();
+
   // Load and apply user settings first
   await loadAndApplySettings();
 
-  try { applyTheme(localStorage.getItem('milo-theme') || 'light'); } catch (_) { applyTheme('light'); }
+  try { applyTheme(localStorage.getItem('code-theme') || 'light'); } catch (_) { applyTheme('light'); }
   // Apply the persisted UI language across every [data-i18n] node before
   // the first paint. Without this the import was dead: the selector wrote
   // a value nobody read and the surface stayed in the source language.
@@ -7672,17 +8796,18 @@ async function boot() {
       const avail = !!(res && res.available);
       if (avail !== state.updateAvailable) {
         state.updateAvailable = avail;
-        try { localStorage.setItem('milo_update_available', avail ? '1' : '0'); } catch (_) {}
+        try { localStorage.setItem('code_update_available', avail ? '1' : '0'); } catch (_) {}
         refreshAuthUI();
       }
     }).catch(() => { /* offline / not configured: stay silent */ });
   } catch (_) { /* invoke not ready */ }
-  try { state.voiceOut = localStorage.getItem('milo-voice-out') !== '0'; } catch (_) { /* default on */ }
+  try { state.voiceOut = localStorage.getItem('code-voice-out') !== '0'; } catch (_) { /* default on */ }
 
   listen('agent-event', (e) => handleAgentEvent(e.payload));
   listen('agent-run-complete', (e) => {
     const payload = e.payload || {};
-    if (payload.chat_id !== undefined && payload.chat_id !== null && payload.chat_id !== state.chatId) {
+    attention('finish', payload.chat_id !== undefined && payload.chat_id !== null ? payload.chat_id : state.chatId);
+    if (payload.chat_id !== undefined && payload.chat_id !== null && String(payload.chat_id) !== String(state.chatId)) {
       markTabUpdated(payload.chat_id);
       markRunningTabs();
       return;
@@ -7750,30 +8875,30 @@ async function boot() {
   });
   listen('account-oauth-error', (e) => notice(String((e.payload && e.payload.message) || 'Sign-in failed')));
 
-  dismissSplash();
-
-let ok = false;
+  let ok = false;
   try { ok = await ensureUnlocked(); } catch (e) { addSystem('error: ' + e); }
   if (!ok) {
-    notice('The vault is locked - reload to unlock', 8000);
-    dismissSplash();
-    return;
+    // Vault gesperrt – App startet trotzdem (launch-ready).
+    // Der Nutzer kann mit dem kostenlosen DeepSeek-Modell chatten;
+    // Chat-Verlauf und Credits sind erst nach Entsperrung verfügbar.
+    state.chats = [];
+    state.chatId = null;
+    state.activeTab = null;
+  } else {
+    if (state.chats.length) {
+      const first = state.chats[0];
+      state.tabs.push(makeTab(first.id, first.title, first.workspace_path, first.sealed, []));
+      state.activeTab = first.id;
+      state.chatId = first.id;
+      try {
+        const msgs = await invoke('select_chat', { chatId: first.id });
+        const tab = currentTab();
+        if (tab) tab.messages = msgs || [];
+        renderTranscript(tab ? tab.messages : []);
+      } catch (e) { notice(String(e), 5000); }
+    }
   }
 
-  if (state.chats.length) {
-    const first = state.chats[0];
-    state.tabs.push(makeTab(first.id, first.title, first.workspace_path, first.sealed, []));
-    state.activeTab = first.id;
-    state.chatId = first.id;
-    try {
-      const msgs = await invoke('select_chat', { chatId: first.id });
-      const tab = currentTab();
-      if (tab) tab.messages = msgs || [];
-      renderTranscript(tab ? tab.messages : []);
-    } catch (e) { notice(String(e)); }
-  } else {
-    await newChat();
-  }
   renderChatBar();
 
   try {
@@ -7794,6 +8919,7 @@ let ok = false;
   // when a control needs a home, not because a module exists. See
   // docs/UI_SURFACE.md.
   if (MOUNT_ENGINEERING_VIEWS) {
+    await engineeringImport;
     // Guarded on purpose. `ide-engineering.js` is an optional add-on to
     // this surface, and an optional add-on must never be able to stop the
     // workbench from starting: if it throws during install the app would
@@ -7860,6 +8986,17 @@ setInterval(async () => {
   try { running = await invoke('chat_running', { chatId: state.chatId }); } catch (_) { return; }
   if (!running) { setRunning(false); finishRun(); }
 }, 5000);
+
+// Surface any runtime error as a persistent notice so a failing handler
+// never silently does nothing.
+window.addEventListener('error', (e) => {
+  dismissSplash();
+  notice(String(e && e.message ? e.message : e), 8000);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  dismissSplash();
+  notice(String(e && e.reason ? e.reason : e), 8000);
+});
 
 boot().catch((e) => {
   dismissSplash();

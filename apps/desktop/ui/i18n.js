@@ -17,7 +17,7 @@
 
      // Chat view
      "chat.welcome_title": "What should code build?",
-     "chat.welcome_sub": "Pick a folder, choose a model, and describe the task. Everything stays on this machine.",
+     "chat.welcome_sub": "Pick a folder, choose a model, and describe the task.",
      "chat.placeholder": "Describe the task",
      "chat.send": "Send",
      "chat.dictate": "Dictate",

@@ -18,7 +18,7 @@ tauri-build = { version = "2", features = [] }
 # this crate - only prose in `main.rs` - and does not compile, so requesting
 # it here would add its errors to the product's build and nothing else.
 # `code_studios` stays on disk behind its own feature in `code-core`.
-code-core = { path = "../../../crates/core" }
+code-core = { path = "../../../crates/core", features = ["mod-agent_md"] }
 
 # `protocol-asset` is REQUIRED, not optional.
 #
@@ -38,6 +38,7 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-process = "2"
+tauri-plugin-notification = "2"
 
 serde.workspace = true
 serde_json.workspace = true

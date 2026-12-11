@@ -1324,6 +1324,7 @@ pub fn from_agent_event(ev: &AgentEvent) -> Option<TimelineEventKind> {
             input_tokens,
             output_tokens,
             complete,
+            ..
         } if *complete => Some(TimelineEventKind::Custom {
             label: "usage".into(),
             // Input/output split is shown because that is what the

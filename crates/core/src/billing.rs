@@ -631,7 +631,36 @@ pub struct CreditReservation {
     pub at_unix: i64,
 }
 
-/// Free tier usage tracking (daily reset).
+/// Today's date in Europe/Berlin (YYYY-MM-DD): CET (UTC+1) in
+/// winter, CEST (UTC+2) from the last Sunday of March 01:00 UTC to
+/// the last Sunday of October 01:00 UTC. The free-tier window is
+/// the Berlin calendar day, so the allowance resets at 00:00 German
+/// time regardless of the machine's configured timezone.
+fn berlin_today() -> String {
+    use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+    let now = Utc::now();
+    let year = now.year();
+    let last_sunday_1am_utc = |month: u32| -> NaiveDateTime {
+        let (next_year, next_month) = if month == 12 {
+            (year + 1, 1)
+        } else {
+            (year, month + 1)
+        };
+        let first_next = NaiveDate::from_ymd_opt(next_year, next_month, 1).unwrap();
+        let last = first_next.pred_opt().unwrap();
+        let since_sunday = last.weekday().num_days_from_sunday() as i64;
+        (last - chrono::Duration::days(since_sunday))
+            .and_time(NaiveTime::parse_from_str("01:00:00", "%H:%M:%S").unwrap())
+    };
+    let now_naive = now.naive_utc();
+    let in_dst = now_naive >= last_sunday_1am_utc(3) && now_naive < last_sunday_1am_utc(10);
+    let offset_hours = if in_dst { 2 } else { 1 };
+    (now + chrono::Duration::hours(offset_hours))
+        .format("%Y-%m-%d")
+        .to_string()
+}
+
+/// Free tier usage tracking (daily reset, Europe/Berlin calendar day).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FreeTierUsage {
     pub date: String, // YYYY-MM-DD
@@ -642,7 +671,7 @@ pub struct FreeTierUsage {
 impl Default for FreeTierUsage {
     fn default() -> Self {
         Self {
-            date: chrono::Utc::now().format("%Y-%m-%d").to_string(),
+            date: berlin_today(),
             requests: 0,
             tokens: 0,
         }
@@ -650,9 +679,9 @@ impl Default for FreeTierUsage {
 }
 
 impl FreeTierUsage {
-    /// Reset if date has changed (new day).
+    /// Reset if the Berlin calendar date has changed (new day).
     pub fn maybe_reset(&mut self) {
-        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let today = berlin_today();
         if self.date != today {
             self.date = today;
             self.requests = 0;
@@ -860,7 +889,7 @@ pub struct BillingCycleInfo {
 
 #[derive(Debug, thiserror::Error)]
 pub enum BillingError {
-    #[error("billing is not configured (set CODE_STRIPE_SECRET_KEY and CODE_STRIPE_PRICE_<PLAN>)")]
+    #[error("billing is not configured (set CODE_STRIPE_SECRET_KEY)")]
     NotConfigured,
     #[error("unknown plan: {0}")]
     UnknownPlan(String),

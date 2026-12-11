@@ -2136,7 +2136,7 @@ impl Transaction {
         if let Some(report) = recover_once(&root).await {
             if !report.entries_conflicted.is_empty() {
                 warnings.push(format!(
-                    "recovery found {} file(s) changed outside Milo and left them untouched",
+                    "recovery found {} file(s) changed outside code and left them untouched",
                     report.entries_conflicted.len()
                 ));
             }

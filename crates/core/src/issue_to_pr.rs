@@ -788,7 +788,7 @@ impl Default for IssueToPrConfig {
             budget: AutonomyBudget::standard(),
             flow_timeout_secs: DEFAULT_FLOW_TIMEOUT_SECS,
             pr_labels: Vec::new(),
-            author_name: "Milo".into(),
+            author_name: "code".into(),
             author_email: "milo@local".into(),
             include_criteria: true,
             require_mission_gate: false,
@@ -2228,7 +2228,7 @@ fn build_pr_payload(
     }
 
     body.push_str("---\n");
-    body.push_str("_Opened by Milo._\n");
+    body.push_str("_Opened by code._\n");
 
     (title, truncate_utf8(&body, MAX_PR_BODY_LEN))
 }

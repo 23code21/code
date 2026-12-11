@@ -143,10 +143,23 @@ pub async fn save_credentials(dir: &Path, creds: &LocalCredentials) -> Result<()
 pub struct GoogleConfig {
     pub client_id: String,
     pub redirect_port: u16,
+    /// Explicit redirect URI registered in the Google console
+    /// (`CODE_GOOGLE_REDIRECT_URI`). When set, consent lands there
+    /// instead of the loopback capture — e.g. the
+    /// `code-regalyon.pages.dev` pass-through, which redirects back
+    /// to the loopback listener with code+state attached. The token
+    /// exchange sends the identical URI, as Google requires.
+    pub redirect_uri_override: Option<String>,
 }
 
 impl GoogleConfig {
     pub fn redirect_uri(&self) -> String {
+        if let Some(uri) = &self.redirect_uri_override {
+            let uri = uri.trim();
+            if !uri.is_empty() {
+                return uri.to_string();
+            }
+        }
         format!("http://127.0.0.1:{}/callback", self.redirect_port)
     }
 }
@@ -163,9 +176,16 @@ pub fn google_config() -> Option<GoogleConfig> {
         .ok()
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(17123);
+    let redirect_uri_override = std::env::var("CODE_GOOGLE_REDIRECT_URI")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| {
+            v.len() <= 512 && (v.starts_with("https://") || v.starts_with("http://"))
+        });
     Some(GoogleConfig {
         client_id: id,
         redirect_port: port,
+        redirect_uri_override,
     })
 }
 
@@ -497,6 +517,7 @@ mod tests {
         let cfg = GoogleConfig {
             client_id: "cid".into(),
             redirect_port: 17123,
+            redirect_uri_override: None,
         };
         let u = google_auth_url(&cfg, "s");
         assert!(u.starts_with(GOOGLE_AUTH_URL));

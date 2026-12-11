@@ -348,6 +348,11 @@ pub struct CacheStats {
     /// persisted payloads parseable.
     #[serde(default)]
     pub output_tokens: u64,
+    /// Reasoning tokens reported inside the completion count.
+    /// Displayed separately; `output_tokens` still carries the
+    /// billed sum (output + reasoning) for pricing.
+    #[serde(default)]
+    pub reasoning_tokens: u64,
 }
 
 impl CacheStats {
@@ -1225,11 +1230,15 @@ pub fn standard_tools() -> Vec<serde_json::Value> {
 fn build_standard_tools() -> Vec<serde_json::Value> {
     use serde_json::json;
 
-    let str_param = |_name: &str, desc: &str, required: bool| -> serde_json::Value {
+    let str_param = |_name: &str, desc: &str, _required: bool| -> serde_json::Value {
+        // NOTE: no per-property "required" key. Required-ness lives in
+        // the parameters-level `required` array (written by hand per
+        // tool below). A bool there is invalid JSON Schema, and
+        // Ollama's strict Go decoder rejects the whole request with
+        // HTTP 400 (`cannot unmarshal bool into ... []string`).
         json!({
             "type": "string",
             "description": desc,
-            "required": required,
         })
     };
 
@@ -2006,6 +2015,7 @@ async fn stream_fabric(
                     miss_tokens: usage.input_tokens.saturating_sub(usage.cached_input_tokens),
                     write_tokens: usage.cache_write_tokens,
                     output_tokens: usage.output_tokens.saturating_add(usage.reasoning_tokens),
+                    reasoning_tokens: usage.reasoning_tokens,
                 };
                 cache_reported = true;
                 if tx
@@ -2283,6 +2293,32 @@ fn build_mock_tool_requests(calls: Vec<(String, String)>) -> Vec<ToolCallRequest
 // OLLAMA STREAM
 // ============================================================================
 
+/// Strip invalid `"required": <bool>` entries anywhere inside tool
+/// schemas before sending them to Ollama. `required` is only valid
+/// as a string array (at the parameters level); a boolean inside a
+/// property schema makes Ollama's decoder reject the whole request
+/// with HTTP 400. Standard tools no longer emit this — MCP servers
+/// still can, so the transport guards itself.
+fn sanitize_ollama_tool_schemas(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(map) => {
+            let invalid_required = matches!(map.get("required"), Some(serde_json::Value::Bool(_)));
+            if invalid_required {
+                map.remove("required");
+            }
+            for value in map.values_mut() {
+                sanitize_ollama_tool_schemas(value);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                sanitize_ollama_tool_schemas(item);
+            }
+        }
+        _ => {}
+    }
+}
+
 async fn stream_ollama(
     base_url: &str,
     model: &str,
@@ -2293,6 +2329,15 @@ async fn stream_ollama(
     opts: StreamOptions,
 ) -> Result<()> {
     use serde_json::json;
+
+    let mut tools = tools;
+    {
+        let mut wrapped = serde_json::Value::Array(std::mem::take(&mut tools));
+        sanitize_ollama_tool_schemas(&mut wrapped);
+        if let serde_json::Value::Array(items) = wrapped {
+            tools = items;
+        }
+    }
 
     let url = format!("{}/api/chat", base_url.trim_end_matches('/'));
     check_network_policy(&opts, &url)?;
@@ -2402,6 +2447,16 @@ async fn stream_ollama(
     if let Some(calls) = std::mem::take(&mut acc).finish() {
         let _ = tx.send(ChatChunk::tool_calls(calls)).await;
     }
+    if saw.prompt_eval_count > 0 || saw.eval_count > 0 {
+        let cache = CacheStats {
+            hit_tokens: 0,
+            miss_tokens: saw.prompt_eval_count,
+            write_tokens: 0,
+            output_tokens: saw.eval_count,
+            reasoning_tokens: 0,
+        };
+        let _ = tx.send(ChatChunk::default().with_cache(cache)).await;
+    }
     let _ = tx.send(ChatChunk::done()).await;
 
     // A model that thought and never answered is a DIFFERENT fault from a
@@ -2423,6 +2478,10 @@ struct OllamaSaw {
     content: bool,
     /// The model produced thinking (a reasoning model).
     thinking: bool,
+    /// `prompt_eval_count` from the final chunk (input tokens).
+    prompt_eval_count: u64,
+    /// `eval_count` from the final chunk (output tokens).
+    eval_count: u64,
 }
 
 async fn handle_ollama_event(
@@ -2458,6 +2517,12 @@ async fn handle_ollama_event(
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false)
     {
+        if let Some(n) = v.get("prompt_eval_count").and_then(|x| x.as_u64()) {
+            saw.prompt_eval_count = n;
+        }
+        if let Some(n) = v.get("eval_count").and_then(|x| x.as_u64()) {
+            saw.eval_count = n;
+        }
         if let Some(calls) = std::mem::take(acc).finish() {
             let _ = tx.send(ChatChunk::tool_calls(calls)).await;
         }
@@ -2736,6 +2801,7 @@ async fn handle_openai_event(
                 miss_tokens: miss,
                 write_tokens: write,
                 output_tokens: output,
+                reasoning_tokens: 0,
             });
         }
     }
@@ -3151,6 +3217,7 @@ mod tests {
             miss_tokens: 1,
             write_tokens: 0,
             output_tokens: 0,
+            reasoning_tokens: 0,
         };
         assert!((c.hit_ratio() - 0.75).abs() < 1e-9);
     }
@@ -3164,6 +3231,7 @@ mod tests {
             miss_tokens: 40,
             write_tokens: 10,
             output_tokens: 7,
+            reasoning_tokens: 0,
         };
         assert_eq!(c.billed_input_tokens(), 50);
         assert_eq!(c.output_tokens, 7);
@@ -3179,6 +3247,7 @@ mod tests {
             miss_tokens: 0,
             write_tokens: 5,
             output_tokens: 0,
+            reasoning_tokens: 0,
         };
         assert_eq!(c.hit_ratio(), 0.0);
         assert!(!c.is_empty());

@@ -696,6 +696,12 @@ pub enum AgentEvent {
         input_tokens: u64,
         /// Completion tokens; `0` = provider reported none.
         output_tokens: u64,
+        /// Reasoning tokens inside the completion count.
+        reasoning_tokens: u64,
+        /// Prompt tokens served from the provider cache.
+        cached_input_tokens: u64,
+        /// Prompt-cache write tokens as reported by the provider.
+        cache_write_tokens: u64,
         /// True only on the terminal snapshot (run finished, aborted,
         /// or capped). Consumers use it to replace the displayed
         /// counters exactly once.
@@ -1453,6 +1459,15 @@ pub struct AgentUsage {
     /// Completion (output) tokens. `0` when the provider reports no
     /// usage block (unknown, not free).
     pub output_tokens: u64,
+    /// Reasoning tokens inside the completion count, as reported.
+    #[serde(default)]
+    pub reasoning_tokens: u64,
+    /// Prompt tokens served from the provider cache.
+    #[serde(default)]
+    pub cached_input_tokens: u64,
+    /// Prompt-cache write tokens as reported by the provider.
+    #[serde(default)]
+    pub cache_write_tokens: u64,
 }
 
 impl Agent {
@@ -2274,6 +2289,13 @@ impl Agent {
         // the function can return `Err` instead of `Ok(())` on
         // every failure path.
         let mut run_error: Option<anyhow::Error> = None;
+        // Hard self-verification gate state: the outcome of the most
+        // recent auto_test run in this run, and how many times the
+        // gate has already pushed back. Set only where auto_test
+        // actually executed (after writes); reset when a later
+        // auto_test passes.
+        let mut last_auto_test: Option<(bool, String)> = None;
+        let mut verify_pushbacks: usize = 0;
 
         'outer: loop {
             iteration += 1;
@@ -2297,6 +2319,9 @@ impl Agent {
                         iterations: snapshot.iterations,
                         input_tokens: snapshot.input_tokens,
                         output_tokens: snapshot.output_tokens,
+                        reasoning_tokens: snapshot.reasoning_tokens,
+                        cached_input_tokens: snapshot.cached_input_tokens,
+                        cache_write_tokens: snapshot.cache_write_tokens,
                         complete: true,
                     })
                     .await;
@@ -2322,6 +2347,9 @@ impl Agent {
                         iterations: snapshot.iterations,
                         input_tokens: snapshot.input_tokens,
                         output_tokens: snapshot.output_tokens,
+                        reasoning_tokens: snapshot.reasoning_tokens,
+                        cached_input_tokens: snapshot.cached_input_tokens,
+                        cache_write_tokens: snapshot.cache_write_tokens,
                         complete: true,
                     })
                     .await;
@@ -2377,6 +2405,9 @@ impl Agent {
                             iterations: snapshot.iterations,
                             input_tokens: snapshot.input_tokens,
                             output_tokens: snapshot.output_tokens,
+                        reasoning_tokens: snapshot.reasoning_tokens,
+                        cached_input_tokens: snapshot.cached_input_tokens,
+                        cache_write_tokens: snapshot.cache_write_tokens,
                             complete: true,
                         })
                         .await;
@@ -2492,6 +2523,9 @@ impl Agent {
                         let mut u = self.usage.lock().await;
                         u.input_tokens = u.input_tokens.saturating_add(billed_input);
                         u.output_tokens = u.output_tokens.saturating_add(output);
+                        u.reasoning_tokens = u.reasoning_tokens.saturating_add(cache.reasoning_tokens);
+                        u.cached_input_tokens = u.cached_input_tokens.saturating_add(cache.hit_tokens);
+                        u.cache_write_tokens = u.cache_write_tokens.saturating_add(cache.write_tokens);
                         u.tokens = u.tokens.saturating_add(billed_input).saturating_add(output);
                         u.cost_micros = u.cost_micros.saturating_add(cost);
                     }
@@ -2712,9 +2746,26 @@ impl Agent {
                     iterations: snapshot.iterations,
                     input_tokens: snapshot.input_tokens,
                     output_tokens: snapshot.output_tokens,
+                        reasoning_tokens: snapshot.reasoning_tokens,
+                        cached_input_tokens: snapshot.cached_input_tokens,
+                        cache_write_tokens: snapshot.cache_write_tokens,
                     complete: pending_tools.is_empty(),
                 })
                 .await;
+            // Hard self-verification gate: a run whose last automatic
+            // test failed may not finish on a text-only turn. Push the
+            // failure back (bounded) so the model fixes it or states
+            // plainly that it cannot. `continue` re-enters the loop;
+            // the iteration guard still bounds the whole run.
+            if pending_tools.is_empty() && self.auto_test && verify_pushbacks < 2 {
+                if let Some((false, failed_out)) = &last_auto_test {
+                    verify_pushbacks += 1;
+                    messages.push(Message::user(format!(
+                        "<verification_gate>\nYour last automatic test run FAILED. You cannot finish yet: fix the failure, let the tests run again, and only finish once they pass. If the failure is unrelated to your changes or you cannot fix it, your final message must say exactly that.\n\n{failed_out}\n</verification_gate>"
+                    )));
+                    continue;
+                }
+            }
             if pending_tools.is_empty() {
                 let _ = event_tx
                     .send(AgentEvent::Done {
@@ -3571,6 +3622,10 @@ impl Agent {
                             );
                         }
                         let test_out = classified.wrapped;
+                        last_auto_test = Some((tr.ok, truncate(&tr.output, 1500)));
+                        if tr.ok {
+                            verify_pushbacks = 0;
+                        }
                         messages.push(Message::user(format!(
                             "<auto_test ok=\"{}\">\n{test_out}\n</auto_test>",
                             tr.ok
@@ -3583,6 +3638,7 @@ impl Agent {
                                 summary: format!("test runner error: {e}"),
                             })
                             .await;
+                        last_auto_test = Some((false, format!("test runner error: {e}")));
                     }
                 }
             }
@@ -4199,7 +4255,7 @@ fn partition_parallel(tasks: &[String], state: &GraphState) -> Vec<Vec<TaskNode>
 }
 
 fn default_system_prompt() -> String {
-    r#"You are Milo — a senior software engineer. You plan silently, act precisely, and never guess.
+    r#"You are code — a senior software engineer. You plan silently, act precisely, and never guess.
 
 Rules:
 1. Think inside <thinking>...</thinking>. Keep it short. No filler.
@@ -4776,7 +4832,7 @@ mod tests {
     #[test]
     fn default_system_prompt_is_not_empty() {
         let s = default_system_prompt();
-        assert!(s.contains("Milo"));
+        assert!(s.contains("code"));
     }
 
     #[test]
@@ -5328,6 +5384,7 @@ mod tests {
                 input_tokens,
                 output_tokens,
                 complete: c,
+                ..
             } = &ev
             {
                 all.push(*iterations);

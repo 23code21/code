@@ -14,11 +14,13 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-maximized",
     "core:window:allow-close",
+    "core:window:allow-destroy",
     "core:webview:allow-create-webview-window",
     "core:event:default",
     "opener:default",
     "dialog:default",
     "dialog:allow-open",
-    "process:default"
+    "process:default",
+    "notification:default"
   ]
 }

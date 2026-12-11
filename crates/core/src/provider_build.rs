@@ -517,6 +517,21 @@ pub fn build_provider_with(choice: ProviderChoice, env: &dyn EnvSource) -> Resul
             let key = require_key(env, "CODE_DEEPSEEK_KEY")?;
             let model = optional(env, "CODE_DEEPSEEK_MODEL")
                 .unwrap_or_else(|| crate::llm::DEFAULT_DEEPSEEK_MODEL.to_string());
+            // Launch-ready: an env model id the registry does not know
+            // (e.g. a dated catalog label like deepseek-v4-flash-1017)
+            // must not build ZERO adapters and lock the whole app —
+            // fall back to the flagship descriptor instead.
+            let model = if crate::model_fabric::ModelRegistry::builtin()
+                .get(&ModelId::new(&model))
+                .is_some()
+            {
+                model
+            } else {
+                tracing::warn!(
+                    "CODE_DEEPSEEK_MODEL '{model}' is not in the model registry; using deepseek-v4-flash"
+                );
+                "deepseek-v4-flash".to_string()
+            };
 
             let mut keys = keys_with_custom(CanonicalKeys::new()
                 .with_deepseek_key(&key)

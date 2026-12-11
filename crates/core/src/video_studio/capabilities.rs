@@ -1527,7 +1527,7 @@ fn the_price_lookup_adapter_matches_the_identity_adapter() {
     assert_eq!(
         configured_model_id(),
         MODEL_ID_ECO,
-        "Milo ships configured on the economy tier"
+        "code ships configured on the economy tier"
     );
 }
 

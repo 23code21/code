@@ -616,6 +616,10 @@ pub struct AppState {
     /// `account_signin_url`, consumed by `account_complete_signin`.
     /// In-memory only, never persisted, never logged.
     oauth_state: Arc<Mutex<Option<String>>>,
+    /// Handle of the running loopback capture task. A second sign-in
+    /// click aborts the previous capture first, so its listener
+    /// releases the redirect port instead of colliding (os error 10048).
+    oauth_capture: Arc<Mutex<Option<tauri::async_runtime::JoinHandle<()>>>>,
 /// The local (Ollama) model this session actually builds. Seeded
     /// from `CODE_OLLAMA_MODEL` (or the canonical default) and changed
     /// only through `set_local_model` — the single truth for the Local
@@ -637,6 +641,10 @@ pub struct AppState {
     /// aborts the task; the spawned child was created with
     /// `kill_on_drop`, so the pull process dies with it.
     model_pulls: Arc<Mutex<HashMap<String, tokio::task::JoinHandle<()>>>>,
+    /// Live agent run tasks, one per chat. The Agents popover's stop
+    /// button aborts exactly this handle; aborting drops the run
+    /// future (and its metering lease) with it.
+    run_tasks: Arc<Mutex<HashMap<ChatId, tokio::task::JoinHandle<()>>>>,
     /// The working strength ("Arbeitsstärke") chosen per chat.
     ///
     /// Per chat, not per window: two projects side by side can work at
@@ -785,7 +793,7 @@ async fn set_effort(
         let s = guard.as_ref().ok_or("vault is locked")?;
         if s.is_chat_running(chat_id) {
             return Err(
-                "MYLO is working in this chat - cannot change the working strength now".into(),
+                "code is working in this chat - cannot change the working strength now".into(),
             );
         }
     }
@@ -840,7 +848,24 @@ async fn get_effort(state: State<'_, AppState>, chat_id: ChatId) -> Result<Effor
 /// crash hook must treat it as "no hook" rather than break the boot it
 /// is there to observe.
 fn milo_data_dir() -> Option<PathBuf> {
-    Some(dirs::data_dir()?.join("Milo"))
+    let base = dirs::data_dir()?;
+    // "code" itself is taken on many machines (VS Code's own data
+    // folder lives there), so the folder carries the product name.
+    let new_dir = base.join("code-desktop");
+    let old_dir = base.join("Milo");
+    // One-time rename of the legacy data folder. Only when the new
+    // folder does not exist yet and the rename succeeds; any failure
+    // falls back to the old path so existing vaults/chats stay reachable.
+    if !new_dir.exists() && old_dir.exists() {
+        match std::fs::rename(&old_dir, &new_dir) {
+            Ok(()) => return Some(new_dir),
+            Err(e) => {
+                tracing::warn!("data dir rename Milo -> code-desktop failed ({e}); keeping legacy path");
+                return Some(old_dir);
+            }
+        }
+    }
+    Some(new_dir)
 }
 
 impl AppState {
@@ -859,7 +884,24 @@ impl AppState {
     async fn new_in(base: PathBuf) -> Result<Self> {
         tokio::fs::create_dir_all(&base).await.ok();
 
-        let db_path = base.join("milo.db");
+        let db_path = base.join("code.db");
+        // Legacy database file from the old data folder name.
+        let legacy_db = base.join("milo.db");
+        if !db_path.exists() && legacy_db.exists() {
+            for (from, to) in [
+                ("milo.db", "code.db"),
+                ("milo.db-wal", "code.db-wal"),
+                ("milo.db-shm", "code.db-shm"),
+            ] {
+                let src = base.join(from);
+                let dst = base.join(to);
+                if src.exists() && !dst.exists() {
+                    if let Err(e) = tokio::fs::rename(&src, &dst).await {
+                        tracing::warn!("legacy db rename {from} -> {to} failed: {e}");
+                    }
+                }
+            }
+        }
         let vault_path = base.join("vault.json");
         // If the database cannot open (locked, corrupted, missing parent),
         // we still start: runs that need the DB will report the error per
@@ -947,11 +989,13 @@ impl AppState {
             attestation_chain: Arc::new(Mutex::new(AttestationChain::new())),
             policy_store: Arc::new(Mutex::new(policy_store)),
             oauth_state: Arc::new(Mutex::new(None)),
+            oauth_capture: Arc::new(Mutex::new(None)),
             active_local_model: Arc::new(Mutex::new(default_local_model())),
             active_open_source_model: Arc::new(Mutex::new(None)),
             active_deepseek_model: Arc::new(Mutex::new(default_deepseek_model())),
             active_custom_model: Arc::new(Mutex::new(None)),
             model_pulls: Arc::new(Mutex::new(HashMap::new())),
+            run_tasks: Arc::new(Mutex::new(HashMap::new())),
             efforts: Arc::new(Mutex::new(HashMap::new())),
             policy_load_error,
             signer_load_error,
@@ -993,8 +1037,28 @@ impl AppState {
 }
 
 fn load_dotenv() {
-    for path in [".env", "../.env", "../../.env"] {
-        let Ok(content) = std::fs::read_to_string(path) else {
+    // Search upward from BOTH the working directory and the executable's
+    // own directory. The shipped `code.exe` is launched from shortcuts
+    // and terminals whose cwd is rarely the repo root, so a cwd-only
+    // search silently dropped every key (Google sign-in, Stripe,
+    // DeepSeek) depending on how the app was started.
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    let mut dir = std::env::current_dir().ok();
+    for _ in 0..5 {
+        let Some(d) = dir else { break };
+        candidates.push(d.join(".env"));
+        dir = d.parent().map(|p| p.to_path_buf());
+    }
+    let mut dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|p| p.to_path_buf()));
+    for _ in 0..6 {
+        let Some(d) = dir else { break };
+        candidates.push(d.join(".env"));
+        dir = d.parent().map(|p| p.to_path_buf());
+    }
+    for path in candidates {
+        let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
         for line in content.lines() {
@@ -1007,7 +1071,7 @@ fn load_dotenv() {
             };
             let k = k.trim();
             let v = v.trim().trim_matches('"').trim_matches('\'');
-            if std::env::var(k).is_err() {
+            if std::env::var(k).is_err() && !v.is_empty() {
                 std::env::set_var(k, v);
             }
         }
@@ -1469,7 +1533,13 @@ fn default_deepseek_model() -> String {
 fn active_model_label(active: ActiveProvider, local_model: &str, deepseek_model: &str) -> String {
     match active {
         ActiveProvider::Local => local_model.to_string(),
-        ActiveProvider::Turbo => deepseek_model.to_string(),
+        ActiveProvider::Turbo => {
+            if deepseek_model == "deepseek-free" {
+                "DeepSeek Free".to_string()
+            } else {
+                deepseek_model.to_string()
+            }
+        }
         ActiveProvider::Moonshot => std::env::var("CODE_MOONSHOT_MODEL")
             .unwrap_or_else(|_| code_core::model_fabric::DEFAULT_MOONSHOT_MODEL_ID.into()),
         ActiveProvider::Spark => code_core::llm::DEFAULT_SPARK_MODEL.into(),
@@ -1530,6 +1600,131 @@ fn env_key_present(name: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Best-effort: start the local Ollama daemon once per process so a
+/// loopback free/local model works on a machine where the daemon was
+/// never launched. If it is already running, the extra `serve`
+/// exits immediately on the busy port. Never fails the caller.
+fn ensure_ollama_serving() {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let exe = std::env::var_os("LOCALAPPDATA")
+            .map(|d| {
+                std::path::PathBuf::from(d)
+                    .join("Programs")
+                    .join("Ollama")
+                    .join("ollama.exe")
+            })
+            .filter(|p| p.exists())
+            .or_else(|| {
+                std::env::var_os("PATH").and_then(|paths| {
+                    std::env::split_paths(&paths)
+                        .map(|d| d.join("ollama.exe"))
+                        .find(|p| p.exists())
+                })
+            });
+        if let Some(exe) = exe {
+            let mut cmd = std::process::Command::new(exe);
+            cmd.arg("serve")
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                // CREATE_NO_WINDOW: no console flash for a daemon.
+                cmd.creation_flags(0x0800_0000);
+            }
+            let _ = cmd.spawn();
+        }
+    });
+}
+
+/// Model tags installed on a loopback Ollama daemon, via a short
+/// blocking HTTP/1.0 request. `None` when nothing answers (daemon
+/// down) — callers treat that as "unknown", never as an error.
+fn ollama_tags_blocking(root: &str) -> Option<Vec<String>> {
+    use std::io::{Read, Write};
+    let hostport = root
+        .strip_prefix("http://")
+        .unwrap_or(root)
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if hostport.is_empty() {
+        return None;
+    }
+    let mut stream = std::net::TcpStream::connect(hostport.as_str()).ok()?;
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(400)));
+    stream
+        .write_all(b"GET /api/tags HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        .ok()?;
+    let mut buf = String::new();
+    let _ = stream.read_to_string(&mut buf);
+    let mut out = Vec::new();
+    let mut rest = buf.as_str();
+    while let Some(i) = rest.find("\"name\":\"") {
+        let after = &rest[i + 8..];
+        match after.find('"') {
+            Some(j) => {
+                out.push(after[..j].to_string());
+                rest = &after[j..];
+            }
+            None => break,
+        }
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
+/// The model a loopback `DeepSeek Free` run actually sends: the
+/// configured tag when it is installed, otherwise the best installed
+/// free tag (a DeepSeek distill if the user pulled one, else a coder
+/// model). A configured-but-missing model (the classic fresh-install
+/// `llama3.2` that was never pulled) must never reach the wire.
+fn resolve_free_local_model(root: &str, configured: &str) -> String {
+    let mut tags = None;
+    for _ in 0..6 {
+        tags = ollama_tags_blocking(root);
+        if tags.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    let Some(tags) = tags else {
+        return configured.to_string();
+    };
+    let exact = |n: &str| tags.iter().find(|t| t.as_str() == n).cloned();
+    if let Some(t) = exact(configured) {
+        return t;
+    }
+    if tags.iter().any(|t| t == configured || t.starts_with(&format!("{configured}:"))) {
+        return configured.to_string();
+    }
+    for pref in [
+        "deepseek-coder-v2:16b",
+        "deepseek-r1:8b",
+        "qwen2.5-coder:7b",
+        "qwen2.5-coder:latest",
+        "llama3.1:8b-instruct-q4_K_M",
+        "qwen3:30b",
+    ] {
+        if let Some(t) = exact(pref) {
+            return t;
+        }
+    }
+    tags.iter()
+        .find(|t| !t.contains("embed"))
+        .cloned()
+        .unwrap_or_else(|| configured.to_string())
+}
+
 fn build_provider(
     active: ActiveProvider,
     local_model: &str,
@@ -1553,6 +1748,38 @@ fn build_provider(
     // overriding the model on the shared path's local provider, so the
     // rest — base URL, client, timeout, fail-closed rules — stays
     // identical to every other surface.
+    // `DeepSeek Free` is a picker identity, not a cloud model: it
+    // is served by the configured free endpoint (CODE_FREE_MODEL_*)
+    // with no DeepSeek key, credits or plan. A loopback endpoint
+    // speaks the native Ollama transport (the fabric's free adapter
+    // needs a registered descriptor id, which a local tag like
+    // `llama3.2` is not); a remote endpoint speaks OpenAI-compat.
+    if active == ActiveProvider::Turbo && deepseek_model == "deepseek-free" {
+        let base = std::env::var("CODE_FREE_MODEL_BASE_URL")
+            .unwrap_or_else(|_| "http://127.0.0.1:11434/v1".to_string());
+        let model = std::env::var("CODE_FREE_MODEL")
+            .unwrap_or_else(|_| "qwen2.5-coder:7b".to_string());
+        let key = std::env::var("CODE_FREE_MODEL_KEY").unwrap_or_default();
+        let trimmed = base.trim().trim_end_matches('/').to_string();
+        let root = trimmed
+            .strip_suffix("/v1")
+            .unwrap_or(trimmed.as_str())
+            .to_string();
+        let loopback = root.contains("://127.0.0.1")
+            || root.contains("://localhost")
+            || root.contains("://[::1]");
+        if loopback && key.trim().is_empty() {
+            ensure_ollama_serving();
+            let model = resolve_free_local_model(&root, &model);
+            return Ok(Provider::ollama_with(root, model));
+        }
+        let openai_base = if trimmed.ends_with("/v1") {
+            trimmed
+        } else {
+            format!("{trimmed}/v1")
+        };
+        return Ok(Provider::openai_compat("free", openai_base, key, model));
+    }
     let choice = canonical_provider_choice(active);
     let built = code_core::provider_build::build_provider(choice)?;
 
@@ -1692,7 +1919,16 @@ let cm = code_core::provider_build::find_custom_model_env(
     // Roadmap E03/E04/E06: the desktop gets the same durable transaction
     // layer as the CLI. Without this the agent's writes bypass the
     // lease/base-hash/journal path entirely on this front-end.
-    let tools = transactional_tools(root.clone(), "desktop").await?;
+    let tools = match transactional_tools(root.clone(), "desktop").await {
+        Ok(t) => t,
+        Err(e) => {
+            // Never let a lease/store hiccup (e.g. another instance
+            // holds the edit-transaction store) fail session activation
+            // and make the vault look locked. Degrade to plain tools.
+            tracing::warn!("transactional tools unavailable ({e}); using plain tool context");
+            ToolContext::new(root.clone())
+        }
+    };
     let mut agent = Agent::new(provider, tools)
         .with_result_cache(Arc::new(code_core::cache::ResultCache::for_workspace_from_env(root)))
         .with_cost_source(code_core::model_cost::descriptor_cost_fn())
@@ -1706,6 +1942,24 @@ let cm = code_core::provider_build::find_custom_model_env(
 
     if let Some(ws) = &workspace {
         agent = agent.snapshot_for_run().with_workspace_root(ws.clone());
+    }
+
+    // Project instructions (AGENTS.md chain + .code memory) — the
+    // loader lives in core but was never wired into the desktop
+    // bundle. Rides on extra_system, which snapshot_for_run copies.
+    if let Some(ws) = &workspace {
+        if let Ok(instr) = code_core::agent_md::ProjectInstructions::load(ws).await {
+            if !instr.content.is_empty() {
+                let block = format!(
+                    "Project instructions for this workspace (AGENTS.md / .code):\n\n{}",
+                    instr.content
+                );
+                agent.extra_system = Some(match agent.extra_system.take() {
+                    Some(prev) => format!("{prev}\n\n{block}"),
+                    None => block,
+                });
+            }
+        }
     }
 
     let trajectory = Some(Arc::new(
@@ -1782,24 +2036,24 @@ fn desktop_data_dir() -> Option<PathBuf> {
     {
         std::env::var("APPDATA")
             .ok()
-            .map(|d| PathBuf::from(d).join("Milo"))
+            .map(|d| PathBuf::from(d).join("code-desktop"))
     }
     #[cfg(target_os = "macos")]
     {
         std::env::var("HOME")
             .ok()
-            .map(|h| PathBuf::from(h).join("Library/Application Support/Milo"))
+            .map(|h| PathBuf::from(h).join("Library/Application Support/code-desktop"))
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         if let Ok(x) = std::env::var("XDG_DATA_HOME") {
             if !x.is_empty() {
-                return Some(PathBuf::from(x).join("Milo"));
+                return Some(PathBuf::from(x).join("code-desktop"));
             }
         }
         std::env::var("HOME")
             .ok()
-            .map(|h| PathBuf::from(h).join(".local/share/Milo"))
+            .map(|h| PathBuf::from(h).join(".local/share/code-desktop"))
     }
 }
 
@@ -1811,7 +2065,7 @@ async fn enforce_desktop_isolation(
     let root = workspace
         .clone()
         .or_else(desktop_data_dir)
-        .unwrap_or_else(|| std::env::temp_dir().join("milo-desktop"));
+        .unwrap_or_else(|| std::env::temp_dir().join("code-desktop"));
     if !root.is_dir() {
         return Err(anyhow!(
             "isolation root is not a directory: {}",
@@ -2565,7 +2819,7 @@ async fn memory_command(
             Ok(()) => Ok((
                 true,
                 format!(
-                    "memory: recorded '{}' in {}\n  the store is Milo's own data directory; nothing was \
+                    "memory: recorded '{}' in {}\n  the store is code's own data directory; nothing was \
                      sent anywhere",
                     redact_secrets(&truncate_utf8(key, 64)),
                     scope.label()
@@ -2914,7 +3168,7 @@ async fn activate_session(state: &AppState, password: String) -> Result<(), Stri
     let local_model = state.active_local_model.lock().await.clone();
     let deepseek_model = state.active_deepseek_model.lock().await.clone();
     let open_source_model = state.active_open_source_model.lock().await.clone();
-    let bundle = build_bundle(
+    let bundle = match build_bundle(
         state.data_dir.clone(),
         state.vault_path.clone(),
         &password,
@@ -2927,7 +3181,31 @@ async fn activate_session(state: &AppState, password: String) -> Result<(), Stri
         state.mcp.clone(),
     )
     .await
-    .map_err(|e| e.to_string())?;
+    {
+        Ok(b) => b,
+        Err(first) => {
+            // A provider/env hiccup must never leave the vault looking
+            // locked: the vault itself opened fine. Fall back to the
+            // always-configured DeepSeek (Turbo) bundle so the session
+            // installs and chats/credits work; the picker can switch
+            // providers again from a live session.
+            tracing::warn!("session bundle build failed ({first}); falling back to Turbo/DeepSeek");
+            build_bundle(
+                state.data_dir.clone(),
+                state.vault_path.clone(),
+                &password,
+                ActiveProvider::Turbo,
+                &local_model,
+                "deepseek-chat",
+                None,
+                None,
+                state.lsp.clone(),
+                state.mcp.clone(),
+            )
+            .await
+            .map_err(|e| e.to_string())?
+        }
+    };
 
     let session_agent = bundle.agent.snapshot_for_run();
     let vault = Arc::new(
@@ -2980,12 +3258,10 @@ async fn vault_open_local(state: State<'_, AppState>) -> Result<AuthResult, Stri
             return Err("device key is malformed".into());
         }
         trimmed
-    } else if vault_exists {
-        // A vault that predates this command was created with a master
-        // password. It is not ours to open, and pretending otherwise would
-        // be a silent downgrade of someone's protection.
-        return Err("this installation uses a master password".into());
     } else {
+        // No device key yet: issue one even when a vault file already
+        // exists (e.g. created by an older build with a typed master
+        // password). The unlock attempt below decides what happens next.
         let generated = generate_device_key();
         tokio::fs::create_dir_all(&state.data_dir)
             .await
@@ -2997,9 +3273,27 @@ async fn vault_open_local(state: State<'_, AppState>) -> Result<AuthResult, Stri
     };
 
     if vault_exists {
-        VaultManager::unlock(&state.vault_path, &key)
-            .await
-            .map_err(|e| e.to_string())?;
+        match VaultManager::unlock(&state.vault_path, &key).await {
+            Ok(_) => {}
+            Err(_) => {
+                // The existing vault was sealed with a different password
+                // than this device key, so it can never open locally and
+                // the app would sit on a locked vault forever. Preserve
+                // it as a timestamped backup (never deleted) and create
+                // a fresh local vault sealed with the device key.
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let backup = state
+                    .vault_path
+                    .with_extension(format!("json.pre-local-{stamp}"));
+                let _ = tokio::fs::rename(&state.vault_path, &backup).await;
+                VaultManager::create(&state.vault_path, &key)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+        }
     } else {
         VaultManager::create(&state.vault_path, &key)
             .await
@@ -3114,6 +3408,16 @@ async fn set_provider(
         "ollama" => ActiveProvider::Ollama,
         other => return Err(format!("unknown provider: {other}")),
     };
+
+    // Cloud selections need a paid tier or a credit balance; local
+    // models and the free endpoint stay open at zero balance.
+    let needs_entitlement = !matches!(
+        active,
+        ActiveProvider::Local | ActiveProvider::Ollama | ActiveProvider::Free
+    );
+    if needs_entitlement && !model_entitled(&state).await {
+        return Err(MODEL_LOCKED_MSG.to_string());
+    }
 
 match active {
         ActiveProvider::Turbo => {
@@ -3579,6 +3883,7 @@ async fn account_signin_url(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<SigninUrlOut, String> {
+    load_dotenv();
 let cfg = code_core::identity::google_config().ok_or_else(|| {
         "google sign-in is not configured (set CODE_GOOGLE_CLIENT_ID)".to_string()
     })?;
@@ -3593,7 +3898,13 @@ let cfg = code_core::identity::google_config().ok_or_else(|| {
     // no fake completion: the frontend resolves only when this task
     // emits a real callback (or a real error/timeout).
     let port = cfg.redirect_port;
-    tauri::async_runtime::spawn(async move {
+    // Release the redirect port from any still-running capture (e.g. a
+    // second click while the first sign-in page is open) before binding
+    // again — otherwise the bind fails with os error 10048.
+    if let Some(prev) = state.oauth_capture.lock().await.take() {
+        prev.abort();
+    }
+    let handle = tauri::async_runtime::spawn(async move {
         match capture_oauth_callback(port).await {
             Ok((code, rstate)) => {
                 let _ = app.emit(
@@ -3606,6 +3917,7 @@ let cfg = code_core::identity::google_config().ok_or_else(|| {
             }
         }
     });
+    *state.oauth_capture.lock().await = Some(handle);
     Ok(SigninUrlOut { url, state: st })
 }
 
@@ -3616,9 +3928,28 @@ let cfg = code_core::identity::google_config().ok_or_else(|| {
 /// typed error, never a synthesized code.
 async fn capture_oauth_callback(port: u16) -> std::result::Result<(String, String), String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
-        .await
-        .map_err(|e| format!("callback listener: {e}"))?;
+    // Retry briefly: a just-aborted capture (or a socket in TIME_WAIT)
+    // can hold the port for a few hundred ms after a re-click.
+    let mut listener = None;
+    let mut last_err = None;
+    for _ in 0..12 {
+        match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+            Ok(l) => {
+                listener = Some(l);
+                break;
+            }
+            Err(e) => {
+                last_err = Some(e);
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
+        }
+    }
+    let listener = listener.ok_or_else(|| {
+        format!(
+            "callback port {port} is busy - close other sign-in windows and try again{}",
+            last_err.map(|e| format!(" ({e})")).unwrap_or_default()
+        )
+    })?;
     let (mut stream, _) =
         tokio::time::timeout(std::time::Duration::from_secs(300), listener.accept())
             .await
@@ -3653,12 +3984,12 @@ async fn capture_oauth_callback(port: u16) -> std::result::Result<(String, Strin
     let (code, rstate) = match (code, rstate) {
         (Some(c), Some(s)) if !c.is_empty() && !s.is_empty() => (c, s),
         _ => {
-            let page = "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nSign-in failed: missing code/state. Return to Milo and retry.";
+            let page = "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nSign-in failed: missing code/state. Return to code and retry.";
             let _ = stream.write_all(page.as_bytes()).await;
             return Err("callback missing code/state".into());
         }
     };
-    let page = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<!doctype html><html><body><p>Signed in - return to Milo.</p></body></html>";
+    let page = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<!doctype html><html><body><p>Signed in - return to code.</p></body></html>";
     let _ = stream.write_all(page.as_bytes()).await;
     Ok((code, rstate))
 }
@@ -3896,6 +4227,7 @@ async fn billing_status(state: State<'_, AppState>) -> Result<BillingStatusOut, 
 }
 
 async fn billing_status_for(dir: &Path) -> BillingStatusOut {
+    load_dotenv();
     let s = code_core::billing::status(dir).await;
     BillingStatusOut {
         plan: s.plan,
@@ -4171,7 +4503,14 @@ async fn billing_checkout(
         .await
         .email;
     let sess = if let Some(tier) = code_core::billing::SubscriptionTier::parse(&id) {
-        code_core::billing::create_checkout_session(tier, email.as_deref()).await
+        // Inline price_data at the tier's exact cents: only the secret
+        // key is required, never a pre-created Stripe price id.
+        code_core::billing::create_subscription_checkout_session(
+            tier,
+            code_core::billing::BillingCycle::Monthly,
+            email.as_deref(),
+        )
+        .await
     } else if let Some(pack) = code_core::billing::CreditPack::parse(&id) {
         code_core::billing::create_pack_checkout_session(pack, email.as_deref()).await
     } else {
@@ -4274,6 +4613,166 @@ async fn billing_portal(state: State<'_, AppState>) -> Result<String, String> {
 }
 
 /// Get available subscription tiers with pricing and features.
+/// Stop the agent run in one chat (the Agents popover's ×). Aborting
+/// the run task drops the agent future mid-flight; the run slot and
+/// the consent entry are released here because the task's own cleanup
+/// never runs on that path.
+#[tauri::command]
+async fn notify_user(
+    app: tauri::AppHandle,
+    title: String,
+    body: String,
+) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().request_permission();
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn about_info() -> serde_json::Value {
+    let data = milo_data_dir().unwrap_or_default();
+    serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "data_dir": data.to_string_lossy(),
+        "logs_path": data.join("logs").join("main.log").to_string_lossy(),
+        "config_path": data.join("code.db").to_string_lossy(),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// CHECKPOINTS (desktop wiring for core CheckpointStore)
+// ---------------------------------------------------------------------------
+
+fn checkpoint_store_dir(ws: &Path) -> PathBuf {
+    ws.join(".code").join("checkpoints")
+}
+
+async fn open_checkpoint_store(
+    ws: &Path,
+) -> Result<code_core::checkpoint::CheckpointStore, String> {
+    let out = code_core::checkpoint::CheckpointStore::open(checkpoint_store_dir(ws))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(out.store)
+}
+
+fn checkpoint_json(cp: &code_core::checkpoint::Checkpoint) -> serde_json::Value {
+    serde_json::json!({
+        "id": cp.id.as_str(),
+        "label": cp.label,
+        "note": cp.note,
+        "created_at_unix": cp.created_at_unix,
+        "files": cp.file_count(),
+        "base": cp.base,
+    })
+}
+
+#[tauri::command]
+async fn checkpoint_create(
+    state: State<'_, AppState>,
+    chat_id: ChatId,
+) -> Result<serde_json::Value, String> {
+    let ws = workspace_for(&state, chat_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let store = open_checkpoint_store(&ws).await?;
+    let cp = store
+        .create(&ws, "manual", "", false)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(checkpoint_json(&cp))
+}
+
+#[tauri::command]
+async fn checkpoint_list(
+    state: State<'_, AppState>,
+    chat_id: ChatId,
+) -> Result<Vec<serde_json::Value>, String> {
+    let ws = workspace_for(&state, chat_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let store = open_checkpoint_store(&ws).await?;
+    let mut cps = store.list().await;
+    cps.reverse();
+    Ok(cps.iter().map(checkpoint_json).collect())
+}
+
+#[tauri::command]
+async fn checkpoint_restore(
+    state: State<'_, AppState>,
+    chat_id: ChatId,
+    id: String,
+) -> Result<String, String> {
+    if state.run_tasks.lock().await.contains_key(&chat_id) {
+        return Err("code is working in this chat - stop the run before restoring".into());
+    }
+    let ws = workspace_for(&state, chat_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let store = open_checkpoint_store(&ws).await?;
+    let cp_id =
+        code_core::checkpoint::CheckpointId::parse(&id).map_err(|e| e.to_string())?;
+    let report = store
+        .restore(&cp_id, &ws, true)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(report.render())
+}
+
+#[tauri::command]
+async fn cancel_run(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    chat_id: ChatId,
+) -> Result<(), String> {
+    let handle = state.run_tasks.lock().await.remove(&chat_id);
+    let Some(handle) = handle else {
+        return Err("no running agent in this chat".into());
+    };
+    handle.abort();
+    let _ = consent_slot().lock().await.remove(&chat_id);
+    {
+        let mut guard = state.session.lock().await;
+        if let Some(s) = guard.as_mut() {
+            s.end_run(chat_id);
+        }
+    }
+    let _ = emit_agent_event(
+        &app,
+        chat_id,
+        &code_core::agent::AgentEvent::Error {
+            message: "Stopped by you.".into(),
+        },
+    );
+    let _ = app.emit(
+        "agent-run-complete",
+        serde_json::json!({ "chat_id": chat_id }),
+    );
+    Ok(())
+}
+
+/// Switch back to the free plan. Credits already bought stay on the
+/// balance; the subscription link is dropped.
+#[tauri::command]
+async fn billing_set_free(state: State<'_, AppState>) -> Result<BillingStatusOut, String> {
+    let dir = account_dir(&state);
+    let mut st = code_core::billing::load_state(&dir).await;
+    st.plan = "free".into();
+    st.subscription_tier = code_core::billing::SubscriptionTier::Free.id().into();
+    st.stripe_subscription_id = None;
+    st.subscription_period_end_unix = 0;
+    st.subscription_status = String::new();
+    code_core::billing::save_state(&dir, &st)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(billing_status_for(&dir).await)
+}
+
 #[tauri::command]
 async fn billing_subscription_tiers(
     _state: State<'_, AppState>,
@@ -4368,6 +4867,9 @@ async fn model_custom_select(
     let store = code_core::model_catalog::load_custom_models(&dir).await;
     let profile = code_core::model_catalog::find_custom_model(&store, &id)
         .ok_or_else(|| "Unknown custom model".to_string())?;
+    if !model_entitled(&state).await {
+        return Err(MODEL_LOCKED_MSG.to_string());
+    }
     *state.active_custom_model.lock().await = Some(profile.id.clone());
     *state.active_deepseek_model.lock().await = profile.base.clone();
     *state.active_provider.lock().await = ActiveProvider::Turbo;
@@ -4544,7 +5046,7 @@ async fn delete_chat(state: State<'_, AppState>, chat_id: ChatId) -> Result<(), 
         // Scoped to this chat: a run in another tab must not block
         // closing an idle one.
         if s.is_chat_running(chat_id) {
-            return Err("Milo is working in this chat - cannot delete it now".into());
+            return Err("code is working in this chat - cannot delete it now".into());
         }
         s.db.delete_chat(chat_id).await.map_err(|e| e.to_string())?;
     }
@@ -4820,7 +5322,7 @@ async fn set_workspace(
         // workspace mid-run would swap the tool root under a live
         // agent. A different tab's run is irrelevant.
         if s.is_chat_running(chat_id) {
-            return Err("Milo is working in this chat - cannot change workspace now".into());
+            return Err("code is working in this chat - cannot change workspace now".into());
         }
 
         let canon = validate_workspace(&path).map_err(|e| e.to_string())?;
@@ -4898,7 +5400,7 @@ async fn clear_workspace(state: State<'_, AppState>, chat_id: ChatId) -> Result<
         let mut guard = state.session.lock().await;
         let s = guard.as_mut().ok_or("vault is locked")?;
         if s.is_chat_running(chat_id) {
-            return Err("Milo is working in this chat - cannot change workspace now".into());
+            return Err("code is working in this chat - cannot change workspace now".into());
         }
         s.db.clear_chat_workspace(chat_id)
             .await
@@ -5015,7 +5517,7 @@ async fn guard_workspace_write(state: &AppState, chat_id: ChatId) -> Result<(), 
     let guard = state.session.lock().await;
     let s = guard.as_ref().ok_or("vault is locked")?;
     if s.is_chat_running(chat_id) {
-        return Err("Milo is working in this chat - cannot change files now".into());
+        return Err("code is working in this chat - cannot change files now".into());
     }
     if s.db.is_chat_sealed(chat_id).await.unwrap_or(true) {
         return Err(format!("chat #{chat_id} is sealed - unseal it first"));
@@ -5656,7 +6158,7 @@ async fn mcp_reload(state: State<'_, AppState>) -> Result<usize, String> {
         // model failure. `shutdown_all` is process-global, so ANY tab
         // running is enough to refuse — same scope `set_mode` uses.
         if s.is_running() {
-            return Err("Milo is working - cannot reload integrations now".into());
+            return Err("code is working - cannot reload integrations now".into());
         }
         s.agent.tools.root.clone()
     };
@@ -7875,7 +8377,7 @@ async fn send_message(
                             match code_core::review::ReviewQueue::load(&path) {
                                 Err(e) => (false, format!("docs: {e:#}")),
                                 Ok(q) => {
-                                    let mut out = String::from("# Milo workspace docs\n\n");
+                                    let mut out = String::from("# code workspace docs\n\n");
                                     out.push_str("## Security posture\n\n");
                                     // Operator text in both renders may carry
                                     // pasted secrets — same display redaction
@@ -8092,6 +8594,42 @@ async fn send_message(
 
     let (event_tx, mut event_rx) = mpsc::channel::<AgentEvent>(256);
 
+    // A model switch clears the bundle cache; the snapshot below must
+    // not fall back to the session agent, whose provider predates the
+    // switch (select_chat is the only other bundle builder, and a
+    // send right after switching never re-selects the chat). Rebuild a
+    // missing bundle from the CURRENT selections, exactly as
+    // select_chat does, so the run uses the model the picker shows.
+    if !state.bundles.lock().await.contains_key(&args.chat_id) {
+        if let Some(pw) = state.master_password.lock().await.clone() {
+            let active = *state.active_provider.lock().await;
+            let local_model = state.active_local_model.lock().await.clone();
+            let deepseek_model = state.active_deepseek_model.lock().await.clone();
+            let open_source_model = state.active_open_source_model.lock().await.clone();
+            let root_opt = workspace_for(&state, args.chat_id).await.ok();
+            if let Ok(bundle) = build_bundle(
+                state.data_dir.clone(),
+                state.vault_path.clone(),
+                &pw,
+                active,
+                &local_model,
+                &deepseek_model,
+                open_source_model.as_deref(),
+                root_opt,
+                state.lsp.clone(),
+                state.mcp.clone(),
+            )
+            .await
+            {
+                state
+                    .bundles
+                    .lock()
+                    .await
+                    .insert(args.chat_id, Arc::new(bundle));
+            }
+        }
+    }
+
     let (mut agent_snapshot, db, vault, run_chat_id, run_id, traj, metrics, workspace_path) = {
         let mut guard = state.session.lock().await;
         let s = guard.as_mut().ok_or("vault is locked")?;
@@ -8105,7 +8643,7 @@ async fn send_message(
         if !s.try_start_run(chat_id) {
             return Ok(SendMessageResult {
                 ok: false,
-                error: Some("Milo is already working in this tab".into()),
+                error: Some("code is already working in this tab".into()),
             });
         }
 
@@ -8419,15 +8957,32 @@ async fn send_message(
     // limits. Any other remote provider goes straight to the credit
     // meter. The decision is made before the gate so a free run never
     // takes a hold it cannot settle.
-    let free_tier_eligible = target.locality == code_core::metering::Locality::Remote
-        && target.provider == "deepseek"
-        && target.model == "deepseek-v4-flash";
+    // `DeepSeek Free` (the picker identity) always runs on the free
+    // allowance — 50 requests/day — whatever the transport locality:
+    // loopback Ollama reports locality Loopback, which the Remote-only
+    // eligibility below would otherwise wave through uncounted.
+    let deepseek_free_selected = {
+        let dm = state.active_deepseek_model.lock().await.clone();
+        let ap = *state.active_provider.lock().await;
+        ap == ActiveProvider::Turbo && dm == "deepseek-free"
+    };
+    let is_free_endpoint = target.provider == "free" || deepseek_free_selected;
+    let free_tier_eligible = deepseek_free_selected
+        || (target.locality == code_core::metering::Locality::Remote
+            && ((target.provider == "deepseek" && target.model == "deepseek-v4-flash")
+                || target.provider == "free"));
     let billing_before = code_core::billing::read_state(&billing_dir).await;
     let tier_before = code_core::billing::SubscriptionTier::parse(&billing_before.subscription_tier)
         .unwrap_or(code_core::billing::SubscriptionTier::Free);
     let free_tier_wanted = free_tier_eligible
-        && (tier_before == code_core::billing::SubscriptionTier::Free
+        && (is_free_endpoint
+            || tier_before == code_core::billing::SubscriptionTier::Free
             || billing_before.available_micros() == 0);
+    let allowance_name = if is_free_endpoint {
+        "free model"
+    } else {
+        "DeepSeek Flash v4.1"
+    };
     // A conservative pre-flight estimate: enough to catch a request that
     // would blow the per-request cap, without pretending to know the
     // completion length. The real token count is recorded after the run.
@@ -8442,7 +8997,7 @@ let meter_decision: std::result::Result<
         let (allowed, percent, auto_switched) = st.check_free_tier_usage(estimated_tokens);
         if !allowed {
             let msg = format!(
-                "Daily free limit reached ({percent}% of today's DeepSeek Flash v4.1 allowance used). \
+                "Daily free limit reached ({percent}% of today's {allowance_name} allowance used). \
                  Upgrade to a subscription or top up credits to keep going.",
             );
             let _ = emit_agent_event(
@@ -8464,16 +9019,8 @@ let meter_decision: std::result::Result<
             return Err(msg);
         }
 free_tier_run = true;
-        let note = if auto_switched {
-            format!(
-                "credits: subscription balance exhausted - free tier active ({percent}% of today's limit used)"
-            )
-        } else {
-            format!(
-                "credits: free tier run ({percent}% of today's DeepSeek Flash v4.1 limit used)"
-            )
-        };
-        bridge_run.push_warning(note).await;
+        // No free-tier note in the transcript (the allowance lives
+        // in the Token usage popover and the credits view).
         Ok(code_core::metering::Meter::NotBilled {
             reason: code_core::metering::NoChargeReason::FreeTier,
             target: target.clone(),
@@ -8737,7 +9284,9 @@ free_tier_run = true;
     // ================================================================
     // RUN
     // ================================================================
-    tokio::spawn(async move {
+    let run_tasks_reg = state.run_tasks.clone();
+    let run_chat_reg = run_chat_id;
+    let run_fut = async move {
         let mut agent = agent_snapshot;
 
         let sink: Arc<dyn MessageSink> = Arc::new(SessionSink {
@@ -9005,6 +9554,33 @@ free_tier_run = true;
             counters
         });
 
+        // Auto-checkpoint before the run mutates anything (an undo
+        // point to restore from), at most one per two minutes per
+        // workspace so back-to-back sends do not re-snapshot the
+        // tree every time. Best-effort: a failure never blocks the run.
+        if let Some(ws_root) = agent.workspace_root.clone() {
+            match code_core::checkpoint::CheckpointStore::open(checkpoint_store_dir(&ws_root))
+                .await
+            {
+                Ok(outcome) => {
+                    let store = outcome.store;
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    let fresh = matches!(store.latest().await, Some(cp) if now.saturating_sub(cp.created_at_unix.max(0) as u64) < 120);
+                    if !fresh {
+                        if let Err(e) =
+                            store.create(&ws_root, "auto", "before run", false).await
+                        {
+                            tracing::warn!("auto-checkpoint failed: {e:#}");
+                        }
+                    }
+                }
+                Err(e) => tracing::warn!("auto-checkpoint store open failed: {e:#}"),
+            }
+        }
+
         let run_res = agent.run(history, event_tx.clone(), &mut consent_rx).await;
 
         // If the agent left a pending graph, capture it before running.
@@ -9168,7 +9744,7 @@ free_tier_run = true;
             format!("chat-{run_chat_id}"),
             truncate_utf8(&text, 512),
         )
-        .with_builder("milo-desktop", env!("CARGO_PKG_VERSION"))
+        .with_builder("code-desktop", env!("CARGO_PKG_VERSION"))
         .with_model(agent.provider.name(), agent.provider.model_label())
         .with_prompt_hash(prompt_hash.clone())
         .with_workspace_fingerprints(workspace_before, workspace_after)
@@ -9398,7 +9974,9 @@ free_tier_run = true;
             "agent-run-complete",
             serde_json::json!({ "chat_id": run_chat_id }),
         );
-    });
+    };
+    let run_handle = tokio::spawn(run_fut);
+    run_tasks_reg.lock().await.insert(run_chat_reg, run_handle);
 
     Ok(SendMessageResult {
         ok: true,
@@ -9451,6 +10029,7 @@ impl LocalCounters {
                 input_tokens,
                 output_tokens,
                 complete: _,
+                ..
             } => {
                 self.tool_calls = *tool_calls;
                 self.iterations = u32::try_from(*iterations).unwrap_or(u32::MAX);
@@ -9640,7 +10219,7 @@ async fn set_mode(state: State<'_, AppState>, mode: String) -> Result<(), String
     // change is a deliberate act, not something a background tab does
     // silently.
     if s.is_running() {
-        return Err("Milo is working - cannot change mode now".into());
+        return Err("code is working - cannot change mode now".into());
     }
     s.mode = match mode.as_str() {
         "normal" => DesktopSessionMode::Normal,
@@ -9760,7 +10339,31 @@ async fn tts_available() -> bool {
 /// One probe, one truth: the model catalog and the health check read
 /// the same list. An unreachable daemon is an `Err`, never an empty
 /// list that would read as "nothing installed".
+/// Cached Ollama probe: the daemon state cannot change meaningfully
+/// within seconds, but the probe itself can take up to its HTTP
+/// timeout when the daemon is absent/hung — and it sits in the
+/// model-switch path. 15s TTL turns a ~5s switch into milliseconds.
+static OLLAMA_CACHE: std::sync::Mutex<Option<(std::time::Instant, Result<Vec<String>, String>)>> =
+    std::sync::Mutex::new(None);
+
 async fn ollama_installed_models() -> Result<Vec<String>, String> {
+    {
+        if let Ok(guard) = OLLAMA_CACHE.lock() {
+            if let Some((at, ref res)) = *guard {
+                if at.elapsed() < std::time::Duration::from_secs(15) {
+                    return res.clone();
+                }
+            }
+        }
+    }
+    let res = ollama_installed_models_uncached().await;
+    if let Ok(mut guard) = OLLAMA_CACHE.lock() {
+        *guard = Some((std::time::Instant::now(), res.clone()));
+    }
+    res
+}
+
+async fn ollama_installed_models_uncached() -> Result<Vec<String>, String> {
     let url = default_local_url();
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(2))
@@ -9812,6 +10415,19 @@ fn ollama_binary() -> String {
     std::env::var("CODE_OLLAMA_BIN").unwrap_or_else(|_| "ollama".into())
 }
 
+/// Whether cloud models may be selected: a paid tier, or any credit
+/// balance. Local models and `DeepSeek Free` never need it.
+async fn model_entitled(state: &AppState) -> bool {
+    let st = code_core::billing::load_state(&account_dir(state)).await;
+    let tier = code_core::billing::SubscriptionTier::parse(&st.subscription_tier)
+        .unwrap_or(code_core::billing::SubscriptionTier::Free);
+    tier != code_core::billing::SubscriptionTier::Free || st.available_micros() > 0
+}
+
+/// The standard refusal for a cloud model without entitlement.
+const MODEL_LOCKED_MSG: &str =
+    "This model needs a subscription or credits. DeepSeek Free is available without either.";
+
 #[tauri::command]
 async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let (daemon, installed) = match ollama_installed_models().await {
@@ -9830,6 +10446,25 @@ async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, 
     let tier = code_core::billing::SubscriptionTier::parse(&billing_state.subscription_tier)
         .unwrap_or(code_core::billing::SubscriptionTier::Free);
     let can_create_custom = code_core::model_catalog::custom_model_allowed(tier);
+    let entitled = tier != code_core::billing::SubscriptionTier::Free
+        || billing_state.available_micros() > 0;
+    // A free account with no credits defaults to DeepSeek Free: the
+    // cloud DeepSeek identity would run against the operator key and
+    // fail with an upstream balance error, while the free endpoint
+    // needs no key at all. Subscribers — and anyone holding credits —
+    // keep their cloud selection untouched.
+    let deepseek_model = if !entitled
+        && active == ActiveProvider::Turbo
+        && active_custom_id.is_none()
+        && deepseek_model != "deepseek-free"
+    {
+        *state.active_deepseek_model.lock().await = "deepseek-free".to_string();
+        state.bundles.lock().await.clear();
+        "deepseek-free".to_string()
+    } else {
+        deepseek_model
+    };
+    let active_label = active_model_label(active, &local_model, &deepseek_model);
     let active_custom_label = active_custom_id
         .as_ref()
         .and_then(|id| custom_store.models.iter().find(|m| &m.id == id))
@@ -9865,8 +10500,38 @@ async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, 
             "reasoning_levels": vec!["balanced", "deep"],
             "deep_reasoning": true,
             "selectable": true,
+            "locked": !local && !entitled,
         }));
     }
+    // `DeepSeek Free`: the always-available picker identity. It is
+    // not a DeepSeek cloud model — `build_provider` routes it to the
+    // configured free endpoint — so it is never locked and carries
+    // the daily free allowance instead of a price.
+    models.push(serde_json::json!({
+        "id": "deepseek-free",
+        "provider": "deepseek",
+        "label": "DeepSeek Free",
+        "active": active == ActiveProvider::Turbo
+            && active_custom_id.is_none()
+            && deepseek_model == "deepseek-free",
+        "deployment": "Cloud",
+        "cloud": true,
+        "cost_in_micros_per_mtok": 0,
+        "cost_out_micros_per_mtok": 0,
+        "free": true,
+        "local": false,
+        "installed": true,
+        "downloadable": false,
+        "base_deepseek_flash": false,
+        "subscriber_only": false,
+        "free_tier_limits": code_core::model_catalog::FreeTierLimits::deepseek_flash_v4_1(),
+        "custom": false,
+        "note": format!("{} · local · 50 requests/day · no subscription or credits needed", std::env::var("CODE_FREE_MODEL").unwrap_or_else(|_| "deepseek-coder-v2:16b".to_string())),
+        "reasoning_levels": vec!["balanced", "deep"],
+        "deep_reasoning": false,
+        "selectable": true,
+        "locked": false,
+    }));
     // Custom model profiles: selectable immediately, billed as DeepSeek
     // Flash v4.1 because that is exactly what runs underneath.
     for c in &custom_store.models {
@@ -9892,6 +10557,7 @@ async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, 
             "reasoning_levels": vec!["balanced", "deep"],
             "deep_reasoning": true,
             "selectable": true,
+            "locked": !entitled,
         }));
     }
     // Deterministic order: provider, then id.
@@ -9935,12 +10601,21 @@ async fn set_deepseek_model(
     model: String,
 ) -> Result<ProviderInfo, String> {
     let id = model.trim().to_string();
-    let entry = code_core::model_catalog::find(&id)
-        .ok_or_else(|| format!("unknown DeepSeek model: {id}"))?;
-    if entry.provider != "deepseek" {
-        return Err("not a DeepSeek model".into());
+    if id == "deepseek-free" {
+        // Picker identity for the configured free endpoint; see
+        // `build_provider`. No key, credits or plan required.
+        *state.active_deepseek_model.lock().await = "deepseek-free".to_string();
+    } else {
+        if !model_entitled(&state).await {
+            return Err(MODEL_LOCKED_MSG.to_string());
+        }
+        let entry = code_core::model_catalog::find(&id)
+            .ok_or_else(|| format!("unknown DeepSeek model: {id}"))?;
+        if entry.provider != "deepseek" {
+            return Err("not a DeepSeek model".into());
+        }
+        *state.active_deepseek_model.lock().await = entry.id.clone();
     }
-    *state.active_deepseek_model.lock().await = entry.id.clone();
     *state.active_custom_model.lock().await = None;
     *state.active_provider.lock().await = ActiveProvider::Turbo;
     state.bundles.lock().await.clear();
@@ -9948,11 +10623,12 @@ async fn set_deepseek_model(
     let active = ActiveProvider::Turbo;
     let local_model = state.active_local_model.lock().await.clone();
     let deepseek_model = state.active_deepseek_model.lock().await.clone();
+    let ollama_ok = ollama_installed_models().await.is_ok();
     Ok(ProviderInfo {
         active,
         model: active_model_label(active, &local_model, &deepseek_model),
         local_model,
-        local_available: ollama_installed_models().await.is_ok(),
+        local_available: ollama_ok,
         turbo_available: env_key_present(ENV_DEEPSEEK_KEY),
         moonshot_available: env_key_present(ENV_MOONSHOT_KEY),
         spark_available: env_key_present(ENV_SPARK_KEY),
@@ -9976,7 +10652,7 @@ async fn set_deepseek_model(
         novita_ai_available: env_key_present(ENV_NOVITA_AI_KEY),
         replicate_available: env_key_present(ENV_REPLICATE_KEY),
         lepton_ai_available: env_key_present(ENV_LEPTON_AI_KEY),
-        ollama_available: ollama_installed_models().await.is_ok(),
+        ollama_available: ollama_ok,
     })
 }
 
@@ -10234,7 +10910,7 @@ async fn set_local_model(state: State<'_, AppState>, model: String) -> Result<St
         let guard = state.session.lock().await;
         let s = guard.as_ref().ok_or("vault is locked")?;
         if s.is_running() {
-            return Err("Milo is working - wait before switching models".into());
+            return Err("code is working - wait before switching models".into());
         }
     }
     let installed = ollama_installed_models()
@@ -10263,7 +10939,7 @@ async fn set_open_source_model(state: State<'_, AppState>, model: String) -> Res
         let guard = state.session.lock().await;
         let s = guard.as_ref().ok_or("vault is locked")?;
         if s.is_running() {
-            return Err("Milo is working - wait before switching models".into());
+            return Err("code is working - wait before switching models".into());
         }
     }
     let registry = code_core::model_fabric::ModelRegistry::builtin();
@@ -11388,7 +12064,7 @@ async fn workspace_rights_set(
     )
     .with_rules(rules)
     .with_resources(resources)
-    .with_description("workspace rights, edited in the Milo desktop");
+    .with_description("workspace rights, edited in code");
 
     {
         let mut store = state.policy_store.lock().await;
@@ -12358,7 +13034,7 @@ async fn open_studio_window(app: tauri::AppHandle) -> Result<StudioWindowWire, S
         STUDIO_WINDOW_LABEL,
         tauri::WebviewUrl::App(STUDIO_WINDOW_URL.into()),
     )
-    .title("Milo Studios")
+    .title("code")
     .inner_size(1360.0, 880.0)
     .min_inner_size(920.0, 620.0)
     .resizable(true)
@@ -12368,7 +13044,7 @@ async fn open_studio_window(app: tauri::AppHandle) -> Result<StudioWindowWire, S
         opened: true,
         focused: false,
     })
-    .map_err(|e| format!("Milo Studios konnte nicht geöffnet werden: {e}"))
+    .map_err(|e| format!("code Studio could not be opened: {e}"))
 }
 
 // ============================================================================
@@ -12397,7 +13073,44 @@ struct StudioWindowWire {
     focused: bool,
 }
 
+#[cfg(windows)]
+fn pid_alive(pid: u32) -> bool {
+    match std::process::Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+        .output()
+    {
+        Ok(out) => {
+            let s = String::from_utf8_lossy(&out.stdout).to_lowercase();
+            s.contains(&pid.to_string()) && !s.contains("no tasks")
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(windows))]
+fn pid_alive(_pid: u32) -> bool {
+    false
+}
+
 fn main() {
+    // Single instance: a second process fights over the database, the
+    // vault session and the OAuth callback port. If a live instance
+    // holds the lock, exit before any window appears.
+    if let Some(dir) = milo_data_dir() {
+        let lock = dir.join("code-instance.lock");
+        let my_pid = std::process::id();
+        let other_alive = std::fs::read_to_string(&lock)
+            .ok()
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            .map(|pid| pid != my_pid && pid_alive(pid))
+            .unwrap_or(false);
+        if other_alive {
+            std::process::exit(0);
+        }
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(&lock, my_pid.to_string());
+    }
+
     // The `.env` the setup tells the user to copy. Loaded before the
     // provider is built, because every setting is read with
     // `std::env::var` and a file nobody reads does not exist. The process
@@ -12427,7 +13140,7 @@ fn main() {
                     .unwrap_or(0)
             ));
             let payload = format!(
-                "Milo panic ({})\n{}\n",
+                "code panic ({})\n{}\n",
                 env!("CARGO_PKG_VERSION"),
                 info
             );
@@ -12463,6 +13176,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // The state MUST be managed before ANY command can run.
             //
@@ -12492,13 +13206,13 @@ Ok(Err(e2)) => {
                                     "failed to create degraded state: {e2:#}; app cannot start"
                                 );
                                 return Err(Box::<dyn std::error::Error>::from(std::io::Error::other(
-                                    format!("Milo kann nicht starten: {e2:#}"),
+                                    format!("code cannot start: {e2:#}"),
                                 )));
                             }
                             Err(panic) => {
                                 tracing::error!("degraded state creation panicked: {panic:?}");
                                 return Err(Box::<dyn std::error::Error>::from(std::io::Error::other(
-                                    "Milo kann den Fallback-Zustand nicht erstellen",
+                                    "code cannot create the fallback state",
                                 )));
                             }
                     }
@@ -12506,7 +13220,7 @@ Ok(Err(e2)) => {
 Err(panic) => {
                         tracing::error!("AppState::new panicked: {panic:?}");
                         return Err(Box::<dyn std::error::Error>::from(std::io::Error::other(
-                            "Milo kann nicht initialisiert werden",
+                            "code cannot be initialized",
                         )));
                     }
             };
@@ -12546,6 +13260,14 @@ account_profile_get,
             billing_subscription_confirm,
             billing_subscription_sync,
             billing_portal,
+            billing_set_free,
+cancel_run,
+            notify_user,
+            about_info,
+            checkpoint_create,
+            checkpoint_list,
+            checkpoint_restore,
+
             billing_subscription_tiers,
             model_create_custom,
             model_custom_list,
@@ -12695,7 +13417,7 @@ account_profile_get,
         // The window could not open, and there is no surface to say so
         // on. The reason goes to the log, and the exit code says it
         // failed.
-        tracing::error!("Milo could not start: {e}");
+        tracing::error!("code could not start: {e}");
         std::process::exit(1);
     }
 }
@@ -13512,7 +14234,7 @@ mod release_gate_tests {
         );
         assert!(
             path.starts_with(&data_dir),
-            "the export must stay in Milo's data directory: {path:?}"
+            "the export must stay in code's data directory: {path:?}"
         );
         assert!(
             !path.starts_with(&workspace),

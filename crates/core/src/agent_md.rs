@@ -50,6 +50,17 @@ impl ProjectInstructions {
             candidates.push(milo_md);
         }
 
+        // 2b. `.code/AGENTS.md` + `.code/MEMORY.md` — the current
+        //     canonical project-memory location. Appended last, so
+        //     the most specific instructions win, per the ordering
+        //     rule above.
+        for name in ["AGENTS.md", "MEMORY.md"] {
+            let code_md = root.join(".code").join(name);
+            if code_md.is_file() {
+                candidates.push(code_md);
+            }
+        }
+
         // 3. If the workspace itself is not the root, also look for a
         //    workspace-local AGENTS.md (already covered above) — the
         //    walk-up covers this.

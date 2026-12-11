@@ -27,9 +27,9 @@
       {
         "label": "main",
         "title": "code",
-        "width": 1180,
-        "height": 760,
-        "minWidth": 900,
+        "width": 1150,
+        "height": 720,
+        "minWidth": 700,
         "minHeight": 560,
         "resizable": true,
         "fullscreen": false,

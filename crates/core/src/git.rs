@@ -1215,10 +1215,10 @@ impl GitRepo {
         checkout.safe();
         repo.checkout_tree(tree.as_object(), Some(&mut checkout))
             .context("git checkout merged tree")?;
-        let sig = Signature::now("Milo Review Exec", "milo-review-exec@local")
+        let sig = Signature::now("code Review Exec", "code-review-exec@local")
             .context("merge signature")?;
         let message =
-            format!("Merge branch '{source}' into {target}\n\nAccepted via Milo review execution.");
+            format!("Merge branch '{source}' into {target}\n\nAccepted via code review execution.");
         let oid = repo
             .commit(Some("HEAD"), &sig, &sig, &message, &tree, &[&our, &their])
             .context("git merge commit")?;

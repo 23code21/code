@@ -218,6 +218,7 @@ const SKIP_DIRS: &[&str] = &[
     ".venv",
     "__pycache__",
     ".milo",
+    ".code",
 ];
 
 /// File extensions that are always skipped.

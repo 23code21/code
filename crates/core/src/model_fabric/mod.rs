@@ -1183,7 +1183,11 @@ pub fn build_canonical_adapters(
                         .clone()
                         .filter(|m| !m.trim().is_empty())
                         .unwrap_or_else(|| $default_model.to_string());
-                    if let Some(d) = registry.get(&ModelId::new(model_id)) {
+            let descriptor = registry
+                .get(&ModelId::new(&model_id))
+                .or_else(|| registry.get(&ModelId::new("deepseek-v4-flash")))
+                .or_else(|| registry.get(&ModelId::new(DEFAULT_MODEL_ID)));
+            if let Some(d) = descriptor {
                         let base = keys
                             .$base_field
                             .clone()

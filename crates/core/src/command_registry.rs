@@ -1571,7 +1571,7 @@ mod tests {
         assert_eq!(id.status(), CommandStatus::Available);
         assert!(
             !id.mutating(),
-            "/export writes Milo's data directory, not the workspace"
+            "/export writes code's data directory, not the workspace"
         );
         assert!(
             id.spec().help.contains("nothing is sent anywhere"),
@@ -1602,7 +1602,7 @@ mod tests {
         assert_eq!(id.status(), CommandStatus::Available);
         assert!(
             !id.mutating(),
-            "/memory records into Milo's data directory, not into the workspace"
+            "/memory records into code's data directory, not into the workspace"
         );
         // The two forms are in the template, not in a sentence the user
         // has to guess: a scope to read, or a note to record.
