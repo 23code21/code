@@ -1,11 +1,11 @@
-name = "code"
+﻿name = "code"
 compatibility_date = "2024-12-01"
 pages_build_output_dir = "public"
 
 # Runtime variables for Pages Functions. Secrets stay empty here and
-# are set as real Pages secrets in the dashboard — never commit keys.
+# are set as real Pages secrets in the dashboard â€” never commit keys.
 [env.production.vars]
-CODE_API_URL = "https://code-regalyon.pages.dev"
+CODE_API_URL = "https://code-1aa.pages.dev"
 ADMIN_EMAILS = "admin@code.local"
 STRIPE_SECRET_KEY = ""
 STRIPE_WEBHOOK_SECRET = ""
@@ -18,9 +18,7 @@ STRIPE_PRICE_ULTIMATE_MONTHLY = ""
 STRIPE_PRICE_PLUS_PLUS_PLUS_MONTHLY = ""
 STRIPE_PRICE_PLUS_PLUS_MONTHLY = ""
 STRIPE_PRICE_PLUS_MONTHLY = ""
-GOOGLE_CLIENT_ID = ""
-GOOGLE_CLIENT_SECRET = ""
-JWT_SECRET = ""
+GOOGLE_CLIENT_ID = "1043994487282-5r1qvb2tg323os6j3ef6lntv4f9qi4av.apps.googleusercontent.com"
 
 [env.preview.vars]
-CODE_API_URL = "https://code-regalyon.pages.dev"
+CODE_API_URL = "https://code-1aa.pages.dev"
