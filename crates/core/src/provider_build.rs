@@ -1183,10 +1183,12 @@ mod tests {
     }
 
     #[test]
-    fn unknown_model_is_refused_with_the_known_ids_named() {
-        // A loopback custom model keeps the fabric buildable so the failure
-        // is the unknown-model refusal (not an empty-adapter error).
-        let err = build_provider_with(
+    fn unknown_model_falls_back_to_flagship() {
+        // Launch-ready rule (Turbo arm above): an env model id the
+        // registry does not know (e.g. a dated catalog label) warns
+        // and binds the flagship descriptor instead of locking the
+        // whole app with zero adapters.
+        let p = build_provider_with(
             ProviderChoice::Turbo,
             &env(&[
                 ("CODE_DEEPSEEK_KEY", KEY),
@@ -1197,11 +1199,8 @@ mod tests {
                 ("CODE_OPEN_MODEL_1_KEY", ""),
             ]),
         )
-        .expect_err("an unregistered model id must refuse");
-        let msg = err.to_string();
-        assert!(msg.contains("CODE_DEEPSEEK_MODEL"), "{msg}");
-        // The hint is the whole point: a typo is the common cause.
-        assert!(msg.contains("deepseek-v4-flash"), "no known id offered: {msg}");
+        .expect("an unregistered model id falls back to the flagship");
+        assert_eq!(p.model_label(), "deepseek-v4-flash");
     }
 
     #[test]
