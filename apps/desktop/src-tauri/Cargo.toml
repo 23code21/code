@@ -61,7 +61,7 @@ hex = "0.4"
 # path it would have to trust. Already in the lockfile through `milo-core`,
 # so this adds no new crate to the dependency graph - it only makes an
 # existing dependency nameable from the desktop.
-base64 = "0.22"
+base64 = "0.23"
 
 # The device key for the passwordless local vault open is 32 bytes of OS
 # entropy, so it needs a real CSPRNG - `rand`'s `OsRng` is the workspace's
