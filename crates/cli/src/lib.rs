@@ -1763,6 +1763,13 @@ pub fn emit_event(ev: &AgentEvent, json: bool, quiet: bool) {
         } => format!("[graph {}/{}] {}", index + 1, total, title),
         AgentEvent::GraphTaskDone { id, result } => format!("[graph] done: {id} — {result}"),
         AgentEvent::GraphComplete { summary } => format!("[graph] {summary}"),
+        AgentEvent::TasksUpdated { tasks } => {
+            let done = tasks
+                .iter()
+                .filter(|t| t.status == code_core::tools::TaskStatus::Done)
+                .count();
+            format!("[tasks] {done}/{} done", tasks.len())
+        }
         AgentEvent::ScopeBlocked { tool, reason } => format!("[blocked] {tool}: {reason}"),
         AgentEvent::CapabilityDenied {
             tool,

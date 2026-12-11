@@ -2,11 +2,13 @@ name = "code"
 compatibility_date = "2024-12-01"
 pages_build_output_dir = "public"
 
-[env]
-# Stripe
+# Runtime variables for Pages Functions. Secrets stay empty here and
+# are set as real Pages secrets in the dashboard — never commit keys.
+[env.production.vars]
+CODE_API_URL = "https://code-regalyon.pages.dev"
+ADMIN_EMAILS = "admin@code.local"
 STRIPE_SECRET_KEY = ""
 STRIPE_WEBHOOK_SECRET = ""
-# Monthly prices (Starter 20€, Pro 50€, Power 100€, Builder 500€, Enterprise 1000€, Ultimate 2500€, +++ 5000€, ++ 10000€, + 25000€)
 STRIPE_PRICE_STARTER_MONTHLY = ""
 STRIPE_PRICE_PRO_MONTHLY = ""
 STRIPE_PRICE_POWER_MONTHLY = ""
@@ -16,25 +18,9 @@ STRIPE_PRICE_ULTIMATE_MONTHLY = ""
 STRIPE_PRICE_PLUS_PLUS_PLUS_MONTHLY = ""
 STRIPE_PRICE_PLUS_PLUS_MONTHLY = ""
 STRIPE_PRICE_PLUS_MONTHLY = ""
-# Yearly prices (20% discount) - not configured yet
-# STRIPE_PRICE_STARTER_YEARLY = ""
-# STRIPE_PRICE_PRO_YEARLY = ""
-# STRIPE_PRICE_POWER_YEARLY = ""
-# STRIPE_PRICE_BUILDER_YEARLY = ""
-# STRIPE_PRICE_ENTERPRISE_YEARLY = ""
-# STRIPE_PRICE_ULTIMATE_YEARLY = ""
-# STRIPE_PRICE_PLUS_PLUS_PLUS_YEARLY = ""
-# STRIPE_PRICE_PLUS_PLUS_YEARLY = ""
-# STRIPE_PRICE_PLUS_YEARLY = ""
-
-# Google OAuth
 GOOGLE_CLIENT_ID = ""
 GOOGLE_CLIENT_SECRET = ""
+JWT_SECRET = ""
 
-# API
+[env.preview.vars]
 CODE_API_URL = "https://code-regalyon.pages.dev"
-JWT_SECRET = ""  # Generate with: openssl rand -base64 32
-ADMIN_EMAILS = "admin@code.local"
-
-# Build
-NODE_VERSION = "20"
