@@ -5529,6 +5529,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn update_tasks_emits_tasks_updated_event() {
+        use crate::llm::MockTurn;
+        // End-to-end: model calls update_tasks → agent translates,
+        // executes agent-level, emits TasksUpdated with the model's
+        // exact statuses, and reports an ok tool result. This is the
+        // event the desktop dropdown renders live.
+        let dir = tempdir().unwrap();
+        let args = r#"{"tasks":[{"title":"Read code","status":"done"},{"title":"Edit code","status":"active"},{"title":"Ship it"}]}"#
+            .to_string();
+        let mut a = Agent::new(
+            Provider::mock(vec![
+                MockTurn::ToolCalls(vec![("update_tasks".to_string(), args)]),
+                MockTurn::Text("done".into()),
+            ]),
+            ToolContext::disabled(),
+        );
+        a.plan_mode = false;
+        a.auto_test = false;
+        a.max_iterations = 4;
+        a.workspace_root = Some(dir.path().to_path_buf());
+        let (tx, mut rx) = mpsc::channel::<AgentEvent>(64);
+        let (_, mut consent_rx) = mpsc::channel::<ConsentResponse>(1);
+        a.run(vec![Message::user("big task")], tx, &mut consent_rx)
+            .await
+            .unwrap();
+
+        let mut updates = Vec::new();
+        let mut saw_ok_result = false;
+        while let Ok(ev) = rx.try_recv() {
+            match ev {
+                AgentEvent::TasksUpdated { tasks } => updates.push(tasks),
+                AgentEvent::Result { ok, output } if output.contains("task list updated") => {
+                    saw_ok_result = ok;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(updates.len(), 1, "exactly one TasksUpdated expected");
+        let tasks = &updates[0];
+        assert_eq!(tasks.len(), 3);
+        assert_eq!(tasks[0].status, TaskStatus::Done);
+        assert_eq!(tasks[1].status, TaskStatus::Active);
+        assert_eq!(tasks[2].status, TaskStatus::Pending);
+        assert!(saw_ok_result, "tool result reports the update as ok");
+    }
+
+    #[tokio::test]
     async fn usage_survives_iteration_cap_with_complete_snapshot() {
         use crate::llm::MockTurn;
         // Abort path (max iterations) must ALSO emit a terminal
