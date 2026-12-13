@@ -888,8 +888,8 @@ function appendReceiptLine(r) {
   const line = el('button', 'receipt-line');
   line.type = 'button';
   const short = String(r.content_hash || '').replace(/^sha256:/, '').slice(0, 10);
-  line.textContent = (r.signed ? '✓' : '•') + ' Signed receipt · ' + (r.slsa_level || '') + ' · #' + short;
-  line.title = 'View signed run receipt';
+  line.textContent = (r.signed ? '✓' : '•') + ' ' + t('receipt.signed_receipt') + ' · ' + (r.slsa_level || '') + ' · #' + short;
+  line.title = t('receipt.hint');
   line.addEventListener('click', () => openReceipt(r));
   state.streamEl.appendChild(line);
   state.streamEl.scrollTop = state.streamEl.scrollHeight;
@@ -914,21 +914,21 @@ async function copyText(text) {
 function openReceipt(r) {
   const ov = el('div', 'legal-overlay');
   const card = el('div', 'legal-card receipt-card');
-  card.appendChild(el('h3', null, 'Run receipt'));
+  card.appendChild(el('h3', null, t('receipt.title')));
   card.appendChild(el('p', 'receipt-sub',
-    (r.signed ? '✓ Signed' : 'Unsigned') + ' · ' + (r.slsa_level || '') +
-    ' · content #' + String(r.content_hash || '').replace(/^sha256:/, '').slice(0, 12)));
+    (r.signed ? '✓ ' + t('receipt.signed') : t('receipt.unsigned')) + ' · ' + (r.slsa_level || '') +
+    ' · ' + t('receipt.content') + ' #' + String(r.content_hash || '').replace(/^sha256:/, '').slice(0, 12)));
   card.appendChild(el('pre', 'receipt-body', receiptText(r)));
   const actions = el('div', 'receipt-actions');
-  const copy = el('button', 'btn solid', 'Copy receipt');
+  const copy = el('button', 'btn solid', t('receipt.copy'));
   copy.type = 'button';
   copy.addEventListener('click', async () => {
     if (await copyText(receiptText(r))) {
-      copy.textContent = 'Copied';
-      setTimeout(() => { copy.textContent = 'Copy receipt'; }, 1400);
+      copy.textContent = t('receipt.copied');
+      setTimeout(() => { copy.textContent = t('receipt.copy'); }, 1400);
     }
   });
-  const close = el('button', 'btn', 'Close');
+  const close = el('button', 'btn', t('common.close'));
   close.type = 'button';
   close.addEventListener('click', () => ov.remove());
   actions.append(copy, close);
@@ -945,14 +945,14 @@ function renderCkptPop() {
   if (!list) return;
   list.textContent = '';
   const chatId = state.chatId;
-  const createRow = el('button', 'mrow ckpt-create', 'Create checkpoint');
+  const createRow = el('button', 'mrow ckpt-create', t('ckpt.create'));
   createRow.type = 'button';
   createRow.addEventListener('click', async () => {
     try {
       await invoke('checkpoint_create', { chatId });
       renderCkptPop();
     } catch (e) {
-      addSystem('Checkpoint: ' + humanError(e));
+      addSystem(t('ckpt.create_err') + ': ' + humanError(e));
     }
   });
   list.appendChild(createRow);
@@ -960,30 +960,30 @@ function renderCkptPop() {
     .then((cps) => {
       if (state.pop !== 'ckpt') return;
       if (!Array.isArray(cps) || !cps.length) {
-        list.appendChild(el('div', 'pop-note', 'No checkpoints yet.'));
+        list.appendChild(el('div', 'pop-note', t('ckpt.none')));
         return;
       }
       for (const cp of cps) {
         const row = el('div', 'mrow ckpt-row', '');
         const when = cp.created_at_unix ? new Date(cp.created_at_unix * 1000).toLocaleString() : '';
         const main = el('span', 'mrow-main', '');
-        main.appendChild(el('span', 'mrow-name', cp.label === 'auto' ? 'Before run' : 'Checkpoint'));
-        main.appendChild(el('span', 'mrow-sub', [when, cp.files + ' files'].filter(Boolean).join(' · ')));
+        main.appendChild(el('span', 'mrow-name', cp.label === 'auto' ? t('ckpt.before_run') : t('ckpt.label')));
+        main.appendChild(el('span', 'mrow-sub', [when, t('ckpt.files').replace('{n}', cp.files)].filter(Boolean).join(' · ')));
         row.appendChild(main);
-        const btn = el('button', 'ckpt-restore', 'Restore');
+        const btn = el('button', 'ckpt-restore', t('ckpt.restore'));
         btn.type = 'button';
         btn.addEventListener('click', async () => {
           if (!btn.classList.contains('arm')) {
             btn.classList.add('arm');
-            btn.textContent = 'Sure?';
+            btn.textContent = t('ckpt.sure');
             return;
           }
           try {
             const report = await invoke('checkpoint_restore', { chatId, id: cp.id });
-            addSystem('Checkpoint restored - ' + String(report).split('\n')[0]);
+            addSystem(t('ckpt.restored_prefix') + ' ' + String(report).split('\n')[0]);
             renderCkptPop();
           } catch (e) {
-            addSystem('Restore: ' + humanError(e));
+            addSystem(t('ckpt.restore_err') + ': ' + humanError(e));
           }
         });
         row.appendChild(btn);
@@ -2265,8 +2265,8 @@ function attention(kind, chatId) {
   if (!notifPref(key)) return;
   if (!wantsAttention(chatId)) return;
   playChime();
-  if (kind === 'finish') notifyUser('code', 'code completed its turn.');
-  else notifyUser('code needs you', 'An approval, a question, or an error.');
+  if (kind === 'finish') notifyUser('code', t('set2.notif_finish_hint'));
+  else notifyUser(t('notif.needs_title'), t('set2.notif_needs_hint'));
 }
 
 function renderNotificationsTab() {
@@ -2308,7 +2308,7 @@ function wireNotificationsTab() {
   });
   $('#btn-test-notif')?.addEventListener('click', () => {
     playChime();
-    notifyUser('code', 'code completed its turn.');
+    notifyUser('code', t('set2.notif_finish_hint'));
   });
 }
 
@@ -2737,8 +2737,8 @@ function renderAttachMenu() {
   files.setAttribute('role', 'menuitem');
   files.appendChild(svgIcon(ICON.paperclip));
   const ft = el('span', 'mitem-text');
-  ft.appendChild(el('span', null, 'Attach files'));
-  ft.appendChild(el('small', null, 'Any size. Text is sent along, the rest is named.'));
+  ft.appendChild(el('span', null, t('attach.files')));
+  ft.appendChild(el('small', null, t('attach.files_sub')));
   files.appendChild(ft);
   files.addEventListener('click', () => { closePop(); pickAttachments(); });
   menu.appendChild(files);
@@ -2748,8 +2748,8 @@ function renderAttachMenu() {
   connect.setAttribute('role', 'menuitem');
   connect.appendChild(svgIcon(ICON.plug));
   const ct = el('span', 'mitem-text');
-  ct.appendChild(el('span', null, 'Connect an app'));
-  ct.appendChild(el('small', null, 'An MCP server that code can call from this chat.'));
+  ct.appendChild(el('span', null, t('attach.connect_app')));
+  ct.appendChild(el('small', null, t('attach.connect_sub')));
   connect.appendChild(ct);
   connect.addEventListener('click', () => {
     closePop();
@@ -2766,15 +2766,15 @@ function renderAttachMenu() {
   const tools = (state.tools && state.tools.tools) || [];
   if (servers.length) {
     const total = Number(state.tools && state.tools.tools_total);
-    menu.appendChild(el('div', 'pop-group', 'Connected in this chat'));
+    menu.appendChild(el('div', 'pop-group', t('attach.connected_here')));
     for (const s of servers) {
       const row = el('div', 'mitem');
       row.appendChild(svgIcon(ICON.plug));
       const st = el('span', 'mitem-text');
-      st.appendChild(el('span', null, s.name || 'server'));
+      st.appendChild(el('span', null, s.name || t('attach.server_fallback')));
       st.appendChild(el('small', null, s.command
         ? (s.command + ' ' + (s.args || []).join(' ')).trim()
-        : 'Its tools are available to this chat.'));
+        : t('attach.tools_available')));
       row.appendChild(st);
       menu.appendChild(row);
     }
@@ -2782,10 +2782,10 @@ function renderAttachMenu() {
       const note = el('div', 'mitem');
       note.appendChild(svgIcon(ICON.plug));
       const nt = el('span', 'mitem-text');
-      nt.appendChild(el('span', null, num(tools.length) + ' tools are live'));
+      nt.appendChild(el('span', null, t('attach.tools_live').replace('{n}', num(tools.length))));
       nt.appendChild(el('small', null, Number.isFinite(total) && total > tools.length
-        ? ('the backend reports ' + num(total) + ' in total')
-        : 'Every one of them is callable from this chat.'));
+        ? t('attach.tools_total_note').replace('{n}', num(total))
+        : t('attach.tools_all_callable')));
       note.appendChild(nt);
       menu.appendChild(note);
     }
@@ -2991,7 +2991,7 @@ function renderAgentList() {
   const working = rows.filter((r) => r.working);
 
   if (!working.length) {
-    const empty = el('div', 'shelf-empty', 'No agent is working right now.');
+    const empty = el('div', 'shelf-empty', t('agent.none_working'));
     list.appendChild(empty);
     return;
   }
@@ -3000,13 +3000,13 @@ function renderAgentList() {
     const row = el('div', 'agent-row on');
     row.setAttribute('role', 'listitem');
     row.setAttribute('tabindex', '0');
-    row.title = 'Open chat';
+    row.title = t('agent.open_chat');
     row.appendChild(el('span', 'agent-dot'));
     const text = el('span', 'agent-text');
     text.appendChild(el('span', 'agent-name', r.name));
-    text.appendChild(el('span', 'agent-state', 'working · ' + elapsed(r.since)));
+    text.appendChild(el('span', 'agent-state', t('agent.working_elapsed').replace('{elapsed}', elapsed(r.since))));
     row.appendChild(text);
-    if (r.id === state.activeTab) row.appendChild(el('span', 'tag', 'in front'));
+    if (r.id === state.activeTab) row.appendChild(el('span', 'tag', t('agent.in_front')));
     const openChat = async () => {
       closePop();
       try { await activateTab(r.id); } catch (err) { notice(String(err)); }
@@ -3017,12 +3017,12 @@ function renderAgentList() {
     });
     const stopBtn = el('button', 'agent-stop');
     stopBtn.type = 'button';
-    stopBtn.title = 'Stop this agent';
-    stopBtn.setAttribute('aria-label', 'Stop agent in ' + r.name);
+    stopBtn.title = t('agent.stop_title');
+    stopBtn.setAttribute('aria-label', t('agent.stop_aria').replace('{name}', r.name));
     stopBtn.appendChild(svgIcon(ICON.stop));
     stopBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      try { await invoke('cancel_run', { chatId: r.id }); notice('Agent stopped'); }
+      try { await invoke('cancel_run', { chatId: r.id }); notice(t('agent.stopped')); }
       catch (err) { notice(String(err)); }
       renderAgentList();
     });
@@ -3033,11 +3033,11 @@ function renderAgentList() {
 
 function elapsed(since) {
   const s = Number(since) || 0;
-  if (!s) return 'just started';
+  if (!s) return t('agent.just_started');
   const secs = Math.max(0, Math.round((Date.now() - s) / 1000));
-  if (secs < 60) return secs + ' s';
-  if (secs < 3600) return Math.round(secs / 60) + ' min';
-  return Math.round(secs / 3600) + ' h';
+  if (secs < 60) return t('agent.elapsed_s').replace('{n}', secs);
+  if (secs < 3600) return t('agent.elapsed_min').replace('{n}', Math.round(secs / 60));
+  return t('agent.elapsed_h').replace('{n}', Math.round(secs / 3600));
 }
 
 /** The head scans while something is working. */
@@ -3046,8 +3046,8 @@ function updateAgentButton() {
   els.agentBtn.classList.toggle('scanning', working);
   const n = state.tabs.filter((t) => t.running).length;
   els.agentBtn.title = n
-    ? (n + (n === 1 ? ' agent is working' : ' agents are working'))
-    : 'Agents - nothing is working right now';
+    ? (n === 1 ? t('agent.working_one') : t('agent.working_many').replace('{n}', n))
+    : t('agent.none_title');
   els.agentBtn.setAttribute('aria-label', els.agentBtn.title);
 }
 
@@ -4345,14 +4345,14 @@ function renderCtxPop() {
 
   const info = planUsageInfo(state.billing);
   const planRowEl = el('div', 'ctx-row ctx-plan');
-  planRowEl.appendChild(el('span', 'ctx-row-label', 'Plan'));
+  planRowEl.appendChild(el('span', 'ctx-row-label', t('set2.acct_plan')));
   planRowEl.appendChild(el('span', 'ctx-row-val', info ? info.planLabel : '—'));
   list.appendChild(planRowEl);
 
   if (info && info.tier === 'free') {
     const fr = el('div', 'ctx-row');
-    fr.appendChild(el('span', 'ctx-row-label', 'Free allowance'));
-    fr.appendChild(el('span', 'ctx-row-val', info.pct + '% used today'));
+    fr.appendChild(el('span', 'ctx-row-label', t('ctx.free_allowance')));
+    fr.appendChild(el('span', 'ctx-row-val', t('ctx.used_today').replace('{pct}', info.pct)));
     list.appendChild(fr);
   }
 
@@ -4367,17 +4367,17 @@ function renderCtxPop() {
     cap.appendChild(el('span', null, fmtK(tab.ctx.used) + ' / ' + fmtK(tab.ctx.limit)));
     cap.appendChild(el('span', null, pct + '%'));
     list.appendChild(cap);
-    if (els.ctxPopSub) els.ctxPopSub.textContent = pct + '% of context';
+    if (els.ctxPopSub) els.ctxPopSub.textContent = t('ctx.of_context').replace('{pct}', pct);
   } else if (els.ctxPopSub) {
     els.ctxPopSub.textContent = '';
   }
 
   const rows = [
-    ['Input', t.input],
-    ['Output', Math.max(0, t.output - t.reasoning)],
-    ['Reasoning', t.reasoning],
-    ['Cache read', t.cached],
-    ['Cache write', t.cacheWrite],
+    [t('ctx.input'), t.input],
+    [t('ctx.output'), Math.max(0, t.output - t.reasoning)],
+    [t('ctx.reasoning'), t.reasoning],
+    [t('ctx.cache_read'), t.cached],
+    [t('ctx.cache_write'), t.cacheWrite],
   ];
   for (const [label, val] of rows) {
     const row = el('div', 'ctx-row');
@@ -4388,11 +4388,11 @@ function renderCtxPop() {
 
   const foot = el('div', 'ctx-foot');
   const sRow = el('div', 'ctx-row ctx-cost');
-  sRow.appendChild(el('span', 'ctx-row-label', (tab && tab.title) || 'Session'));
+  sRow.appendChild(el('span', 'ctx-row-label', (tab && tab.title) || t('ctx.session')));
   sRow.appendChild(el('span', 'ctx-row-val', creditsSpentText(tab && tab.sessionCredits, state.billing)));
   foot.appendChild(sRow);
   const lRow = el('div', 'ctx-row ctx-cost');
-  lRow.appendChild(el('span', 'ctx-row-label', 'last turn'));
+  lRow.appendChild(el('span', 'ctx-row-label', t('ctx.last_turn')));
   lRow.appendChild(el('span', 'ctx-row-val', creditsSpentText(tab && tab.lastTurnCredits, state.billing)));
   foot.appendChild(lRow);
   list.appendChild(foot);
@@ -4408,12 +4408,12 @@ function showFreeLimitCard() {
   reset.setHours(24, 0, 0, 0);
   const time = reset.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const node = el('div', 'free-limit-card');
-  node.appendChild(el('div', 'free-limit-title', 'Daily free limit reached'));
+  node.appendChild(el('div', 'free-limit-title', t('free_limit.title')));
   node.appendChild(el('p', 'free-limit-body',
-    'Your free allowance (50 requests/day) resets at ' + time + ' — midnight Europe/Berlin.'));
+    t('free_limit.body_reset').replace('{time}', time)));
   node.appendChild(el('p', 'free-limit-body',
-    'Want to keep going now? A subscription or a credit top-up lifts the limit instantly.'));
-  const b = el('button', 'btn solid free-limit-btn', 'See plans');
+    t('free_limit.body_cta')));
+  const b = el('button', 'btn solid free-limit-btn', t('free_limit.see_plans'));
   b.type = 'button';
   b.addEventListener('click', () => openSettingsModal('credits'));
   node.appendChild(b);
@@ -5848,8 +5848,8 @@ function modelBlurb(m) {
   if (m.id === 'deepseek-v4-flash') {
     const bits = ['50 requests/day · 200k tokens/day · 8k tokens/request'];
     const cost = costLabel(m);
-    if (cost && cost !== 'free') bits.push(cost);
-    else bits.push('free tier');
+    if (cost && cost !== t('model.free_lower')) bits.push(cost);
+    else bits.push(t('chrome.free_tier'));
     if (m.notes) bits.push(m.notes);
     return bits.join(' · ');
   }
@@ -5858,13 +5858,13 @@ function modelBlurb(m) {
 
   const bits = [];
   if (m.local) {
-    bits.push(m.installed ? 'Local · installed' : 'Local · not installed yet');
+    bits.push(m.installed ? t('model.local_installed') : t('model.local_not_installed'));
   } else {
-    bits.push(num(m.context) + ' context');
+    bits.push(t('model.context').replace('{n}', num(m.context)));
   }
   const cost = costLabel(m);
-  if (cost && cost !== 'free') bits.push(cost);
-  else if (m.free) bits.push('free');
+  if (cost && cost !== t('model.free_lower')) bits.push(cost);
+  else if (m.free) bits.push(t('model.free_lower'));
   if (m.notes) bits.push(m.notes);
   return bits.join(' · ');
 }
@@ -5876,7 +5876,7 @@ function renderModelList() {
   els.modelList.classList.add('model-list');
   const all = pickerModels();
   if (!all.length) {
-    els.modelList.appendChild(el('div', 'p-empty', 'Model catalog not available yet.'));
+    els.modelList.appendChild(el('div', 'p-empty', t('model.catalog_unavailable')));
     return;
   }
 
@@ -5888,7 +5888,7 @@ function renderModelList() {
   rest.forEach((m) => els.modelList.appendChild(modelRow(m)));
 
   const total = all.length;
-  if (els.modelPopHint) els.modelPopHint.textContent = total + ' model' + (total === 1 ? '' : 's');
+  if (els.modelPopHint) els.modelPopHint.textContent = total === 1 ? t('model.count_one').replace('{n}', total) : t('model.count_many').replace('{n}', total);
 }
 
 /** One card of the model picker.
@@ -5915,7 +5915,7 @@ function modelRow(m) {
   const name = el('span', 'mrow-name');
   name.textContent = m.label || m.id;
   if (m.free && m.provider !== 'deepseek') {
-    const tag = el('span', 'tag', 'free');
+    const tag = el('span', 'tag', t('model.free_lower'));
     name.appendChild(tag);
   }
   row.appendChild(name);
@@ -5932,27 +5932,27 @@ function modelRow(m) {
 
   if (pulling) {
     row.disabled = true;
-    row.title = 'Click to cancel download';
+    row.title = t('model.cancel_download');
     row.addEventListener('click', (e) => { e.stopPropagation(); cancelPull(m.id); });
   } else if (m.local && !m.installed) {
-    const dl = el('span', 'mrow-go', 'Download');
+    const dl = el('span', 'mrow-go', t('model.download'));
     if (!state.catalog || !state.catalog.daemon) {
       dl.classList.add('busy');
-      dl.textContent = 'No runtime';
+      dl.textContent = t('model.no_runtime');
       row.disabled = true;
     } else {
       row.addEventListener('click', (e) => { e.stopPropagation(); startPull(m.id); });
     }
     row.appendChild(dl);
   } else if (m.active) {
-    row.appendChild(el('span', 'tag on', 'in use'));
+    row.appendChild(el('span', 'tag on', t('model.in_use')));
     row.disabled = true;
   } else {
     if (m.locked) {
       // Looks like every other row; the Subscribe tag is the only
       // tell. Clicking goes straight to the credits page.
-      row.title = 'Needs a subscription or credits — view plans';
-      row.appendChild(el('span', 'tag', 'Subscribe'));
+      row.title = t('model.needs_subscription_plans');
+      row.appendChild(el('span', 'tag', t('model.subscribe_tag')));
       row.addEventListener('click', (e) => { e.stopPropagation(); openSettingsModal('credits'); });
       return row;
     }
@@ -5960,7 +5960,7 @@ function modelRow(m) {
       row.disabled = true;
       row.title = blockedTitle(m);
     }
-    row.appendChild(el('span', 'mrow-go', 'Use'));
+    row.appendChild(el('span', 'mrow-go', t('model.use')));
     row.addEventListener('click', (e) => { e.stopPropagation(); selectModel(m); });
   }
   return row;
@@ -5969,15 +5969,15 @@ function modelRow(m) {
 function modelTitle(m) {
   const bits = [m.label || m.id, m.provider];
   if (m.context) bits.push(m.context + ' ctx');
-  if (m.local && !m.installed) bits.push('not installed');
+  if (m.local && !m.installed) bits.push(t('model.not_installed'));
   return bits.join(' · ');
 }
 
 function blockedTitle(m) {
-  if (m.locked) return 'Needs a subscription or credits';
-  if (m.key_env && !m.key_env) return m.key_env + ' is not set';
-  if (m.provider === 'deepseek') return 'DeepSeek model selected via CODE_DEEPSEEK_MODEL';
-  return 'No adapter registered for this provider';
+  if (m.locked) return t('model.needs_subscription');
+  if (m.key_env && !m.key_env) return t('model.key_not_set').replace('{env}', m.key_env);
+  if (m.provider === 'deepseek') return t('model.deepseek_env');
+  return t('model.no_adapter');
 }
 
 async function selectModel(m) {
@@ -5988,7 +5988,7 @@ async function selectModel(m) {
   }
   
   if (m.local) {
-    if (!m.installed) { notice('Not installed — download it first'); return; }
+    if (!m.installed) { notice(t('model.not_installed_first')); return; }
     try {
       await invoke('set_local_model', { model: m.id });
     } catch (e) { notice(String(e)); }
@@ -5996,7 +5996,7 @@ async function selectModel(m) {
     refreshModels();
     return;
   }
-  if (m.key_env && !m.key_present) { notice(m.key_env + ' is not set'); return; }
+  if (m.key_env && !m.key_present) { notice(t('model.key_not_set').replace('{env}', m.key_env)); return; }
   if (m.provider === 'opensource') {
     try {
       await invoke('set_open_source_model', { model: m.id });
@@ -6050,23 +6050,23 @@ function costLabel(m) {
   const i = Number(m.cost_in_micros_per_mtok);
   const o = Number(m.cost_out_micros_per_mtok);
   if (!Number.isFinite(i) || !Number.isFinite(o)) return '';
-  if (i === 0 && o === 0) return 'free';
-  return (i / 1e6).toFixed(2) + ' EUR / ' + (o / 1e6).toFixed(2) + ' EUR per Mtok';
+  if (i === 0 && o === 0) return t('model.free_lower');
+  return t('model.per_mtok').replace('{i}', (i / 1e6).toFixed(2)).replace('{o}', (o / 1e6).toFixed(2));
 }
 
 function renderModels() {
   const cat = state.catalog;
   els.modelsBody.textContent = '';
-  if (!cat) { els.modelsBody.appendChild(blank('The catalog is not available.')); return; }
-  els.modelsBody.appendChild(el('h1', 'sheet-title', 'Models'));
+  if (!cat) { els.modelsBody.appendChild(blank(t('model.catalog_na'))); return; }
+  els.modelsBody.appendChild(el('h1', 'sheet-title', t('model.models_title')));
   els.modelsBody.appendChild(el('p', 'sheet-note',
     cat.daemon
-      ? 'Local models run on your device. Download one once, then use it offline.'
-      : 'No local runtime is reachable, so local models cannot be downloaded right now.'));
+      ? t('model.local_daemon_note')
+      : t('model.no_daemon_note')));
   if (!cat.daemon && state.ollamaUrl) {
     // Name the endpoint that was tried: a failed local download is
     // almost always this address being wrong.
-    els.modelsBody.appendChild(el('p', 'sheet-hint', 'Expected at: ' + state.ollamaUrl));
+    els.modelsBody.appendChild(el('p', 'sheet-hint', t('model.expected_at').replace('{url}', state.ollamaUrl)));
   }
   const list = card();
   for (const m of modelOrder(cat.models)) {
@@ -6077,22 +6077,22 @@ function renderModels() {
     if (Array.isArray(m.reasoning_levels) && m.reasoning_levels.length > 1) {
       sub.push(m.reasoning_levels.join(' / '));
     }
-    if (m.local) sub.push(m.installed ? 'installed' : 'not installed');
+    if (m.local) sub.push(m.installed ? t('model.installed') : t('model.not_installed'));
     main.appendChild(el('div', 'row-sub', sub.filter(Boolean).join(' · ')));
     row.appendChild(main);
 
-    if (m.free) row.appendChild(el('span', 'tag', 'free'));
+    if (m.free) row.appendChild(el('span', 'tag', t('model.free_lower')));
 
     const pull = state.pulls.get(m.id);
     const pulling = !!(pull && !pull.done);
     if (pulling) {
-      row.appendChild(button('Stop', () => cancelPull(m.id)));
+      row.appendChild(button(trOr('chrome.stop', 'Stop'), () => cancelPull(m.id)));
     } else if (m.local && !m.installed) {
-      const b = button('Download', () => startPull(m.id));
-      if (!cat.daemon) { b.disabled = true; b.title = 'No local runtime is reachable'; }
+      const b = button(t('model.download'), () => startPull(m.id));
+      if (!cat.daemon) { b.disabled = true; b.title = t('model.no_runtime_reachable'); }
       row.appendChild(b);
     } else {
-      const b = button(m.active ? 'Active' : 'Use', () => selectModel(m));
+      const b = button(m.active ? t('plan.active') : t('model.use'), () => selectModel(m));
       b.disabled = !!m.active || (!m.selectable && !m.active);
       if (b.disabled && !m.active) b.title = blockedTitle(m);
       row.appendChild(b);
@@ -6100,8 +6100,7 @@ function renderModels() {
     list.appendChild(row);
   }
   els.modelsBody.appendChild(list);
-  els.modelsBody.appendChild(el('p', 'sheet-hint',
-    'Prices come from the model registry. What was never measured stays unknown.'));
+  els.modelsBody.appendChild(el('p', 'sheet-hint', t('model.prices_note')));
 }
 
 /* ==========================================================================
@@ -6739,7 +6738,7 @@ function renderPlan(container) {
     for (const p of packList) {
       const buy = button(t('plan.buy'), () => checkout(p.id, buy));
       buy.disabled = !bill.stripe_configured;
-      if (!bill.stripe_configured) buy.title = 'CODE_STRIPE_SECRET_KEY is missing';
+      if (!bill.stripe_configured) buy.title = t('plan.stripe_key_missing');
       const row = el('div', 'plan-row plan-sub-row');
       const left = el('div', 'plan-sub-left');
       left.appendChild(el('span', 'plan-row-label', creditsText(p.credits_label)));
@@ -6767,7 +6766,7 @@ function renderPlan(container) {
       try {
         state.billing = await invoke('billing_set_free');
         renderPlan();
-        notice('Switched to the free plan');
+        notice(t('plan.switched_free'));
       } catch (e) { notice(String(e)); }
     });
     freeBtn.disabled = isFreeCurrent;
@@ -6785,7 +6784,7 @@ function renderPlan(container) {
       const current = !isFreeCurrent && bill.plan === p.id;
       const b = button(current ? t('plan.active') : t('plan.subscribe'), () => checkout(p.id, b));
       b.disabled = !bill.stripe_configured || current;
-      if (!bill.stripe_configured) b.title = 'CODE_STRIPE_SECRET_KEY is missing';
+      if (!bill.stripe_configured) b.title = t('plan.stripe_key_missing');
       const m = String(p.price_label || '').match(/^(.*?)\s*\(([^)]+)\)\s*$/);
       const name = p.label || (m ? m[1].trim() : p.id);
       const price = m ? m[2].trim() : p.price_label;
@@ -7057,17 +7056,17 @@ function showAutoSwitchPopup() {
           <line x1="12" y1="16" x2="12.01" y2="16"/>
         </svg>
       </div>
-      <h2>Switched to free tier</h2>
-      <p>You've used all your subscription credits. We've automatically switched you to <strong>DeepSeek Flash v4.1 (free tier)</strong> with daily limits:</p>
+      <h2>${t('autoswitch.title')}</h2>
+      <p>${t('autoswitch.body')}</p>
       <ul class="auto-switch-limits">
-        <li>50 requests per day</li>
-        <li>200,000 tokens per day</li>
-        <li>8,000 tokens per request</li>
+        <li>${t('autoswitch.l1')}</li>
+        <li>${t('autoswitch.l2')}</li>
+        <li>${t('autoswitch.l3')}</li>
       </ul>
-      <p class="auto-switch-note">Your subscription will reactivate automatically when your billing cycle renews, or you can upgrade now for unlimited access.</p>
+      <p class="auto-switch-note">${t('autoswitch.note')}</p>
       <div class="auto-switch-actions">
-        <button class="btn ghost" onclick="this.closest('.auto-switch-popup').remove()">Later</button>
-        <button class="btn solid" onclick="closeAutoSwitchPopupAndUpgrade()">Upgrade now</button>
+        <button class="btn ghost" onclick="this.closest('.auto-switch-popup').remove()">${t('autoswitch.later')}</button>
+        <button class="btn solid" onclick="closeAutoSwitchPopupAndUpgrade()">${t('autoswitch.upgrade_now')}</button>
       </div>
     </div>
   `;
@@ -7179,7 +7178,7 @@ function euroToCents(raw) {
 async function checkoutCustom(value, btn) {
   const cents = Number(btn.dataset.cents);
   if (!Number.isFinite(cents) || cents <= 0) {
-    notice('Please enter a valid amount first.');
+    notice(t('checkout.amount_invalid'));
     return;
   }
   btn.disabled = true;
@@ -7195,37 +7194,38 @@ async function checkoutCustom(value, btn) {
   // owed a sentence and a button that works again - and nothing was
   // charged, which is worth saying out loud.
   if (!out || typeof out.url !== 'string' || !out.url) {
-    notice('The checkout did not return a payment link. Nothing was charged.');
+    notice(t('checkout.no_link'));
     btn.disabled = false;
     return;
   }
   try {
     await invoke('open_url', { url: out.url });
   } catch (_) {
-    notice('Pay in the browser: ' + out.url, 9000);
+    notice(t('checkout.pay_browser').replace('{url}', out.url), 9000);
     btn.disabled = false;
     return;
   }
-  const confirmBtn = button('Confirm the payment', async () => {
+  const confirmBtn = button(t('checkout.confirm'), async () => {
     confirmBtn.disabled = true;
     confirmBtn.textContent = '';
-    confirmBtn.appendChild(brandLoader('Confirming'));
+    confirmBtn.appendChild(brandLoader(t('checkout.confirming')));
     try {
       state.billing = await invoke('billing_confirm', { args: { sessionId: out.session_id } });
       renderPlan();
       els.chipCreditsLabel.textContent = creditsText(state.billing && state.billing.credits_label
         ? state.billing.credits_label : '0 Credits');
-      notice('Credits updated');
+      notice(t('checkout.credits_updated'));
     } catch (e) {
       notice(String(e));
       confirmBtn.disabled = false;
-      confirmBtn.textContent = 'Confirm the payment';
+      confirmBtn.textContent = t('checkout.confirm');
     }
   }, 'solid');
-  confirmBtn.title = out.quote.total_label + ' with Stripe and '
-    + creditsText(out.quote.credits_label) + ' credited';
+  confirmBtn.title = t('checkout.confirm_title_custom')
+    .replace('{total}', out.quote.total_label)
+    .replace('{credits}', creditsText(out.quote.credits_label));
   btn.parentNode.replaceChild(confirmBtn, btn);
-  notice('Checkout opened — ' + out.quote.total_label + ', then confirm the payment');
+  notice(t('checkout.opened_custom').replace('{total}', out.quote.total_label));
 }
 
 async function checkout(id, btn) {
@@ -7242,40 +7242,40 @@ async function checkout(id, btn) {
   // owed a sentence and a button that works again - and nothing was
   // charged, which is worth saying out loud.
   if (!out || typeof out.url !== 'string' || !out.url) {
-    notice('The checkout did not return a payment link. Nothing was charged.');
+    notice(t('checkout.no_link'));
     btn.disabled = false;
     return;
   }
   try {
     await invoke('open_url', { url: out.url });
   } catch (_) {
-    notice('Pay in the browser: ' + out.url, 9000);
+    notice(t('checkout.pay_browser').replace('{url}', out.url), 9000);
     btn.disabled = false;
     return;
   }
   // The loop closes only through a live payment confirmation. The button is
   // REPLACED, never re-labelled: a re-labelled button would still carry its
   // original handler and open a second checkout.
-  const confirmBtn = button('Confirm the payment', async () => {
+  const confirmBtn = button(t('checkout.confirm'), async () => {
     confirmBtn.disabled = true;
     confirmBtn.textContent = '';
-    confirmBtn.appendChild(brandLoader('Confirming'));
+    confirmBtn.appendChild(brandLoader(t('checkout.confirming')));
     try {
       const confirmCmd = String(id).startsWith('credits_') ? 'billing_confirm' : 'billing_subscription_confirm';
       state.billing = await invoke(confirmCmd, { args: { sessionId: out.session_id } });
       renderPlan();
       els.chipCreditsLabel.textContent = creditsText(state.billing && state.billing.credits_label
         ? state.billing.credits_label : '0 Credits');
-      notice('Credits updated');
+      notice(t('checkout.credits_updated'));
     } catch (e) {
       notice(String(e));
       confirmBtn.disabled = false;
-      confirmBtn.textContent = 'Confirm the payment';
+      confirmBtn.textContent = t('checkout.confirm');
     }
   }, 'solid');
-  confirmBtn.title = 'Check the payment with Stripe and grant the credits';
+  confirmBtn.title = t('checkout.confirm_title_sub');
   btn.parentNode.replaceChild(confirmBtn, btn);
-  notice('Checkout opened - pay, then confirm');
+  notice(t('checkout.opened_sub'));
 }
 
 async function startGoogle() {
@@ -7286,7 +7286,7 @@ async function startGoogle() {
   try {
     const out = await invoke('account_signin_url');
     await invoke('open_url', { url: out.url });
-    notice('Complete the sign-in in the browser');
+    notice(t('auth.signin_browser'));
   } catch (e) { notice(String(e)); }
   finally {
     state._googlePending = false;
@@ -7544,6 +7544,16 @@ function applyPlaceholder() {
 function refreshLocalizedChrome() {
   applyPlaceholder();
   updateSendBtn();
+  updateAgentButton();
+  try { refreshAuthUI(); } catch (_) {}
+  try {
+    if (state.pop === 'model') renderModelList();
+    else if (state.pop === 'ctx') renderCtxPop();
+    else if (state.pop === 'agent') renderAgentList();
+    else if (state.pop === 'ckpt') renderCkptPop();
+    else if (state.pop === 'effort') renderEffortList();
+    else if (state.pop === 'attach') renderAttachMenu();
+  } catch (_) {}
   if (els.folderBtnLabel && !state.workspace) els.folderBtnLabel.textContent = t('foot.workspace');
   if (els.effortBtnLabel) els.effortBtnLabel.textContent = effortLabel(state.effort);
   if (els.chipCreditsLabel) els.chipCreditsLabel.textContent = creditsText(state.billing && state.billing.credits_label ? state.billing.credits_label : '0 Credits');

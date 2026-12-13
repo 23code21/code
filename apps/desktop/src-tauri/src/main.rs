@@ -16439,5 +16439,70 @@ mod attachment_path_tests {
     }
 }
 
+#[cfg(test)]
+mod backend_jwt_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::backend_jwt_live;
+    use base64::Engine as _;
+
+    fn now_secs() -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0)
+    }
+
+    fn jwt_with_payload(payload: &str) -> String {
+        let enc = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        format!(
+            "{}.{}.sig",
+            enc.encode(br#"{"alg":"HS256","typ":"JWT"}"#),
+            enc.encode(payload.as_bytes())
+        )
+    }
+
+    #[test]
+    fn a_token_with_a_future_exp_is_live() {
+        let exp = now_secs() + 3600;
+        let token = jwt_with_payload(&format!(r#"{{"sub":"google_1","exp":{exp}}}"#));
+        assert!(backend_jwt_live(&token));
+    }
+
+    #[test]
+    fn a_token_with_a_past_exp_is_not_live() {
+        let exp = now_secs() - 10;
+        let token = jwt_with_payload(&format!(r#"{{"sub":"google_1","exp":{exp}}}"#));
+        assert!(!backend_jwt_live(&token));
+    }
+
+    #[test]
+    fn a_token_without_exp_is_not_live() {
+        let token = jwt_with_payload(r#"{"sub":"google_1"}"#);
+        assert!(!backend_jwt_live(&token));
+    }
+
+    #[test]
+    fn a_token_with_a_string_exp_is_not_live() {
+        let exp = now_secs() + 3600;
+        let token = jwt_with_payload(&format!(r#"{{"sub":"google_1","exp":"{exp}"}}"#));
+        assert!(!backend_jwt_live(&token));
+    }
+
+    #[test]
+    fn garbage_and_empty_tokens_are_not_live() {
+        assert!(!backend_jwt_live(""));
+        assert!(!backend_jwt_live("not-a-jwt"));
+        assert!(!backend_jwt_live("onlyonepart."));
+        assert!(!backend_jwt_live("a.!!!.c"));
+    }
+
+    #[test]
+    fn a_non_json_payload_is_not_live() {
+        let token = jwt_with_payload("this is not json");
+        assert!(!backend_jwt_live(&token));
+    }
+}
+
 
 

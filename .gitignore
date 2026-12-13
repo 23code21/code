@@ -14,3 +14,10 @@ target-verify/
 .env
 .env.local
 .env.*.local
+build*.log
+check*.log
+test*.log
+tmp_*.py
+.wrangler/
+desktop.ini
+website/node_modules/.cache/
