@@ -656,7 +656,7 @@ function extractListItems(text) {
     const title = m[1].replace(/\*\*/g, '').replace(/`/g, '').trim().replace(/[.:]+$/, '');
     if (title.length >= 3) items.push(title.slice(0, 90));
   }
-  return items.slice(0, 24);
+  return items.slice(0, 200);
 }
 
 function isBigTaskText(text) {
@@ -664,7 +664,19 @@ function isBigTaskText(text) {
   const items = extractListItems(t);
   if (items.length >= 3) return { big: true, items };
   const lines = t.split('\n').filter((l) => l.trim().length >= 20);
-  return { big: t.length >= 500 || lines.length >= 4, items: [] };
+  const big = t.length >= 500 || lines.length >= 4;
+  if (!big) return { big: false, items: [] };
+  /* Big but written as prose: the user's own lines are the points.
+     Plain lines (markers stripped) become the bullet list, so the
+     strip shows what the user asked for, not tool names. */
+  const points = [];
+  for (const raw of t.split('\n')) {
+    const line = raw.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+|\[[ xX]\]\s+)/, '')
+      .replace(/\*\*/g, '').replace(/`/g, '').trim().replace(/[.:]+$/, '');
+    if (line.length >= 12) points.push(line.slice(0, 90));
+    if (points.length >= 200) break;
+  }
+  return { big: true, items: points.length >= 3 ? points : [] };
 }
 
 function seedTasksForSend(chatId, text) {
@@ -841,6 +853,9 @@ function renderTaskStrip() {
     body.appendChild(row);
   }
   strip.appendChild(body);
+  /* Long lists scroll internally; keep the active point in view. */
+  const activeRow = body.querySelector('.ts-row.active');
+  if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
 }
 
 function collapseFinishedTasks() {
@@ -4764,13 +4779,25 @@ function ensureThink() {
 let _thinkRaf = 0;
 let _thinkTimeEl = null;
 let _thinkOrigin = 0;
+let _thinkLastText = '';
+
+/* Seconds only, until a minute: "12s", then "1m 04s" — the seconds
+   keep counting beside the minutes, nothing else changes. */
+function fmtThinkElapsed(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  if (total < 60) return total + 's';
+  return Math.floor(total / 60) + 'm ' + String(total % 60).padStart(2, '0') + 's';
+}
 
 function startThinkTimer() {
   if (_thinkRaf) return;
   const tab = currentTab();
   _thinkOrigin = tab && tab.runningSince ? tab.runningSince : Date.now();
   const paint = () => {
-    if (_thinkTimeEl) _thinkTimeEl.textContent = ((Date.now() - _thinkOrigin) / 1000).toFixed(3);
+    if (_thinkTimeEl) {
+      const text = fmtThinkElapsed(Date.now() - _thinkOrigin);
+      if (text !== _thinkLastText) { _thinkLastText = text; _thinkTimeEl.textContent = text; }
+    }
     _thinkRaf = window.requestAnimationFrame(paint);
   };
   paint();
@@ -4780,6 +4807,7 @@ function stopThinkTimer() {
   if (_thinkRaf) window.cancelAnimationFrame(_thinkRaf);
   _thinkRaf = 0;
   _thinkTimeEl = null;
+  _thinkLastText = '';
 }
 
 function showThinking() {
@@ -4798,7 +4826,7 @@ function showThinking() {
     thinkEl.appendChild(arc);
     const text = el('span', 'think-text');
     text.appendChild(el('span', 'think-label', t('chrome.thinking')));
-    _thinkTimeEl = el('span', 'think-time', '0.000');
+    _thinkTimeEl = el('span', 'think-time', '0s');
     _thinkTimeEl.setAttribute('aria-hidden', 'true');
     text.appendChild(_thinkTimeEl);
     thinkEl.appendChild(text);

@@ -25,6 +25,7 @@
   /* ---- the three text steps --------------------------------------------- */
   --fg: #1a1a17;
   --muted: #5d5c56;
+  --muted-foreground: var(--muted);
   --dim: #6b6a63;
   --solid: #1a1a17;
   --solid-ink: #ffffff;
@@ -2444,55 +2445,61 @@ body {
 #agent-pop .pop-head, #ckpt-pop .pop-head { padding-right: 34px; }
 .settings-actions { margin-bottom: 20px; }
 
-/* task dropdown above the composer (big tasks only) — one quiet line,
-   no box, no border: a small chevron, the word muted, the current step
-   in full ink, the count at the far end. Expanded rows indent under
-   the label text; done is simply dimmer (no colour, no strike). */
+/* task dropdown above the composer (big tasks only) — one gray tone
+   throughout, small and quiet: a tiny chevron, the word lighter, the
+   current point at full gray, the count at the far end. Expanded rows
+   are the user's own points as bullets, indented under the label;
+   status shows only in the glyph and the row's opacity. Long lists
+   scroll inside the strip; the composer never moves. */
 .task-strip {
-  padding: 0 10px; margin-bottom: 2px; font-size: 12.5px;
+  padding: 0 10px; margin-bottom: 2px; font-size: 12px;
   color: var(--muted-foreground);
 }
 .task-strip[hidden] { display: none; }
 .ts-head {
   display: flex; align-items: center; gap: 6px; width: 100%;
-  padding: 5px 0 3px; background: none; border: 0; cursor: pointer;
+  padding: 4px 0 2px; background: none; border: 0; cursor: pointer;
   font: inherit; color: var(--muted-foreground); text-align: left;
   border-radius: 6px;
 }
-.ts-head:hover { color: var(--fg); }
+.ts-head:hover { color: var(--muted-foreground); }
 .ts-head:focus-visible { outline: 1px solid var(--edge-2); outline-offset: 1px; }
 .ts-chev {
   flex: none; width: 12px; text-align: center; font-size: 8px;
-  opacity: 0.55; transition: transform 0.18s var(--ease);
+  opacity: 0.5; transition: transform 0.18s var(--ease);
 }
 .task-strip:not(.is-open) .ts-chev { transform: rotate(-90deg); }
-.ts-label { flex: none; font-weight: 400; letter-spacing: 0.01em; }
+.ts-label { flex: none; font-weight: 400; opacity: 0.75; }
 .ts-current {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--fg); opacity: 0.85;
 }
-.ts-count { flex: none; font-size: 11px; opacity: 0.65; font-variant-numeric: tabular-nums; }
+.ts-count { flex: none; font-size: 11px; opacity: 0.6; font-variant-numeric: tabular-nums; }
 .ts-body {
-  display: flex; flex-direction: column; gap: 1px;
-  max-height: 140px; overflow-y: auto; padding: 2px 0 7px 18px;
+  display: flex; flex-direction: column; gap: 0;
+  max-height: min(38vh, 300px); overflow-y: auto; padding: 1px 0 6px 18px;
+  scrollbar-width: thin; scrollbar-color: var(--edge-2) transparent;
 }
-.ts-row { display: flex; gap: 8px; align-items: center; min-height: 21px; line-height: 1.5; }
+.ts-body::-webkit-scrollbar { width: 4px; }
+.ts-body::-webkit-scrollbar-thumb { background: var(--edge-2); border-radius: 2px; }
+.ts-body::-webkit-scrollbar-track { background: transparent; }
+.ts-row { display: flex; gap: 7px; align-items: center; min-height: 19px; line-height: 1.45; opacity: 0.85; }
+.ts-row.active { opacity: 1; }
+.ts-row.done { opacity: 0.48; }
+.ts-row.failed { opacity: 0.75; }
 .ts-mark {
   flex: none; width: 14px; display: inline-flex; align-items: center; justify-content: center;
-  font-size: 11px; color: var(--muted); opacity: 0.8;
+  font-size: 10px; color: var(--muted-foreground);
 }
-.ts-mark.done { font-size: 10px; }
-.ts-mark.failed { color: var(--destructive); opacity: 1; }
+.ts-mark.done { font-size: 9px; opacity: 0.9; }
+.ts-mark.pending { opacity: 0.65; }
+.ts-mark.failed { opacity: 0.9; }
 .ts-mark.active {
   width: 5px; height: 5px; margin: 0 4px 0 5px; border-radius: 50%;
-  background: var(--fg); opacity: 1;
+  background: var(--muted-foreground); opacity: 1;
   animation: tsPulse 1.8s ease-in-out infinite;
 }
-@keyframes tsPulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
-.ts-row.done { opacity: 0.48; }
-.ts-row.failed .ts-title { opacity: 0.85; }
+@keyframes tsPulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
 .ts-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ts-row.active .ts-title { color: var(--fg); }
 
 /* checkpoints pop */
 .ckpt-create { width: 100%; text-align: left; }
