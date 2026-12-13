@@ -6693,7 +6693,7 @@ function renderPlan(container) {
   const heroL = el('div', 'plan-hero-l');
   heroL.appendChild(el('span', 'plan-eyebrow', t('plan.balance')));
   heroL.appendChild(el('div', 'plan-balance',
-    creditsText(bill && bill.credits_label ? bill.credits_label : t('plan.unavailable')));
+    creditsText(bill && bill.credits_label ? bill.credits_label : t('plan.unavailable'))));
   heroL.appendChild(el('span', 'plan-sub',
     !bill ? t('plan.billing_unavailable')
       : (bill.subscription_tier || 'free') === 'free' ? t('plan.free_plan')
