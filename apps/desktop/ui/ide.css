@@ -2444,43 +2444,55 @@ body {
 #agent-pop .pop-head, #ckpt-pop .pop-head { padding-right: 34px; }
 .settings-actions { margin-bottom: 20px; }
 
-/* task dropdown above the composer (big tasks only) */
+/* task dropdown above the composer (big tasks only) — one quiet line,
+   no box, no border: a small chevron, the word muted, the current step
+   in full ink, the count at the far end. Expanded rows indent under
+   the label text; done is simply dimmer (no colour, no strike). */
 .task-strip {
-  padding: 0 12px; font-size: 12px;
+  padding: 0 10px; margin-bottom: 2px; font-size: 12.5px;
   color: var(--muted-foreground);
 }
 .task-strip[hidden] { display: none; }
 .ts-head {
-  display: flex; align-items: center; gap: 7px; width: 100%;
-  padding: 7px 2px; background: none; border: 0; cursor: pointer;
-  font: inherit; color: var(--fg); text-align: left;
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 5px 0 3px; background: none; border: 0; cursor: pointer;
+  font: inherit; color: var(--muted-foreground); text-align: left;
+  border-radius: 6px;
 }
-.ts-chev { flex: none; font-size: 9px; color: var(--muted); transition: transform 0.2s var(--ease); }
+.ts-head:hover { color: var(--fg); }
+.ts-head:focus-visible { outline: 1px solid var(--edge-2); outline-offset: 1px; }
+.ts-chev {
+  flex: none; width: 12px; text-align: center; font-size: 8px;
+  opacity: 0.55; transition: transform 0.18s var(--ease);
+}
 .task-strip:not(.is-open) .ts-chev { transform: rotate(-90deg); }
-.ts-label { flex: none; font-weight: 600; font-size: 12px; }
+.ts-label { flex: none; font-weight: 400; letter-spacing: 0.01em; }
 .ts-current {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--muted-foreground);
+  color: var(--fg); opacity: 0.85;
 }
-.ts-count { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ts-count { flex: none; font-size: 11px; opacity: 0.65; font-variant-numeric: tabular-nums; }
 .ts-body {
-  display: flex; flex-direction: column; gap: 2px;
-  max-height: 132px; overflow-y: auto; padding: 0 2px 8px 2px;
+  display: flex; flex-direction: column; gap: 1px;
+  max-height: 140px; overflow-y: auto; padding: 2px 0 7px 18px;
 }
-.ts-row { display: flex; gap: 8px; align-items: baseline; line-height: 1.5; }
-.ts-row.active { color: var(--fg); }
-.ts-mark { flex: none; width: 13px; text-align: center; font-size: 11px; }
-.ts-mark.done { color: var(--success, #3da35d); }
-.ts-mark.failed { color: var(--destructive); }
+.ts-row { display: flex; gap: 8px; align-items: center; min-height: 21px; line-height: 1.5; }
+.ts-mark {
+  flex: none; width: 14px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; color: var(--muted); opacity: 0.8;
+}
+.ts-mark.done { font-size: 10px; }
+.ts-mark.failed { color: var(--destructive); opacity: 1; }
 .ts-mark.active {
-  width: 9px; height: 9px; margin: 0 2px; border-radius: 50%; align-self: center;
-  border: 1.5px solid var(--edge-2); border-top-color: var(--muted-foreground);
-  animation: trowSpin 0.8s linear infinite;
+  width: 5px; height: 5px; margin: 0 4px 0 5px; border-radius: 50%;
+  background: var(--fg); opacity: 1;
+  animation: tsPulse 1.8s ease-in-out infinite;
 }
-.ts-row.done { opacity: 0.55; }
-.ts-row.done .ts-title { text-decoration: line-through; }
-.ts-row.failed .ts-title { color: var(--destructive); }
+@keyframes tsPulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.ts-row.done { opacity: 0.48; }
+.ts-row.failed .ts-title { opacity: 0.85; }
 .ts-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-row.active .ts-title { color: var(--fg); }
 
 /* checkpoints pop */
 .ckpt-create { width: 100%; text-align: left; }
@@ -2522,8 +2534,7 @@ body {
 /* diffs stay contained instead of flooding the transcript */
 .msg .diff-pre { max-height: 280px; overflow-y: auto; }
 
-/* task strip separation from the composer */
-#task-strip { border-top: 1px solid var(--edge); }
+/* (task strip sits borderless above the composer — see .task-strip) */
 
 /* ---- themes (paper = :root default, no attribute) ------------------------ */
 [data-theme="graphite"], [data-theme="midnight"], [data-theme="ocean"],
