@@ -25,7 +25,8 @@ const $ = (id) => document.getElementById(typeof id === 'string' && id.startsWit
  * substitution can leave behind. */
 function creditsText(s) {
   return String(s == null ? '' : s)
-    .replace(/\s*cr\b/gi, ' Credits')
+    .replace(/\s*cr\b/gi, ' ' + t('foot.credits'))
+    .replace(/\bCredits\b/g, t('foot.credits'))
     .replace(/(\d)\.00\b/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -157,7 +158,7 @@ const els = {
 
   footWs: $('foot-workspace'),
   footRights: $('foot-rights'),
-  footCredits: $('foot-credits'),
+  footCredits: $('chip-credits'),
   footTheme: $('foot-theme'),
   footSettings: $('foot-settings'),
   footAgent: $('foot-agent'),
@@ -420,6 +421,18 @@ const EFFORTS = [
 
 function effortById(id) {
   return EFFORTS.find((e) => e.id === id) || EFFORTS[2];
+}
+
+function effortLabel(id) {
+  const e = effortById(id);
+  const key = 'effortname.' + e.id;
+  const v = t(key);
+  return v === key ? e.label : v;
+}
+
+function trOr(key, fallback) {
+  const v = t(key);
+  return v === key ? fallback : v;
 }
 
 /* ---------- small helpers ---------- */
@@ -1144,6 +1157,7 @@ function openAccountPop() {
     state.lang = e.target.value;
     try { localStorage.setItem('code_lang', state.lang); } catch (_) {}
     setLanguage(state.lang);
+    try { refreshLocalizedChrome(); } catch (_) {}
     closeAccountPop();
     notice(t('settings.language_changed') || 'Language updated.', 3000);
   });
@@ -1307,6 +1321,7 @@ const SETTINGS_GROUPS = [
     { id: 'general', label: 'General', icon: setIcon('<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>') },
     { id: 'appearance', label: 'Appearance', icon: setIcon('<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="0.6" fill="currentColor"/><circle cx="12" cy="7.5" r="0.6" fill="currentColor"/><circle cx="15.5" cy="10" r="0.6" fill="currentColor"/><path d="M12 21c4.5 0 9-3.6 9-9"/>') },
     { id: 'notifications', label: 'Notifications', icon: setIcon('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/>') },
+    { id: 'free', label: 'Free Tier', icon: setIcon('<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.8 12.2 20 3M16 6l3 3M13.5 8.5l2.5 2.5"/>') },
     { id: 'keybindings', label: 'Keyboard Shortcuts', icon: setIcon('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>') },
   ] },
   { group: 'Data', items: [
@@ -1388,26 +1403,26 @@ function renderSettingsModal(settings, acct, bill) {
 
   let navHtml = '';
   for (const g of SETTINGS_GROUPS) {
-    navHtml += `<div class="settings-nav-group">${g.group}</div>`;
+    navHtml += `<div class="settings-nav-group">${trOr('setgroup.' + String(g.group).toLowerCase(), g.group)}</div>`;
     for (const it of g.items) {
       const active = state.settingsTab === it.id ? ' active' : '';
-      navHtml += `<button type="button" class="settings-nav-item${active}" data-tab="${it.id}" aria-selected="${state.settingsTab === it.id}">${it.icon}<span>${it.label}</span></button>`;
+      navHtml += `<button type="button" class="settings-nav-item${active}" data-tab="${it.id}" aria-selected="${state.settingsTab === it.id}">${it.icon}<span>${trOr('setnav.' + it.id, it.label)}</span></button>`;
     }
   }
   navHtml += '<div class="settings-nav-spacer"></div>';
 
   body.innerHTML = `
     <aside class="settings-sidebar">
-      <div class="settings-brand"><img class="settings-brand-mark" src="code.png" alt="code" draggable="false" /><span class="settings-brand-title">Settings</span></div>
-      <nav class="settings-nav" aria-label="Settings sections">${navHtml}</nav>
+      <div class="settings-brand"><img class="settings-brand-mark" src="code.png" alt="code" draggable="false" /><span class="settings-brand-title" data-i18n="nav.settings">Settings</span></div>
+      <nav class="settings-nav" aria-label="Settings sections" data-i18n-aria="nav.settings">${navHtml}</nav>
     </aside>
     <div class="settings-main">
       <div class="settings-topbar">
-        <h2 class="settings-title" id="settings-title">${activeItem.label}</h2>
+        <h2 class="settings-title" id="settings-title">${trOr('setnav.' + activeItem.id, activeItem.label)}</h2>
         <button type="button" class="settings-close" id="settings-close" title="Close (Esc)" aria-label="Close settings">&times;</button>
       </div>
       <div class="settings-scroll"><div id="settings-content"></div></div>
-      <button type="button" class="btn solid settings-save-float hidden" id="settings-save-float">Save changes</button>
+      <button type="button" class="btn solid settings-save-float hidden" id="settings-save-float" data-i18n="settitle.save_changes">Save changes</button>
     </div>`;
 
   body.querySelectorAll('.settings-nav-item').forEach((btn) => {
@@ -1416,7 +1431,7 @@ function renderSettingsModal(settings, acct, bill) {
       body.querySelectorAll('.settings-nav-item').forEach((b) => b.classList.toggle('active', b === btn));
       const item = SETTINGS_NAV_ITEMS.find((i) => i.id === state.settingsTab);
       const title = $('settings-title');
-      if (title && item) title.textContent = item.label;
+      if (title && item) title.textContent = trOr('setnav.' + item.id, item.label);
       renderSettingsTab(state.settingsTab, settings, acct, bill);
     });
   });
@@ -1477,6 +1492,9 @@ function renderSettingsTab(tabId, settings, acct, bill) {
     case 'notifications':
       html = renderNotificationsTab();
       break;
+    case 'free':
+      html = renderFreeTab();
+      break;
     case 'privacy':
       html = renderPrivacyTab(settings.privacy);
       break;
@@ -1498,6 +1516,7 @@ function renderSettingsTab(tabId, settings, acct, bill) {
   }
   
   content.innerHTML = html;
+  applyTranslations();
   content.classList.remove('tab-in');
   void content.offsetWidth;
   content.classList.add('tab-in');
@@ -1575,27 +1594,27 @@ function renderGeneralTab(settings, acct) {
 
   return `
     <div class="settings-section">
-      <h3>Model</h3>
+      <h3 data-i18n="settab.model">Model</h3>
       <div class="settings-row">
-        <label>Default Model</label>
+        <label data-i18n="settab.default_model">Default Model</label>
         <select id="set-ai-model">${modelOptions}</select>
       </div>
       <div class="settings-row">
-        <label>Temperature</label>
+        <label data-i18n="settab.temperature">Temperature</label>
         <input type="range" id="set-temperature" class="range-clean" min="0" max="2" step="0.1" value="${temp}">
         <span class="range-value" id="temp-value">${temp}</span>
       </div>
       <div class="settings-row">
-        <label>Max Tokens</label>
+        <label data-i18n="settab.max_tokens">Max Tokens</label>
         <input type="number" id="set-max-tokens" value="${ai.max_tokens || 8192}" min="512" max="128000" step="512">
       </div>
     </div>
     <div class="settings-section">
-      <h3>System Prompt</h3>
+      <h3 data-i18n="settab.system_prompt">System Prompt</h3>
       <textarea id="set-system-prompt" rows="4" placeholder="Custom system prompt (optional)">${ai.system_prompt || ''}</textarea>
     </div>
     <div class="settings-section">
-      <h3>Behavior</h3>
+      <h3 data-i18n="settab.behavior">Behavior</h3>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-include-context" ${ai.include_code_context !== false ? 'checked' : ''}>
@@ -1619,9 +1638,9 @@ function renderGeneralTab(settings, acct) {
       </div>
     </div>
     <div class="settings-section">
-      <h3>Appearance</h3>
+      <h3 data-i18n="setnav.appearance">Appearance</h3>
       <div class="settings-row">
-        <label>Language</label>
+        <label data-i18n="settab.language">Language</label>
         <select id="set-language">
           <option value="en" ${app.language === 'en' ? 'selected' : ''}>English</option>
           <option value="de" ${app.language === 'de' ? 'selected' : ''}>Deutsch</option>
@@ -1633,7 +1652,7 @@ function renderGeneralTab(settings, acct) {
       </div>
     </div>
     <div class="settings-section">
-      <h3>Terminal</h3>
+      <h3 data-i18n="settab.terminal">Terminal</h3>
       <div class="settings-row">
         <label>Default Shell</label>
         <select id="set-shell">${shellOptions}</select>
@@ -1743,20 +1762,20 @@ function renderAppearanceTab(app) {
   const segs = APP_UI_SCALES.map((s) => `<button type="button" data-app-scale="${s}" class="${s === scale ? 'active' : ''}">${s}%</button>`).join('');
   return `
     <div class="settings-section">
-      <h3>Theme</h3>
+      <h3 data-i18n="settitle.theme">Theme</h3>
       <div class="app-theme-grid">${cards}</div>
     </div>
     <div class="settings-section">
-      <h3>Accent</h3>
+      <h3 data-i18n="settitle.accent">Accent</h3>
       <div class="app-accents">${dots}
         <input type="color" class="app-accent-custom" id="app-accent-custom" value="${hexToRgb(accent) ? accent : '#d9a83f'}" title="Custom accent" aria-label="Custom accent color" />
       </div>
       <p class="settings-hint">Applies to highlights, the send button and selections. Pick a preset or your own color.</p>
     </div>
     <div class="settings-section">
-      <h3>Interface text size</h3>
+      <h3 data-i18n="settitle.text_size">Interface text size</h3>
       <div class="settings-row">
-        <label>Scale</label>
+        <label data-i18n="settitle.scale">Scale</label>
         <div class="app-seg" id="app-scale-seg">${segs}</div>
       </div>
     </div>
@@ -1905,7 +1924,7 @@ function renderAITab(ai) {
         <input type="range" id="set-temperature" min="0" max="2" step="0.1" value="${ai.temperature || 0.7}">
       </div>
       <div class="settings-row">
-        <label>Max Tokens</label>
+        <label data-i18n="settab.max_tokens">Max Tokens</label>
         <input type="number" id="set-max-tokens" value="${ai.max_tokens || 8192}" min="512" max="128000" step="512">
       </div>
       <div class="settings-row">
@@ -1924,7 +1943,7 @@ function renderAITab(ai) {
       </div>
     </div>
     <div class="settings-section">
-      <h3>System Prompt</h3>
+      <h3 data-i18n="settab.system_prompt">System Prompt</h3>
       <textarea id="set-system-prompt" rows="4" placeholder="Custom system prompt (optional)">${ai.system_prompt || ''}</textarea>
     </div>
   `;
@@ -2005,7 +2024,7 @@ function renderTerminalTab(term) {
     `<option value="${s.replace(/"/g, '&quot;')}"${s === shell ? ' selected' : ''}>${s}</option>`).join('');
   return `
     <div class="settings-section">
-      <h3>Terminal</h3>
+      <h3 data-i18n="settab.terminal">Terminal</h3>
       <div class="settings-row">
         <label>Default Shell</label>
         <select id="set-shell">${shellOptions}</select>
@@ -2126,7 +2145,7 @@ function renderAboutTab() {
       <p class="about-by">Made by Paweł Walawski</p>
       <div class="settings-row">
         <label>Version</label>
-        <span class="setting-value" id="about-version">0.1.0</span>
+        <span class="setting-value" id="about-version">0.1</span>
       </div>
       <div class="settings-row">
         <label>Status</label>
@@ -2169,7 +2188,7 @@ function wireAboutTab() {
     invoke('about_info').then((info) => {
       if (!info) return;
       if (info.version) {
-        versionEl.textContent = info.version;
+        versionEl.textContent = String(info.version).replace(/\.0$/, '');
         window.__CODE_VERSION__ = info.version;
       }
       const logs = $('#about-logs');
@@ -2177,7 +2196,7 @@ function wireAboutTab() {
       const cfg = $('#about-config');
       if (cfg && info.config_path) cfg.textContent = info.config_path;
     }).catch(() => {
-      versionEl.textContent = '0.1.0';
+      versionEl.textContent = '0.1';
     });
   }
   $('#btn-check-update')?.addEventListener('click', () => {
@@ -2292,9 +2311,59 @@ function wireNotificationsTab() {
   });
 }
 
+function renderFreeTab() {
+  const presets = [
+    ['Groq', 'https://api.groq.com/openai/v1', 'openai/gpt-oss-120b'],
+    ['OpenRouter', 'https://openrouter.ai/api/v1', 'openrouter/free'],
+    ['Muse Spark', 'https://api.meta.ai/v1', 'muse-spark-1.3-contributor'],
+    ['MiMo', 'https://api.xiaomimimo.com/v1', 'mimo-v2.6-flash'],
+  ];
+  const buttons = presets.map(([name, base, model]) =>
+    `<button type="button" class="btn free-preset" data-base="${base}" data-model="${model}">${name}</button>`).join('');
+  return `
+    <div class="settings-section">
+      <h3>Your own free key</h3>
+      <div class="settings-row">
+        <label>Base URL</label>
+        <input type="text" id="set-free-base" placeholder="https://api.groq.com/openai/v1" spellcheck="false">
+      </div>
+      <div class="settings-row">
+        <label>Model</label>
+        <input type="text" id="set-free-model" placeholder="openai/gpt-oss-120b" spellcheck="false">
+      </div>
+      <div class="settings-row">
+        <label>API key</label>
+        <input type="password" id="set-free-key" placeholder="Your own free key" autocomplete="off" spellcheck="false">
+      </div>
+      <p class="settings-hint">Bring your own free key (Groq, OpenRouter, Meta or MiMo). Every account has its own daily quota, so the key stays on this device and is never shipped with the app. Leave the key empty to use the local Ollama models instead.</p>
+      <div class="settings-actions">${buttons}</div>
+    </div>
+  `;
+}
+
+function wireFreeTab(settings) {
+  if (!settings.ai) settings.ai = {};
+  const ai = settings.ai;
+  const base = $('#set-free-base');
+  const model = $('#set-free-model');
+  const key = $('#set-free-key');
+  if (!base && !model && !key) return;
+  if (base) base.value = ai.free_model_base_url || '';
+  if (model) model.value = ai.free_model || '';
+  if (key) key.value = ai.free_model_key || '';
+  base?.addEventListener('input', (e) => { ai.free_model_base_url = e.target.value; });
+  model?.addEventListener('input', (e) => { ai.free_model = e.target.value; });
+  key?.addEventListener('input', (e) => { ai.free_model_key = e.target.value; });
+  document.querySelectorAll('.free-preset').forEach((btn) => btn.addEventListener('click', () => {
+    if (base) { base.value = btn.dataset.base; base.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (model) { model.value = btn.dataset.model; model.dispatchEvent(new Event('input', { bubbles: true })); }
+    key?.focus();
+  }));
+}
+
 function attachSettingsListeners(settings, acct, bill) {
   // Appearance (theme/accent/scale live on the Appearance tab)
-  $('#set-language')?.addEventListener('change', e => { settings.appearance.language = e.target.value; setLanguage(e.target.value); });
+  $('#set-language')?.addEventListener('change', e => { settings.appearance.language = e.target.value; setLanguage(e.target.value); refreshLocalizedChrome(); });
   $('#set-font-size')?.addEventListener('input', e => { settings.appearance.font_size = parseInt(e.target.value); $('#font-size-value').textContent = e.target.value + 'px'; applyFontSize(e.target.value); });
   $('#set-density')?.addEventListener('change', e => { settings.appearance.density = e.target.value; applyDensity(e.target.value); });
   $('#set-minimap')?.addEventListener('change', e => { settings.appearance.show_minimap = e.target.checked; });
@@ -2414,6 +2483,7 @@ function attachSettingsListeners(settings, acct, bill) {
   // Appearance / Notifications / About tabs (elements exist only on their tab)
   wireAppearanceTab(settings.appearance);
   wireNotificationsTab();
+  wireFreeTab(settings);
   wireAboutTab();
 }
 
@@ -2928,12 +2998,22 @@ function renderAgentList() {
   for (const r of working) {
     const row = el('div', 'agent-row on');
     row.setAttribute('role', 'listitem');
+    row.setAttribute('tabindex', '0');
+    row.title = 'Open chat';
     row.appendChild(el('span', 'agent-dot'));
     const text = el('span', 'agent-text');
     text.appendChild(el('span', 'agent-name', r.name));
     text.appendChild(el('span', 'agent-state', 'working · ' + elapsed(r.since)));
     row.appendChild(text);
     if (r.id === state.activeTab) row.appendChild(el('span', 'tag', 'in front'));
+    const openChat = async () => {
+      closePop();
+      try { await activateTab(r.id); } catch (err) { notice(String(err)); }
+    };
+    row.addEventListener('click', openChat);
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openChat(); }
+    });
     const stopBtn = el('button', 'agent-stop');
     stopBtn.type = 'button';
     stopBtn.title = 'Stop this agent';
@@ -2984,7 +3064,7 @@ function renderEffortList() {
     row.setAttribute('aria-checked', String(e.id === state.effort));
     // One quiet line: mark, name, short sub on the right.
     row.appendChild(el('span', 'erow-mark'));
-    row.appendChild(el('span', 'erow-name', e.label));
+    row.appendChild(el('span', 'erow-name', effortLabel(e.id)));
     row.appendChild(el('span', 'erow-sub', e.sub));
     row.addEventListener('click', () => { chooseEffort(e.id); });
     list.appendChild(row);
@@ -3007,7 +3087,7 @@ async function chooseEffort(id) {
     const out = await invoke('set_effort', { chatId: state.chatId, effort: id });
     state.effort = out.effort;
     state.effortInfo = out;
-    els.effortBtnLabel.textContent = out.label;
+    els.effortBtnLabel.textContent = effortLabel(out.effort || id);
     closePop();
     renderEffortList();
     notice('Working strength: ' + out.label, 2200);
@@ -3025,7 +3105,7 @@ async function loadEffort() {
     state.effortInfo = null;
   }
   const e = effortById(state.effort);
-  els.effortBtnLabel.textContent = e.label;
+  els.effortBtnLabel.textContent = effortLabel(state.effort);
 }
 
 /* ==========================================================================
@@ -3950,11 +4030,8 @@ function updateSendBtn() {
   b.classList.toggle('is-loading', !!state.isRunning);
   b.classList.toggle('is-stop', !!state.isRunning);
   b.classList.toggle('has-draft', !!state.isRunning && !!els.input && els.input.value.trim().length > 0);
-  b.title = state.isRunning ? 'Stop' : 'Send (Enter)';
-  b.setAttribute('aria-label', state.isRunning ? 'Stop' : 'Send');
-  // The token ring sits right next to the send button; while a run
-  // loads it crowds the spinner. It steps aside for the run.
-  if (els.ctxBtn) els.ctxBtn.style.display = (state.isRunning || state.sending) ? 'none' : '';
+  b.title = state.isRunning ? t('chrome.stop') : t('chrome.send_title');
+  b.setAttribute('aria-label', state.isRunning ? t('chrome.stop') : t('chrome.send'));
 }
 
 async function cancelCurrentRun() {
@@ -4682,6 +4759,27 @@ function ensureThink() {
    Shown while the model is working and BEFORE the first token arrives. It
    is a single quiet gold pulse, on-brand, and it is removed the instant a
    message delta streams in (see the `message` event) or the run ends. */
+let _thinkRaf = 0;
+let _thinkTimeEl = null;
+let _thinkOrigin = 0;
+
+function startThinkTimer() {
+  if (_thinkRaf) return;
+  const tab = currentTab();
+  _thinkOrigin = tab && tab.runningSince ? tab.runningSince : Date.now();
+  const paint = () => {
+    if (_thinkTimeEl) _thinkTimeEl.textContent = ((Date.now() - _thinkOrigin) / 1000).toFixed(3);
+    _thinkRaf = window.requestAnimationFrame(paint);
+  };
+  paint();
+}
+
+function stopThinkTimer() {
+  if (_thinkRaf) window.cancelAnimationFrame(_thinkRaf);
+  _thinkRaf = 0;
+  _thinkTimeEl = null;
+}
+
 function showThinking() {
   if (!state.isRunning) return;
   // Never show it once an answer has started: the transcript already
@@ -4696,14 +4794,21 @@ function showThinking() {
     const arc = el('span', 'brand-loader');
     arc.setAttribute('aria-hidden', 'true');
     t.appendChild(arc);
-    t.appendChild(el('span', 'think-label', 'Thinking'));
+    const text = el('span', 'think-text');
+    text.appendChild(el('span', 'think-label', 'Thinking'));
+    _thinkTimeEl = el('span', 'think-time', '0.000');
+    _thinkTimeEl.setAttribute('aria-hidden', 'true');
+    text.appendChild(_thinkTimeEl);
+    t.appendChild(text);
     els.stream.appendChild(t);
     afterAppend();
   }
+  startThinkTimer();
   scrollBottom();
 }
 
 function hideThinking() {
+  stopThinkTimer();
   const t = document.getElementById('think-indicator');
   if (t) t.remove();
   // The reasoning block must leave the DOM with the indicator: nulling
@@ -4946,9 +5051,9 @@ async function refreshWorkspace() {
   }
   if (!state.chatId) {
     state.workspace = null;
-    if (els.footWs) els.footWs.textContent = 'No folder';
-    els.folderBtnLabel.textContent = 'No folder';
-    els.folderBtn.title = 'Choose the folder you work in';
+    if (els.footWs) els.footWs.textContent = t('foot.workspace');
+    els.folderBtnLabel.textContent = t('foot.workspace');
+    els.folderBtn.title = t('chrome.folder_title');
     return;
   }
   const previous = state.workspace;
@@ -4973,15 +5078,15 @@ async function refreshWorkspace() {
   const tab = currentTab();
   if (tab) tab.workspace = state.workspace;
   if (els.footWs) {
-    els.footWs.textContent = state.workspace ? shortPath(state.workspace) : 'No folder';
+    els.footWs.textContent = state.workspace ? shortPath(state.workspace) : t('foot.workspace');
     els.footWs.title = state.workspace || 'No workspace bound';
   }
   // The same fact, on the control that changes it. Two places that say
   // "no folder" while a folder is bound is a lie twice.
-  els.folderBtnLabel.textContent = state.workspace ? shortPath(state.workspace) : 'No folder';
+  els.folderBtnLabel.textContent = state.workspace ? shortPath(state.workspace) : t('foot.workspace');
   els.folderBtn.title = state.workspace
     ? ('Working in ' + state.workspace + ' - click to change')
-    : 'Choose the folder you work in';
+    : t('chrome.folder_title');
   state.filesTree = null;
   state.treeSubpath = '';
   state.openFile = null;
@@ -5748,7 +5853,7 @@ function modelBlurb(m) {
     return bits.join(' · ');
   }
   
-  if (m.id === 'deepseek-free') return 'local · smart routing · 50/day';
+  if (m.id === 'deepseek-free') return m.local ? 'local · smart routing · 50/day' : 'cloud · 50/day';
 
   const bits = [];
   if (m.local) {
@@ -6543,7 +6648,6 @@ function renderPlugins() {
 
 async function refreshPlan() {
   const bill = state.billing;
-  els.footCredits.textContent = creditsText(bill && bill.credits_label ? bill.credits_label : '0 Credits');
   els.chipCreditsLabel.textContent = creditsText(bill && bill.credits_label ? bill.credits_label : '0 Credits');
   if (state.view === 'plan') renderPlan();
 }
@@ -7111,7 +7215,7 @@ async function checkoutCustom(value, btn) {
     try {
       state.billing = await invoke('billing_confirm', { args: { sessionId: out.session_id } });
       renderPlan();
-      els.footCredits.textContent = creditsText(state.billing && state.billing.credits_label
+      els.chipCreditsLabel.textContent = creditsText(state.billing && state.billing.credits_label
         ? state.billing.credits_label : '0 Credits');
       notice('Credits updated');
     } catch (e) {
@@ -7162,7 +7266,7 @@ async function checkout(id, btn) {
       const confirmCmd = String(id).startsWith('credits_') ? 'billing_confirm' : 'billing_subscription_confirm';
       state.billing = await invoke(confirmCmd, { args: { sessionId: out.session_id } });
       renderPlan();
-      els.footCredits.textContent = creditsText(state.billing && state.billing.credits_label
+      els.chipCreditsLabel.textContent = creditsText(state.billing && state.billing.credits_label
         ? state.billing.credits_label : '0 Credits');
       notice('Credits updated');
     } catch (e) {
@@ -7433,10 +7537,34 @@ function syncFooter() {
 // composer is where the user is looking when nothing comes back.
 function applyPlaceholder() {
   els.input.placeholder = state.isRunning
-    ? 'code is working … · click ■ to stop'
+    ? t('composer.working')
     : (state.mode === 'ghost'
-      ? 'Quiet - the answers are not shown'
-      : 'Describe the task');
+      ? t('composer.ghost')
+      : t('chat.placeholder'));
+}
+
+function refreshLocalizedChrome() {
+  applyPlaceholder();
+  updateSendBtn();
+  if (els.folderBtnLabel && !state.workspace) els.folderBtnLabel.textContent = t('foot.workspace');
+  if (els.effortBtnLabel) els.effortBtnLabel.textContent = effortLabel(state.effort);
+  if (els.chipCreditsLabel) els.chipCreditsLabel.textContent = creditsText(state.billing && state.billing.credits_label ? state.billing.credits_label : '0 Credits');
+  const modal = $('settings-modal');
+  if (modal && !modal.classList.contains('hidden')) {
+    const title = $('settings-title');
+    const item = SETTINGS_NAV_ITEMS.find((i) => i.id === state.settingsTab);
+    if (title && item) title.textContent = trOr('setnav.' + item.id, item.label);
+    document.querySelectorAll('.settings-nav-item').forEach((btn) => {
+      const it = SETTINGS_NAV_ITEMS.find((i) => i.id === btn.dataset.tab);
+      const sp = btn.querySelector('span');
+      if (it && sp) sp.textContent = trOr('setnav.' + it.id, it.label);
+    });
+    document.querySelectorAll('.settings-nav-group').forEach((elG, idx) => {
+      const names = ['account', 'general', 'data'];
+      const fb = ['Account', 'General', 'Data'][idx];
+      if (names[idx]) elG.textContent = trOr('setgroup.' + names[idx], fb);
+    });
+  }
 }
 
 function ruleFor(kind) {
@@ -8340,6 +8468,7 @@ wire(els.accountLangSelect, 'change', (e) => {
   state.lang = e.target.value;
   try { localStorage.setItem('code_lang', state.lang); } catch (_) {}
   try { setLanguage(state.lang); } catch (_) {}
+  try { refreshLocalizedChrome(); } catch (_) {}
   const sel = els.accountLangSelect;
   sel.setAttribute('aria-label', 'Language (' + sel.options[sel.selectedIndex].text + ')');
   closeAccountPop();
@@ -8426,9 +8555,6 @@ wire(els.projectClone, 'click', async () => {
   } catch (e) { notice(String(e)); }
 });
 wire(els.chipCredits, 'click', () => { openSettingsModal('credits'); });
-wire(els.footWs, 'click', () => { openPop('model'); });
-wire(els.footRights, 'click', () => { openPop('model'); });
-wire(els.footCredits, 'click', () => { openSettingsModal('credits'); });
 
 wire(els.modelBtn, 'click', () => { openPop('model'); });
 wire(els.ctxBtn, 'click', () => { openPop('ctx'); });
@@ -9202,6 +9328,7 @@ async function boot() {
   // the first paint. Without this the import was dead: the selector wrote
   // a value nobody read and the surface stayed in the source language.
   try { setLanguage(state.lang || 'en'); } catch (_) { /* i18n is best-effort */ }
+  try { refreshLocalizedChrome(); } catch (_) {}
   // Auto-update indicator: ask the backend once at boot. If a newer
   // version exists, the bottom-left account chip shows "Update available"
   // instead of the account name (see refreshAuthUI).

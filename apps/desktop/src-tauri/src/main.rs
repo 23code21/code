@@ -1638,7 +1638,7 @@ fn active_model_label(active: ActiveProvider, local_model: &str, deepseek_model:
         ActiveProvider::Local => local_model.to_string(),
         ActiveProvider::Turbo => {
             if deepseek_model == "deepseek-free" {
-                "DeepSeek Free".to_string()
+                free_display_label()
             } else {
                 deepseek_model.to_string()
             }
@@ -1791,6 +1791,52 @@ fn ollama_tags_blocking(root: &str) -> Option<Vec<String>> {
 /// free tag (a DeepSeek distill if the user pulled one, else a coder
 /// model). A configured-but-missing model (the classic fresh-install
 /// `llama3.2` that was never pulled) must never reach the wire.
+fn free_env_var(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+fn free_is_loopback_base(base: &str) -> bool {
+    base.contains("://127.0.0.1") || base.contains("://localhost") || base.contains("://[::1]")
+}
+
+fn free_remote_model() -> Option<String> {
+    let base = free_env_var("CODE_FREE_MODEL_BASE_URL")?;
+    if free_is_loopback_base(&base) {
+        return None;
+    }
+    free_env_var("CODE_FREE_MODEL_KEY")?;
+    Some(free_env_var("CODE_FREE_MODEL").unwrap_or_else(|| "deepseek-v4-flash-1017".to_string()))
+}
+
+/// The local model the free tier runs when no remote free endpoint is
+/// configured: the loopback `CODE_FREE_MODEL`, else the default local tag.
+fn free_local_model_name() -> String {
+    let loopback_base = free_env_var("CODE_FREE_MODEL_BASE_URL")
+        .map(|b| free_is_loopback_base(&b))
+        .unwrap_or(true);
+    if loopback_base {
+        free_env_var("CODE_FREE_MODEL").unwrap_or_else(|| "qwen2.5-coder:7b".to_string())
+    } else {
+        "qwen2.5-coder:7b".to_string()
+    }
+}
+
+fn free_display_label() -> String {
+    match free_remote_model() {
+        Some(model) => {
+            let lower = model.to_ascii_lowercase();
+            if lower.contains("muse-spark") {
+                "Muse Spark Free".to_string()
+            } else if lower.contains("mimo") {
+                "MiMo Free".to_string()
+            } else {
+                model
+            }
+        }
+        None => free_local_model_name(),
+    }
+}
+
 fn resolve_free_local_model(root: &str, configured: &str) -> String {
     let mut tags = None;
     for _ in 0..6 {
@@ -1912,35 +1958,33 @@ fn build_provider(
     // needs a registered descriptor id, which a local tag like
     // `llama3.2` is not); a remote endpoint speaks OpenAI-compat.
     if active == ActiveProvider::Turbo && deepseek_model == "deepseek-free" {
-        let env_base = std::env::var("CODE_FREE_MODEL_BASE_URL")
-            .ok()
-            .filter(|v| !v.trim().is_empty());
-        let env_model = std::env::var("CODE_FREE_MODEL")
-            .ok()
-            .filter(|v| !v.trim().is_empty());
-        let env_key = std::env::var("CODE_FREE_MODEL_KEY")
-            .ok()
-            .filter(|v| !v.trim().is_empty());
-        // Default: the local Ollama daemon — no network, no key,
-        // works offline. A remote CODE_FREE_MODEL_BASE_URL (e.g. the
-        // website free proxy) switches the free tier to that
-        // OpenAI-compatible endpoint instead.
-        let base = env_base.unwrap_or_else(|| "http://127.0.0.1:11434/v1".to_string());
+        let env_base = free_env_var("CODE_FREE_MODEL_BASE_URL");
+        let env_model = free_env_var("CODE_FREE_MODEL");
+        let env_key = free_env_var("CODE_FREE_MODEL_KEY");
+        let base = env_base
+            .clone()
+            .unwrap_or_else(|| "http://127.0.0.1:11434/v1".to_string());
         let trimmed = base.trim().trim_end_matches('/').to_string();
         let root = trimmed
             .strip_suffix("/v1")
             .unwrap_or(trimmed.as_str())
             .to_string();
-        let loopback = root.contains("://127.0.0.1")
-            || root.contains("://localhost")
-            || root.contains("://[::1]");
-        if loopback && env_key.is_none() {
+        let loopback = free_is_loopback_base(&root);
+        let remote_live = !loopback && env_base.is_some() && env_key.is_some();
+        if !remote_live && env_key.is_none() {
             ensure_ollama_serving();
-            let model = resolve_free_local_model(
-                &root,
-                env_model.as_deref().unwrap_or("qwen2.5-coder:7b"),
-            );
-            return Ok(Provider::ollama_with(root, model));
+            let local_root = if loopback {
+                root
+            } else {
+                "http://127.0.0.1:11434".to_string()
+            };
+            let configured = if loopback {
+                env_model.as_deref().unwrap_or("qwen2.5-coder:7b")
+            } else {
+                "qwen2.5-coder:7b"
+            };
+            let model = resolve_free_local_model(&local_root, configured);
+            return Ok(Provider::ollama_with(local_root, model));
         }
         let openai_base = if trimmed.ends_with("/v1") {
             trimmed
@@ -1951,6 +1995,24 @@ fn build_provider(
         let model =
             env_model.unwrap_or_else(|| "deepseek-v4-flash-1017".to_string());
         return Ok(Provider::openai_compat("free", openai_base, key, model));
+    }
+    if active == ActiveProvider::Turbo
+        && matches!(deepseek_model, "deepseek-v4-flash-1017" | "deepseek-v4-flash")
+    {
+        if let Some(jwt) = std::env::var("CODE_BACKEND_JWT")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+        {
+            if backend_jwt_live(&jwt) {
+                let api = format!("{}/api/v1", backend_api_base());
+                return Ok(Provider::openai_compat(
+                    "deepseek",
+                    api,
+                    jwt,
+                    deepseek_model.to_string(),
+                ));
+            }
+        }
     }
     let choice = canonical_provider_choice(active);
     let built = code_core::provider_build::build_provider(choice)?;
@@ -3997,6 +4059,7 @@ async fn auth_register(state: State<'_, AppState>, args: AuthArgs) -> Result<Aut
         email: args.email.clone(),
         name: args.name.clone(),
         linked_at_unix: now,
+        id_token: String::new(),
     };
     code_core::identity::persist(&dir, &acc)
         .await
@@ -4228,8 +4291,11 @@ async fn account_complete_signin(
     )
     .await
     .map_err(|e| e.to_string())?;
-    let _ = acc;
-    let s = code_core::identity::load_status(&account_dir(&state)).await;
+    let dir = account_dir(&state);
+    if let Some(backend_token) = exchange_backend_token(&acc.id_token).await {
+        persist_backend_token(&dir, Some(&backend_token)).await;
+    }
+    let s = code_core::identity::load_status(&dir).await;
     Ok(AccountStatusOut {
         signed_in: s.signed_in,
         email: s.email,
@@ -4242,7 +4308,9 @@ async fn account_complete_signin(
 async fn account_signout(state: State<'_, AppState>) -> Result<(), String> {
     code_core::identity::sign_out(&account_dir(&state))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    persist_backend_token(&account_dir(&state), None).await;
+    Ok(())
 }
 
 // Account profile (avatar, name, language, update_available)
@@ -4337,10 +4405,107 @@ let dir = account_dir(&state);
 }
 
 // Settings (comprehensive, like Claude)
+fn apply_free_settings(settings: &code_core::settings::Settings) {
+    let ai = &settings.ai;
+    let apply = |env_name: &str, value: &Option<String>| {
+        if let Some(v) = value {
+            if v.trim().is_empty() {
+                std::env::remove_var(env_name);
+            } else {
+                std::env::set_var(env_name, v.trim());
+            }
+        }
+    };
+    apply("CODE_FREE_MODEL_BASE_URL", &ai.free_model_base_url);
+    apply("CODE_FREE_MODEL", &ai.free_model);
+    apply("CODE_FREE_MODEL_KEY", &ai.free_model_key);
+    apply("CODE_BACKEND_JWT", &ai.backend_token);
+}
+
+fn backend_api_base() -> String {
+    std::env::var("CODE_API_URL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "https://code-regalyon.pages.dev".to_string())
+        .trim()
+        .trim_end_matches('/')
+        .to_string()
+}
+
+fn backend_jwt_live(token: &str) -> bool {
+    use base64::Engine as _;
+    let mut parts = token.split('.');
+    let _header = parts.next();
+    let Some(payload) = parts.next() else {
+        return false;
+    };
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(payload)
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(payload))
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload));
+    let Ok(bytes) = bytes else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return false;
+    };
+    let Some(exp) = value.get("exp").and_then(|e| e.as_i64()) else {
+        return false;
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    exp > now
+}
+
+async fn exchange_backend_token(id_token: &str) -> Option<String> {
+    if id_token.trim().is_empty() {
+        return None;
+    }
+    let url = format!("{}/api/auth/token", backend_api_base());
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .ok()?;
+    let body = serde_json::json!({ "id_token": id_token }).to_string();
+    let resp = client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let value: serde_json::Value = resp.json().await.ok()?;
+    value
+        .get("token")
+        .and_then(|t| t.as_str())
+        .filter(|t| !t.trim().is_empty())
+        .map(|t| t.to_string())
+}
+
+async fn persist_backend_token(dir: &std::path::Path, token: Option<&str>) {
+    let mut settings = code_core::settings::load_settings(dir).await;
+    settings.ai.backend_token = Some(token.unwrap_or_default().to_string());
+    let _ = code_core::settings::save_settings(dir, &settings).await;
+    match token {
+        Some(t) if !t.trim().is_empty() => {
+            std::env::set_var("CODE_BACKEND_JWT", t.trim());
+        }
+        _ => {
+            std::env::remove_var("CODE_BACKEND_JWT");
+        }
+    }
+}
+
 #[tauri::command]
 async fn settings_get(state: State<'_, AppState>) -> Result<code_core::settings::Settings, String> {
     let dir = account_dir(&state);
     let settings = code_core::settings::load_settings(&dir).await;
+    apply_free_settings(&settings);
     Ok(settings)
 }
 
@@ -4390,6 +4555,7 @@ async fn settings_update(
     code_core::settings::save_settings(&dir, &settings)
         .await
         .map_err(|e| e.to_string())?;
+    apply_free_settings(&settings);
     Ok(settings)
 }
 
@@ -8971,14 +9137,7 @@ async fn send_message(
     let free_routed_model: Option<String> = {
         let is_free = *state.active_provider.lock().await == ActiveProvider::Turbo
             && state.active_deepseek_model.lock().await.as_str() == "deepseek-free";
-        let env_free = std::env::var("CODE_FREE_MODEL_BASE_URL")
-            .ok()
-            .filter(|v| !v.trim().is_empty())
-            .is_some()
-            || std::env::var("CODE_FREE_MODEL")
-                .ok()
-                .filter(|v| !v.trim().is_empty())
-                .is_some();
+        let env_free = free_remote_model().is_some();
         if is_free && !env_free {
             let big = task_looks_big(&args.text);
             let prefs: &[&str] = if big {
@@ -10957,26 +11116,47 @@ async fn model_catalog(state: State<'_, AppState>) -> Result<serde_json::Value, 
     // not a DeepSeek cloud model — `build_provider` routes it to the
     // configured free endpoint — so it is never locked and carries
     // the daily free allowance instead of a price.
+    let free_remote = free_remote_model();
+    let free_label = free_display_label();
+    let (free_deployment, free_cloud, free_local, free_note) = match &free_remote {
+        Some(m) => (
+            "Cloud",
+            true,
+            false,
+            format!("{m} · cloud · 50 requests/day · free allowance"),
+        ),
+        None => {
+            let local_model = free_local_model_name();
+            (
+                "Local",
+                false,
+                true,
+                format!(
+                    "{local_model} · local · 50 requests/day · no subscription or credits needed"
+                ),
+            )
+        }
+    };
     models.push(serde_json::json!({
         "id": "deepseek-free",
         "provider": "deepseek",
-        "label": "DeepSeek Free",
+        "label": free_label,
         "active": active == ActiveProvider::Turbo
             && active_custom_id.is_none()
             && deepseek_model == "deepseek-free",
-        "deployment": "Local",
-        "cloud": false,
+        "deployment": free_deployment,
+        "cloud": free_cloud,
         "cost_in_micros_per_mtok": 0,
         "cost_out_micros_per_mtok": 0,
         "free": true,
-        "local": true,
+        "local": free_local,
         "installed": true,
         "downloadable": false,
         "base_deepseek_flash": false,
         "subscriber_only": false,
         "free_tier_limits": code_core::model_catalog::FreeTierLimits::deepseek_flash_v4_1(),
         "custom": false,
-        "note": format!("{} · local · 50 requests/day · no subscription or credits needed", std::env::var("CODE_FREE_MODEL").unwrap_or_else(|_| "qwen2.5-coder:7b".to_string())),
+        "note": free_note,
         "reasoning_levels": vec!["balanced", "deep"],
         "deep_reasoning": false,
         "selectable": true,

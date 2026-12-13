@@ -7,8 +7,6 @@ pages_build_output_dir = "public"
 [env.production.vars]
 CODE_API_URL = "https://code-regalyon.pages.dev"
 ADMIN_EMAILS = "admin@code.local"
-STRIPE_SECRET_KEY = ""
-STRIPE_WEBHOOK_SECRET = ""
 STRIPE_PRICE_STARTER_MONTHLY = ""
 STRIPE_PRICE_PRO_MONTHLY = ""
 STRIPE_PRICE_POWER_MONTHLY = ""
@@ -22,3 +20,7 @@ GOOGLE_CLIENT_ID = "1043994487282-5r1qvb2tg323os6j3ef6lntv4f9qi4av.apps.googleus
 
 [env.preview.vars]
 CODE_API_URL = "https://code-regalyon.pages.dev"
+
+[[env.production.kv_namespaces]]
+binding = "FREE_KV"
+id = "9384918fc9294710b5c72b1bb59a0aff"

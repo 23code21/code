@@ -1246,17 +1246,7 @@ body {
   justify-content: flex-end;
 }
 
-/* Footer */
-#foot {
-  height: 40px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 12px;
-  border-top: 1px solid var(--edge);
-  background: var(--panel);
-}
+/* Footer removed — credits now live at the top (#chip-credits). */
 .foot-btn {
   display: flex;
   align-items: center;
@@ -1639,7 +1629,7 @@ body {
   background: linear-gradient(135deg, var(--accent-brand), var(--accent));
 }
 .about-section small { display: block; font: 400 var(--t-12) var(--sans); color: var(--muted); line-height: 1.6; }
-.about-by { margin: 3px 0 0; font: 400 var(--t-12) var(--sans); color: var(--muted); }
+.about-by { margin: 6px 0 0; font: 600 var(--t-18, 18px) var(--sans); color: var(--fg); }
 
 /* signed receipt line + card */
 .receipt-line {
@@ -1709,6 +1699,25 @@ body {
   border-left: 0;
   -webkit-app-region: no-drag;
 }
+#chip-credits {
+  position: absolute;
+  top: 5px;
+  right: 118px;
+  z-index: 130;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 400 var(--t-12) var(--sans);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+#chip-credits:hover { color: var(--fg); border-color: var(--edge-2); background: var(--raised); }
 #stream { padding-top: 54px; }
 .google-icon { width: 18px; height: 18px; flex: none; }
 
@@ -2189,6 +2198,17 @@ body {
   letter-spacing: 0.01em;
   animation: thinkText 1.8s ease-in-out infinite;
 }
+.think-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.think-time {
+  font-size: 12px;
+  color: var(--dim);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
 @keyframes thinkText {
   0%, 100% { opacity: 0.5; }
   50% { opacity: 1; }
@@ -2218,15 +2238,18 @@ body {
 .mitem svg { width: 28px; height: 28px; padding: 6px; border-radius: 8px; }
 .mitem-text small { font-size: 10.5px; }
 #agent-pop { min-width: 220px; }
+#agent-list { display: flex; flex-direction: column; gap: 2px; }
 .agent-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 8px; border-radius: var(--r-3);
+  display: flex; align-items: center; gap: 7px;
+  padding: 4px 8px; border-radius: var(--r-3);
   font-size: 12.5px; color: var(--fg);
+  cursor: pointer; min-height: 26px; box-sizing: border-box;
 }
 .agent-row.on { background: var(--raised-2); }
-.agent-text { display: flex; flex-direction: column; gap: 0; min-width: 0; flex: 1; }
-.agent-name { font-size: 12.5px; font-weight: 500; letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-state { font-size: 10.5px; color: var(--dim); }
+.agent-row.on:hover, .agent-row:focus-visible { background: var(--raised); outline: none; }
+.agent-text { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 1; }
+.agent-name { font-size: 12.5px; font-weight: 500; letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.agent-state { font-size: 10.5px; color: var(--dim); flex: none; white-space: nowrap; }
 .agent-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--accent-brand); animation: thinkPulse 1.2s ease-in-out infinite; }
 
 /* --- token usage button + popup --- */

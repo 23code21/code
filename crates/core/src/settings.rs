@@ -151,7 +151,8 @@ pub struct Settings {
     pub terminal: TerminalSettings,
 
     /// Update timestamp.
-pub updated_at_unix: i64,
+    #[serde(default)]
+    pub updated_at_unix: i64,
 }
  
  #[allow(clippy::derivable_impls)]
@@ -173,9 +174,10 @@ pub updated_at_unix: i64,
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[allow(clippy::derivable_impls)]
 pub struct AppearanceSettings {
-    /// UI theme.
-    #[serde(default)]
-    pub theme: Theme,
+    /// UI theme. Free-form id (e.g. "system", "paper", "graphite") so new
+    /// frontend themes never reject a whole settings save.
+    #[serde(default = "default_theme")]
+    pub theme: String,
 
     /// UI language (BCP-47 tag).
     #[serde(default = "default_language")]
@@ -185,9 +187,9 @@ pub struct AppearanceSettings {
     #[serde(default)]
     pub font_size: FontSize,
 
-    /// UI density (compact/normal/comfortable).
-    #[serde(default)]
-    pub density: Density,
+    /// UI density (compact/normal/comfortable). Free-form string.
+    #[serde(default = "default_density")]
+    pub density: String,
 
     /// Show minimap in editor.
     #[serde(default = "default_true")]
@@ -201,14 +203,22 @@ pub struct AppearanceSettings {
 impl Default for AppearanceSettings {
     fn default() -> Self {
         Self {
-            theme: Theme::default(),
+            theme: default_theme(),
             language: default_language(),
             font_size: FontSize::default(),
-            density: Density::default(),
+            density: default_density(),
             show_minimap: true,
             show_line_numbers: true,
         }
     }
+}
+
+fn default_theme() -> String {
+    "system".into()
+}
+
+fn default_density() -> String {
+    "normal".into()
 }
 
 fn default_language() -> String {
@@ -217,6 +227,14 @@ fn default_language() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_word_wrap() -> String {
+    "bounded".into()
+}
+
+fn default_cursor_style() -> String {
+    "block".into()
 }
 
 /// UI density.
@@ -272,9 +290,9 @@ pub struct EditorSettings {
     #[serde(default = "default_true")]
     pub insert_spaces: bool,
 
-    /// Word wrap.
-    #[serde(default)]
-    pub word_wrap: WordWrap,
+    /// Word wrap. Free-form string (off/on/bounded).
+    #[serde(default = "default_word_wrap")]
+    pub word_wrap: String,
 
     /// Auto-closing brackets/quotes.
     #[serde(default = "default_true")]
@@ -306,7 +324,7 @@ impl Default for EditorSettings {
         Self {
             tab_size: TabSize::default(),
             insert_spaces: true,
-            word_wrap: WordWrap::default(),
+            word_wrap: default_word_wrap(),
             auto_closing: true,
             format_on_save: false,
             rulers: vec![80, 120],
@@ -389,6 +407,18 @@ pub struct AISettings {
     /// System prompt override.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub system_prompt: String,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_model_base_url: Option<String>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_model: Option<String>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_model_key: Option<String>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend_token: Option<String>,
 }
 
 impl Default for AISettings {
@@ -401,6 +431,10 @@ impl Default for AISettings {
             streaming: true,
             include_code_context: true,
             system_prompt: "".into(),
+            free_model_base_url: None,
+            free_model: None,
+            free_model_key: None,
+            backend_token: None,
         }
     }
 }
@@ -465,9 +499,9 @@ pub struct TerminalSettings {
     #[serde(default = "default_true")]
     pub cursor_blink: bool,
 
-    /// Cursor style.
-    #[serde(default)]
-    pub cursor_style: CursorStyle,
+    /// Cursor style. Free-form string (block/underline/bar).
+    #[serde(default = "default_cursor_style")]
+    pub cursor_style: String,
 }
 
 impl Default for TerminalSettings {
@@ -477,7 +511,7 @@ impl Default for TerminalSettings {
             font_size: FontSize(13),
             font_family: default_terminal_font(),
             cursor_blink: true,
-            cursor_style: CursorStyle::default(),
+            cursor_style: default_cursor_style(),
         }
     }
 }
@@ -616,9 +650,21 @@ mod tests {
     }
 
     #[test]
+    fn extended_frontend_values_roundtrip() {
+        let json = r#"{"appearance":{"theme":"graphite","density":"cozy","language":"de"},
+            "editor":{"word_wrap":"on"},
+            "terminal":{"cursor_style":"bar"}}"#;
+        let s: Settings = serde_json::from_str(json).expect("deserialize extended settings");
+        assert_eq!(s.appearance.theme, "graphite");
+        assert_eq!(s.appearance.density, "cozy");
+        assert_eq!(s.editor.word_wrap, "on");
+        assert_eq!(s.terminal.cursor_style, "bar");
+    }
+
+    #[test]
     fn default_settings_sane() {
         let s = Settings::default();
-        assert_eq!(s.appearance.theme, Theme::System);
+        assert_eq!(s.appearance.theme, "system");
         assert_eq!(s.editor.tab_size.0, 2);
         assert_eq!(s.ai.temperature.0, 0.7);
         assert!(!s.privacy.telemetry);

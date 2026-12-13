@@ -198,6 +198,8 @@ pub struct LinkedAccount {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub linked_at_unix: i64,
+    #[serde(default, skip_serializing)]
+    pub id_token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -489,6 +491,7 @@ pub async fn exchange_code(
         email: info.email,
         name,
         linked_at_unix: chrono::Utc::now().timestamp(),
+        id_token: tok.id_token.clone(),
     };
     persist(dir, &acc)
         .await
@@ -582,6 +585,7 @@ mod tests {
             email: "a@b.co".into(),
             name: None,
             linked_at_unix: 1,
+            id_token: String::new(),
         };
         persist(&dir, &acc).await.unwrap();
         // The renamed target parses back as signed in.

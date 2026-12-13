@@ -820,6 +820,134 @@
   },
 };
 
+// Chrome keys (static shell + dynamic setters) for every language.
+Object.assign(translations.en, {
+  "chrome.skip": "Skip to the composer", "chrome.navigation": "Navigation", "chrome.collapse": "Collapse sidebar",
+  "chrome.new_session": "New Session", "chrome.search_chats": "Search chats", "chrome.sessions": "Sessions",
+  "chrome.signin_google": "Sign in with Google", "chrome.window": "Window", "chrome.minimize": "Minimize",
+  "chrome.maximize": "Maximize", "chrome.add_files": "Add files", "chrome.send": "Send", "chrome.send_title": "Send (Enter)",
+  "chrome.stop": "Stop", "chrome.choose_model": "Choose the model", "chrome.folder_title": "Choose the folder you work in",
+  "chrome.checkpoints": "Checkpoints", "chrome.token_usage": "Token usage", "chrome.your_name": "Your name",
+  "chrome.add": "Add", "chrome.actions": "Actions", "chrome.commands": "Commands", "chrome.attachments": "Attachments",
+  "chrome.transcript": "Transcript", "chrome.message_label": "Message to code",
+  "composer.working": "code is working … · click ■ to stop", "composer.ghost": "Quiet - the answers are not shown",
+  "effortname.none": "Instant", "effortname.low": "Light", "effortname.balanced": "Balanced", "effortname.deep": "Deep", "effortname.maximum": "Maximum",
+  "setnav.account": "Account", "setnav.credits": "Credits", "setnav.general": "General", "setnav.appearance": "Appearance",
+  "setnav.notifications": "Notifications", "setnav.free": "Free Tier", "setnav.keybindings": "Keyboard Shortcuts",
+  "setnav.privacy": "Data & Privacy", "setnav.benchmarks": "Benchmarks", "setnav.about": "About",
+  "setgroup.account": "Account", "setgroup.general": "General", "setgroup.data": "Data",
+  "settitle.theme": "Theme", "settitle.accent": "Accent", "settitle.text_size": "Interface text size",
+  "settitle.scale": "Scale", "settitle.save_changes": "Save changes",
+  "settab.model": "Model", "settab.default_model": "Default Model", "settab.temperature": "Temperature",
+  "settab.max_tokens": "Max Tokens", "settab.system_prompt": "System Prompt", "settab.behavior": "Behavior",
+  "settab.language": "Language", "settab.terminal": "Terminal", "settab.shell": "Default Shell",
+});
+Object.assign(translations.de, {
+  "chrome.skip": "Zum Composer springen", "chrome.navigation": "Navigation", "chrome.collapse": "Seitenleiste einklappen",
+  "chrome.new_session": "Neue Sitzung", "chrome.search_chats": "Chats suchen", "chrome.sessions": "Sitzungen",
+  "chrome.signin_google": "Mit Google anmelden", "chrome.window": "Fenster", "chrome.minimize": "Minimieren",
+  "chrome.maximize": "Maximieren", "chrome.add_files": "Dateien hinzufügen", "chrome.send": "Senden", "chrome.send_title": "Senden (Enter)",
+  "chrome.stop": "Stopp", "chrome.choose_model": "Modell wählen", "chrome.folder_title": "Ordner wählen, in dem du arbeitest",
+  "chrome.checkpoints": "Checkpoints", "chrome.token_usage": "Token-Nutzung", "chrome.your_name": "Dein Name",
+  "chrome.add": "Hinzufügen", "chrome.actions": "Aktionen", "chrome.commands": "Befehle", "chrome.attachments": "Anhänge",
+  "chrome.transcript": "Transkript", "chrome.message_label": "Nachricht an code",
+  "composer.working": "code arbeitet … · ■ zum Stoppen klicken", "composer.ghost": "Ruhig – Antworten werden nicht angezeigt",
+  "effortname.none": "Sofort", "effortname.low": "Leicht", "effortname.balanced": "Ausgewogen", "effortname.deep": "Tief", "effortname.maximum": "Maximum",
+  "setnav.account": "Konto", "setnav.credits": "Guthaben", "setnav.general": "Allgemein", "setnav.appearance": "Aussehen",
+  "setnav.notifications": "Benachrichtigungen", "setnav.free": "Free Tier", "setnav.keybindings": "Tastenkürzel",
+  "setnav.privacy": "Daten & Datenschutz", "setnav.benchmarks": "Benchmarks", "setnav.about": "Info",
+  "setgroup.account": "Konto", "setgroup.general": "Allgemein", "setgroup.data": "Daten",
+  "settitle.theme": "Design", "settitle.accent": "Akzent", "settitle.text_size": "Textgröße der Oberfläche",
+  "settitle.scale": "Skalierung", "settitle.save_changes": "Änderungen speichern",
+  "settab.model": "Modell", "settab.default_model": "Standardmodell", "settab.temperature": "Temperatur",
+  "settab.max_tokens": "Max. Token", "settab.system_prompt": "System-Prompt", "settab.behavior": "Verhalten",
+  "settab.language": "Sprache", "settab.terminal": "Terminal", "settab.shell": "Standard-Shell",
+});
+Object.assign(translations.es, {
+  "chrome.skip": "Ir al editor", "chrome.navigation": "Navegación", "chrome.collapse": "Contraer barra lateral",
+  "chrome.new_session": "Nueva sesión", "chrome.search_chats": "Buscar chats", "chrome.sessions": "Sesiones",
+  "chrome.signin_google": "Iniciar sesión con Google", "chrome.window": "Ventana", "chrome.minimize": "Minimizar",
+  "chrome.maximize": "Maximizar", "chrome.add_files": "Añadir archivos", "chrome.send": "Enviar", "chrome.send_title": "Enviar (Enter)",
+  "chrome.stop": "Detener", "chrome.choose_model": "Elegir el modelo", "chrome.folder_title": "Elegir la carpeta de trabajo",
+  "chrome.checkpoints": "Puntos de restauración", "chrome.token_usage": "Uso de tokens", "chrome.your_name": "Tu nombre",
+  "chrome.add": "Añadir", "chrome.actions": "Acciones", "chrome.commands": "Comandos", "chrome.attachments": "Adjuntos",
+  "chrome.transcript": "Transcripción", "chrome.message_label": "Mensaje para code",
+  "composer.working": "code está trabajando … · pulsa ■ para detener", "composer.ghost": "Silencioso: las respuestas no se muestran",
+  "effortname.none": "Instantáneo", "effortname.low": "Ligero", "effortname.balanced": "Equilibrado", "effortname.deep": "Profundo", "effortname.maximum": "Máximo",
+  "setnav.account": "Cuenta", "setnav.credits": "Créditos", "setnav.general": "General", "setnav.appearance": "Apariencia",
+  "setnav.notifications": "Notificaciones", "setnav.free": "Free Tier", "setnav.keybindings": "Atajos de teclado",
+  "setnav.privacy": "Datos y privacidad", "setnav.benchmarks": "Benchmarks", "setnav.about": "Acerca de",
+  "setgroup.account": "Cuenta", "setgroup.general": "General", "setgroup.data": "Datos",
+  "settitle.theme": "Tema", "settitle.accent": "Acento", "settitle.text_size": "Tamaño del texto",
+  "settitle.scale": "Escala", "settitle.save_changes": "Guardar cambios",
+  "settab.model": "Modelo", "settab.default_model": "Modelo predeterminado", "settab.temperature": "Temperatura",
+  "settab.max_tokens": "Tokens máx.", "settab.system_prompt": "Prompt del sistema", "settab.behavior": "Comportamiento",
+  "settab.language": "Idioma", "settab.terminal": "Terminal", "settab.shell": "Shell predeterminada",
+});
+Object.assign(translations.fr, {
+  "chrome.skip": "Aller au compositeur", "chrome.navigation": "Navigation", "chrome.collapse": "Replier la barre latérale",
+  "chrome.new_session": "Nouvelle session", "chrome.search_chats": "Rechercher des discussions", "chrome.sessions": "Sessions",
+  "chrome.signin_google": "Se connecter avec Google", "chrome.window": "Fenêtre", "chrome.minimize": "Réduire",
+  "chrome.maximize": "Agrandir", "chrome.add_files": "Ajouter des fichiers", "chrome.send": "Envoyer", "chrome.send_title": "Envoyer (Entrée)",
+  "chrome.stop": "Arrêter", "chrome.choose_model": "Choisir le modèle", "chrome.folder_title": "Choisir le dossier de travail",
+  "chrome.checkpoints": "Points de restauration", "chrome.token_usage": "Utilisation des jetons", "chrome.your_name": "Votre nom",
+  "chrome.add": "Ajouter", "chrome.actions": "Actions", "chrome.commands": "Commandes", "chrome.attachments": "Pièces jointes",
+  "chrome.transcript": "Transcription", "chrome.message_label": "Message pour code",
+  "composer.working": "code travaille … · cliquez sur ■ pour arrêter", "composer.ghost": "Silencieux – les réponses ne sont pas affichées",
+  "effortname.none": "Instant", "effortname.low": "Léger", "effortname.balanced": "Équilibré", "effortname.deep": "Profond", "effortname.maximum": "Maximum",
+  "setnav.account": "Compte", "setnav.credits": "Crédits", "setnav.general": "Général", "setnav.appearance": "Apparence",
+  "setnav.notifications": "Notifications", "setnav.free": "Free Tier", "setnav.keybindings": "Raccourcis clavier",
+  "setnav.privacy": "Données et confidentialité", "setnav.benchmarks": "Benchmarks", "setnav.about": "À propos",
+  "setgroup.account": "Compte", "setgroup.general": "Général", "setgroup.data": "Données",
+  "settitle.theme": "Thème", "settitle.accent": "Accent", "settitle.text_size": "Taille du texte",
+  "settitle.scale": "Échelle", "settitle.save_changes": "Enregistrer les modifications",
+  "settab.model": "Modèle", "settab.default_model": "Modèle par défaut", "settab.temperature": "Température",
+  "settab.max_tokens": "Tokens max.", "settab.system_prompt": "Prompt système", "settab.behavior": "Comportement",
+  "settab.language": "Langue", "settab.terminal": "Terminal", "settab.shell": "Shell par défaut",
+});
+Object.assign(translations.pt, {
+  "chrome.skip": "Ir para o compositor", "chrome.navigation": "Navegação", "chrome.collapse": "Recolher barra lateral",
+  "chrome.new_session": "Nova sessão", "chrome.search_chats": "Pesquisar chats", "chrome.sessions": "Sessões",
+  "chrome.signin_google": "Entrar com o Google", "chrome.window": "Janela", "chrome.minimize": "Minimizar",
+  "chrome.maximize": "Maximizar", "chrome.add_files": "Adicionar ficheiros", "chrome.send": "Enviar", "chrome.send_title": "Enviar (Enter)",
+  "chrome.stop": "Parar", "chrome.choose_model": "Escolher o modelo", "chrome.folder_title": "Escolher a pasta de trabalho",
+  "chrome.checkpoints": "Pontos de restauro", "chrome.token_usage": "Uso de tokens", "chrome.your_name": "O seu nome",
+  "chrome.add": "Adicionar", "chrome.actions": "Ações", "chrome.commands": "Comandos", "chrome.attachments": "Anexos",
+  "chrome.transcript": "Transcrição", "chrome.message_label": "Mensagem para code",
+  "composer.working": "code está a trabalhar … · clique em ■ para parar", "composer.ghost": "Silencioso – as respostas não são mostradas",
+  "effortname.none": "Instantâneo", "effortname.low": "Leve", "effortname.balanced": "Equilibrado", "effortname.deep": "Profundo", "effortname.maximum": "Máximo",
+  "setnav.account": "Conta", "setnav.credits": "Créditos", "setnav.general": "Geral", "setnav.appearance": "Aparência",
+  "setnav.notifications": "Notificações", "setnav.free": "Free Tier", "setnav.keybindings": "Atalhos de teclado",
+  "setnav.privacy": "Dados e privacidade", "setnav.benchmarks": "Benchmarks", "setnav.about": "Sobre",
+  "setgroup.account": "Conta", "setgroup.general": "Geral", "setgroup.data": "Dados",
+  "settitle.theme": "Tema", "settitle.accent": "Destaque", "settitle.text_size": "Tamanho do texto",
+  "settitle.scale": "Escala", "settitle.save_changes": "Guardar alterações",
+  "settab.model": "Modelo", "settab.default_model": "Modelo predefinido", "settab.temperature": "Temperatura",
+  "settab.max_tokens": "Tokens máx.", "settab.system_prompt": "Prompt do sistema", "settab.behavior": "Comportamento",
+  "settab.language": "Idioma", "settab.terminal": "Terminal", "settab.shell": "Shell predefinida",
+});
+Object.assign(translations.ja, {
+  "chrome.skip": "入力欄へスキップ", "chrome.navigation": "ナビゲーション", "chrome.collapse": "サイドバーを折りたたむ",
+  "chrome.new_session": "新しいセッション", "chrome.search_chats": "チャットを検索", "chrome.sessions": "セッション",
+  "chrome.signin_google": "Googleでログイン", "chrome.window": "ウィンドウ", "chrome.minimize": "最小化",
+  "chrome.maximize": "最大化", "chrome.add_files": "ファイルを追加", "chrome.send": "送信", "chrome.send_title": "送信 (Enter)",
+  "chrome.stop": "停止", "chrome.choose_model": "モデルを選択", "chrome.folder_title": "作業フォルダーを選択",
+  "chrome.checkpoints": "チェックポイント", "chrome.token_usage": "トークン使用量", "chrome.your_name": "名前",
+  "chrome.add": "追加", "chrome.actions": "アクション", "chrome.commands": "コマンド", "chrome.attachments": "添付ファイル",
+  "chrome.transcript": "トランスクリプト", "chrome.message_label": "codeへのメッセージ",
+  "composer.working": "codeは作業中… · ■をクリックして停止", "composer.ghost": "静かなので回答は表示されません",
+  "effortname.none": "即時", "effortname.low": "ライト", "effortname.balanced": "バランス", "effortname.deep": "ディープ", "effortname.maximum": "最大",
+  "setnav.account": "アカウント", "setnav.credits": "クレジット", "setnav.general": "一般", "setnav.appearance": "外観",
+  "setnav.notifications": "通知", "setnav.free": "フリー枠", "setnav.keybindings": "キーボードショートカット",
+  "setnav.privacy": "データとプライバシー", "setnav.benchmarks": "ベンチマーク", "setnav.about": "情報",
+  "setgroup.account": "アカウント", "setgroup.general": "一般", "setgroup.data": "データ",
+  "settitle.theme": "テーマ", "settitle.accent": "アクセント", "settitle.text_size": "インターフェースの文字サイズ",
+  "settitle.scale": "倍率", "settitle.save_changes": "変更を保存",
+  "settab.model": "モデル", "settab.default_model": "デフォルトモデル", "settab.temperature": "温度",
+  "settab.max_tokens": "最大トークン", "settab.system_prompt": "システムプロンプト", "settab.behavior": "動作",
+  "settab.language": "言語", "settab.terminal": "ターミナル", "settab.shell": "デフォルトシェル",
+});
+
 let currentLanguage = 'en';
 
 export function getLanguage() {
@@ -849,6 +977,7 @@ export function t(key) {
 }
 
 export function applyTranslations() {
+  document.documentElement.lang = currentLanguage;
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
     const translation = t(key);
@@ -861,6 +990,16 @@ export function applyTranslations() {
     } else {
       el.textContent = translation;
     }
+  });
+
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    el.title = t(el.getAttribute('data-i18n-title'));
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+    el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    el.placeholder = t(el.getAttribute('data-i18n-placeholder'));
   });
 
   // Update select options
