@@ -2119,14 +2119,14 @@ const LEGAL_TEXTS = {
 };
 
 function openLegal(key) {
-  const t = LEGAL_TEXTS[key];
-  if (!t) return;
+  const legal = LEGAL_TEXTS[key];
+  if (!legal) return;
   document.querySelector('.legal-overlay')?.remove();
   const overlay = el('div', 'legal-overlay');
   const card = el('div', 'legal-card');
   const legalTitles = { terms: 'set2.legal_terms', notices: 'set2.legal_notices' };
-  card.appendChild(el('h3', null, legalTitles[key] ? trOr(legalTitles[key], t.title) : t.title));
-  card.appendChild(el('p', null, t.body));
+  card.appendChild(el('h3', null, legalTitles[key] ? trOr(legalTitles[key], legal.title) : legal.title));
+  card.appendChild(el('p', null, legal.body));
   const row = el('div', 'legal-close-row');
   const close = button(t('common.close'), () => overlay.remove());
   close.className = 'btn solid';
@@ -3042,6 +3042,7 @@ function elapsed(since) {
 
 /** The head scans while something is working. */
 function updateAgentButton() {
+  if (!els.agentBtn) return;
   const working = state.tabs.some((t) => t.running);
   els.agentBtn.classList.toggle('scanning', working);
   const n = state.tabs.filter((t) => t.running).length;
@@ -4341,7 +4342,7 @@ function renderCtxPop() {
   if (!list) return;
   list.textContent = '';
   const tab = tabById(state.chatId);
-  const t = usageTotals(tab);
+  const usage = usageTotals(tab);
 
   const info = planUsageInfo(state.billing);
   const planRowEl = el('div', 'ctx-row ctx-plan');
@@ -4373,11 +4374,11 @@ function renderCtxPop() {
   }
 
   const rows = [
-    [t('ctx.input'), t.input],
-    [t('ctx.output'), Math.max(0, t.output - t.reasoning)],
-    [t('ctx.reasoning'), t.reasoning],
-    [t('ctx.cache_read'), t.cached],
-    [t('ctx.cache_write'), t.cacheWrite],
+    [t('ctx.input'), usage.input],
+    [t('ctx.output'), Math.max(0, usage.output - usage.reasoning)],
+    [t('ctx.reasoning'), usage.reasoning],
+    [t('ctx.cache_read'), usage.cached],
+    [t('ctx.cache_write'), usage.cacheWrite],
   ];
   for (const [label, val] of rows) {
     const row = el('div', 'ctx-row');
@@ -4786,22 +4787,22 @@ function showThinking() {
   // Never show it once an answer has started: the transcript already
   // carries the reply.
   if (state.streamEl && state.streamEl.textContent) return;
-  let t = document.getElementById('think-indicator');
-  if (!t) {
-    t = el('div', 'msg thinking');
-    t.id = 'think-indicator';
-    t.setAttribute('role', 'status');
-    t.setAttribute('aria-label', t('chrome.thinking_aria'));
+  let thinkEl = document.getElementById('think-indicator');
+  if (!thinkEl) {
+    thinkEl = el('div', 'msg thinking');
+    thinkEl.id = 'think-indicator';
+    thinkEl.setAttribute('role', 'status');
+    thinkEl.setAttribute('aria-label', t('chrome.thinking_aria'));
     const arc = el('span', 'brand-loader');
     arc.setAttribute('aria-hidden', 'true');
-    t.appendChild(arc);
+    thinkEl.appendChild(arc);
     const text = el('span', 'think-text');
     text.appendChild(el('span', 'think-label', t('chrome.thinking')));
     _thinkTimeEl = el('span', 'think-time', '0.000');
     _thinkTimeEl.setAttribute('aria-hidden', 'true');
     text.appendChild(_thinkTimeEl);
-    t.appendChild(text);
-    els.stream.appendChild(t);
+    thinkEl.appendChild(text);
+    els.stream.appendChild(thinkEl);
     afterAppend();
   }
   startThinkTimer();
@@ -7544,7 +7545,7 @@ function applyPlaceholder() {
 function refreshLocalizedChrome() {
   applyPlaceholder();
   updateSendBtn();
-  updateAgentButton();
+  try { updateAgentButton(); } catch (_) {}
   try { refreshAuthUI(); } catch (_) {}
   try {
     if (state.pop === 'model') renderModelList();
