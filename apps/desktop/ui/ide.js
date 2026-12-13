@@ -1548,8 +1548,8 @@ function renderSettingsTab(tabId, settings, acct, bill) {
 function renderBenchmarksTab() {
   return `
     <div class="settings-section">
-      <h3 class="settings-section-title">Benchmarks</h3>
-      <p class="settings-section-sub">The starter suite — the same fixtures and machine-checkable acceptance for every harness. Validated locally, identical on any machine.</p>
+      <h3 class="settings-section-title" data-i18n="setnav.benchmarks">Benchmarks</h3>
+      <p class="settings-section-sub" data-i18n="set2.bench_sub">The starter suite — the same fixtures and machine-checkable acceptance for every harness. Validated locally, identical on any machine.</p>
       <div id="bench-body"><p class="bench-note">Validating suite…</p></div>
       <p class="bench-note">Agent scores run through the bench harness with the same tasks and checks (<code>cargo test bench_real_world</code>) — no per-harness special cases. Every run also leaves a signed receipt in its chat.</p>
     </div>`;
@@ -1619,21 +1619,21 @@ function renderGeneralTab(settings, acct) {
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-include-context" ${ai.include_code_context !== false ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Include code context</span>
+          <span data-i18n="set2.behavior_context">Include code context</span>
         </label>
       </div>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-streaming" ${ai.streaming !== false ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Stream responses</span>
+          <span data-i18n="set2.behavior_stream">Stream responses</span>
         </label>
       </div>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-global-memory" ${memEnabled ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Global memory across projects</span>
+          <span data-i18n="set2.behavior_memory">Global memory across projects</span>
         </label>
       </div>
     </div>
@@ -1654,7 +1654,7 @@ function renderGeneralTab(settings, acct) {
     <div class="settings-section">
       <h3 data-i18n="settab.terminal">Terminal</h3>
       <div class="settings-row">
-        <label>Default Shell</label>
+        <label data-i18n="settab.shell">Default Shell</label>
         <select id="set-shell">${shellOptions}</select>
       </div>
     </div>
@@ -1931,14 +1931,14 @@ function renderAITab(ai) {
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-streaming" ${ai.streaming !== false ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Stream responses</span>
+          <span data-i18n="set2.behavior_stream">Stream responses</span>
         </label>
       </div>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-include-context" ${ai.include_code_context !== false ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Include code context</span>
+          <span data-i18n="set2.behavior_context">Include code context</span>
         </label>
       </div>
     </div>
@@ -1952,36 +1952,36 @@ function renderAITab(ai) {
 function renderPrivacyTab(priv) {
   return `
     <div class="settings-section">
-      <h3>Data Collection</h3>
+      <h3 data-i18n="set2.priv_data">Data Collection</h3>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-telemetry" ${priv.telemetry ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Send anonymous usage statistics</span>
+          <span data-i18n="set2.priv_telemetry">Send anonymous usage statistics</span>
         </label>
       </div>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-crash-reports" ${priv.crash_reports ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Send crash reports</span>
+          <span data-i18n="set2.priv_crash">Send crash reports</span>
         </label>
       </div>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-local-model-usage" ${priv.local_model_usage ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Allow local model usage data</span>
+          <span data-i18n="set2.priv_local">Allow local model usage data</span>
         </label>
       </div>
     </div>
     <div class="settings-section">
-      <h3>Updates</h3>
+      <h3 data-i18n="set2.priv_updates">Updates</h3>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-auto-update" ${priv.auto_update_check !== false ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Automatically check for updates</span>
+          <span data-i18n="set2.priv_autoupdate">Automatically check for updates</span>
         </label>
       </div>
     </div>
@@ -2000,8 +2000,8 @@ const KEYBINDING_DEFAULTS = {
 function renderKeybindingsTab(kb) {
   const defaults = KEYBINDING_DEFAULTS;
   
-  let html = '<div class="settings-section"><h3>Keyboard Shortcuts</h3>';
-  html += '<p class="settings-hint">Click a shortcut to change it. Press Escape to cancel.</p>';
+  let html = '<div class="settings-section"><h3 data-i18n="setnav.keybindings">Keyboard Shortcuts</h3>';
+  html += '<p class="settings-hint" data-i18n="set2.keys_hint">Click a shortcut to change it. Press Escape to cancel.</p>';
   
   for (const [action, defaultKey] of Object.entries(defaults)) {
     const current = kb.overrides?.[action] || defaultKey;
@@ -2026,7 +2026,7 @@ function renderTerminalTab(term) {
     <div class="settings-section">
       <h3 data-i18n="settab.terminal">Terminal</h3>
       <div class="settings-row">
-        <label>Default Shell</label>
+        <label data-i18n="settab.shell">Default Shell</label>
         <select id="set-shell">${shellOptions}</select>
       </div>
       <div class="settings-row">
@@ -2061,17 +2061,17 @@ function renderAccountTab(acct, bill) {
   if (!state.account) {
     return `
     <div class="settings-section">
-      <h3>Account</h3>
+      <h3 data-i18n="setnav.account">Account</h3>
       <div class="settings-signin-hint">
-        <span>You are not signed in. Sign in to manage your profile, plan and credits.</span>
-        <button class="btn solid btn-google-signin" id="btn-signin-from-settings"><svg viewBox="0 0 48 48" aria-hidden="true" class="google-icon"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/><path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/><path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/></svg><span>Sign in with Google</span></button>
+        <span data-i18n="set2.acct_signed_out">You are not signed in. Sign in to manage your profile, plan and credits.</span>
+        <button class="btn solid btn-google-signin" id="btn-signin-from-settings"><svg viewBox="0 0 48 48" aria-hidden="true" class="google-icon"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/><path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/><path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/></svg><span data-i18n="chrome.signin_google">Sign in with Google</span></button>
       </div>
     </div>
   `;
   }
   return `
     <div class="settings-section">
-      <h3>Profile</h3>
+      <h3 data-i18n="set2.acct_profile">Profile</h3>
       <div class="settings-row avatar-row">
         <div class="account-avatar-large">${(acct.name?.charAt(0) || 'U').toUpperCase()}</div>
         <div class="avatar-info">
@@ -2080,25 +2080,25 @@ function renderAccountTab(acct, bill) {
         </div>
       </div>
       <div class="settings-row">
-        <label>Display Name</label>
-        <input type="text" id="set-profile-name" value="${acct.name || ''}" placeholder="Your name">
+        <label data-i18n="account.name">Display Name</label>
+        <input type="text" id="set-profile-name" value="${acct.name || ''}" placeholder="Your name" data-i18n-placeholder="chrome.your_name">
       </div>
       <div class="settings-actions">
-        <button class="btn solid" id="btn-save-profile">Save Profile</button>
+        <button class="btn solid" id="btn-save-profile" data-i18n="set2.acct_save_profile">Save Profile</button>
       </div>
     </div>
     <div class="settings-section">
-      <h3>Subscription</h3>
-      <div class="settings-row"><label>Plan</label><span class="setting-value">${formatSubscription(bill)}</span></div>
-      <div class="settings-row"><label>Credits</label><span class="setting-value highlight">${creditsText(bill.credits_label || '0 Credits')}</span></div>
+      <h3 data-i18n="set2.acct_subscription">Subscription</h3>
+      <div class="settings-row"><label data-i18n="set2.acct_plan">Plan</label><span class="setting-value">${formatSubscription(bill)}</span></div>
+      <div class="settings-row"><label data-i18n="foot.credits">Credits</label><span class="setting-value highlight">${creditsText(bill.credits_label || '0 Credits')}</span></div>
       <div class="settings-actions">
-        <button class="btn" id="btn-manage-billing-2">Manage Billing</button>
-        <button class="btn solid" id="btn-upgrade-2">Upgrade Plan</button>
+        <button class="btn" id="btn-manage-billing-2" data-i18n="set2.acct_manage_billing">Manage Billing</button>
+        <button class="btn solid" id="btn-upgrade-2" data-i18n="set2.acct_upgrade">Upgrade Plan</button>
       </div>
     </div>
     <div class="settings-section">
-      <h3>Sign Out</h3>
-      <button class="btn danger" id="btn-signout">Sign Out</button>
+      <h3 data-i18n="account.logout">Sign Out</h3>
+      <button class="btn danger" id="btn-signout" data-i18n="account.logout">Sign Out</button>
     </div>
   `;
 }
@@ -2139,41 +2139,41 @@ function openLegal(key) {
 function renderAboutTab() {
   return `
     <div class="settings-section about-section">
-      <h3>About</h3>
+      <h3 data-i18n="setnav.about">About</h3>
       <p class="about-credit"><img class="about-mark" src="code.png" alt="" aria-hidden="true" draggable="false" width="22" height="22" />code</p>
-      <small>code — an autonomous engineering workbench.</small>
-      <p class="about-by">Made by Paweł Walawski</p>
+      <small data-i18n="set2.about_tagline">code — an autonomous engineering workbench.</small>
+      <p class="about-by" data-i18n="set2.about_by">Made by Paweł Walawski</p>
       <div class="settings-row">
-        <label>Version</label>
+        <label data-i18n="set2.about_version">Version</label>
         <span class="setting-value" id="about-version">0.1</span>
       </div>
       <div class="settings-row">
-        <label>Status</label>
+        <label data-i18n="set2.about_status">Status</label>
         <span class="setting-value" id="about-status">You're up to date.</span>
       </div>
       <div class="settings-actions">
-        <button type="button" class="btn" id="btn-check-update">Check for updates</button>
-        <button type="button" class="btn" id="btn-copy-diagnostics">Copy diagnostics</button>
+        <button type="button" class="btn" id="btn-check-update" data-i18n="set2.about_check">Check for updates</button>
+        <button type="button" class="btn" id="btn-copy-diagnostics" data-i18n="set2.about_copy_diag">Copy diagnostics</button>
       </div>
     </div>
     <div class="settings-section">
-      <h3>Files</h3>
+      <h3 data-i18n="set2.about_files">Files</h3>
       <div class="settings-row">
-        <label>Logs</label>
+        <label data-i18n="set2.about_logs">Logs</label>
         <span class="about-path" id="about-logs">…</span>
       </div>
       <div class="settings-row">
-        <label>Config</label>
+        <label data-i18n="set2.about_config">Config</label>
         <span class="about-path" id="about-config">…</span>
       </div>
     </div>
     <div class="settings-section">
-      <h3>Legal</h3>
+      <h3 data-i18n="set2.about_legal">Legal</h3>
       <div class="settings-row">
-        <button type="button" class="about-legal" data-legal="terms">Terms of service</button>
+        <button type="button" class="about-legal" data-legal="terms" data-i18n="set2.legal_terms">Terms of service</button>
       </div>
       <div class="settings-row">
-        <button type="button" class="about-legal" data-legal="notices">Open-source notices</button>
+        <button type="button" class="about-legal" data-legal="notices" data-i18n="set2.legal_notices">Open-source notices</button>
       </div>
       <div class="settings-row">
         <button type="button" class="about-legal" data-legal="chromium">Chromium</button>
@@ -2271,28 +2271,28 @@ function attention(kind, chatId) {
 function renderNotificationsTab() {
   return `
     <div class="settings-section">
-      <h3>When code finishes</h3>
+      <h3 data-i18n="set2.notif_finish_h">When code finishes</h3>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-notif-finish" ${notifPref('code-notif-finish') ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Sound and system notification</span>
+          <span data-i18n="set2.notif_sound">Sound and system notification</span>
         </label>
       </div>
-      <p class="settings-hint">code completed its turn.</p>
+      <p class="settings-hint" data-i18n="set2.notif_finish_hint">code completed its turn.</p>
     </div>
     <div class="settings-section">
-      <h3>When code needs you</h3>
+      <h3 data-i18n="set2.notif_needs_h">When code needs you</h3>
       <div class="settings-row">
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-notif-needs" ${notifPref('code-notif-needs') ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span>Sound and system notification</span>
+          <span data-i18n="set2.notif_sound">Sound and system notification</span>
         </label>
       </div>
-      <p class="settings-hint">An approval, a question, or an error.</p>
+      <p class="settings-hint" data-i18n="set2.notif_needs_hint">An approval, a question, or an error.</p>
       <div class="settings-actions">
-        <button type="button" class="btn" id="btn-test-notif">Test notification</button>
+        <button type="button" class="btn" id="btn-test-notif" data-i18n="set2.notif_test">Test notification</button>
       </div>
     </div>
   `;
@@ -2322,20 +2322,20 @@ function renderFreeTab() {
     `<button type="button" class="btn free-preset" data-base="${base}" data-model="${model}">${name}</button>`).join('');
   return `
     <div class="settings-section">
-      <h3>Your own free key</h3>
+      <h3 data-i18n="set2.free_title">Your own free key</h3>
       <div class="settings-row">
-        <label>Base URL</label>
+        <label data-i18n="set2.free_base">Base URL</label>
         <input type="text" id="set-free-base" placeholder="https://api.groq.com/openai/v1" spellcheck="false">
       </div>
       <div class="settings-row">
-        <label>Model</label>
+        <label data-i18n="settab.model">Model</label>
         <input type="text" id="set-free-model" placeholder="openai/gpt-oss-120b" spellcheck="false">
       </div>
       <div class="settings-row">
-        <label>API key</label>
+        <label data-i18n="set2.free_key">API key</label>
         <input type="password" id="set-free-key" placeholder="Your own free key" autocomplete="off" spellcheck="false">
       </div>
-      <p class="settings-hint">Bring your own free key (Groq, OpenRouter, Meta or MiMo). Every account has its own daily quota, so the key stays on this device and is never shipped with the app. Leave the key empty to use the local Ollama models instead.</p>
+      <p class="settings-hint" data-i18n="set2.free_hint">Bring your own free key (Groq, OpenRouter, Meta or MiMo). Every account has its own daily quota, so the key stays on this device and is never shipped with the app. Leave the key empty to use the local Ollama models instead.</p>
       <div class="settings-actions">${buttons}</div>
     </div>
   `;
