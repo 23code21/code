@@ -822,7 +822,7 @@ function renderTaskStrip() {
   head.type = 'button';
   head.setAttribute('aria-expanded', open ? 'true' : 'false');
   head.appendChild(el('span', 'ts-chev', '▾'));
-  head.appendChild(el('span', 'ts-label', 'Tasks'));
+  head.appendChild(el('span', 'ts-label', t('chrome.tasks')));
   if (current) head.appendChild(el('span', 'ts-current', current.title));
   head.appendChild(el('span', 'ts-count', doneCount + '/' + tasks.length));
   head.addEventListener('click', () => {
@@ -1538,7 +1538,7 @@ function renderSettingsTab(tabId, settings, acct, bill) {
       invoke('bench_run').then((bench) => {
         if (host.isConnected) host.innerHTML = benchTableHtml(bench);
       }).catch(() => {
-        if (host.isConnected) host.textContent = 'Suite validation unavailable.';
+        if (host.isConnected) host.textContent = t('set2.bench_unavailable');
       });
     }
   }
@@ -1550,8 +1550,8 @@ function renderBenchmarksTab() {
     <div class="settings-section">
       <h3 class="settings-section-title" data-i18n="setnav.benchmarks">Benchmarks</h3>
       <p class="settings-section-sub" data-i18n="set2.bench_sub">The starter suite — the same fixtures and machine-checkable acceptance for every harness. Validated locally, identical on any machine.</p>
-      <div id="bench-body"><p class="bench-note">Validating suite…</p></div>
-      <p class="bench-note">Agent scores run through the bench harness with the same tasks and checks (<code>cargo test bench_real_world</code>) — no per-harness special cases. Every run also leaves a signed receipt in its chat.</p>
+      <div id="bench-body"><p class="bench-note" data-i18n="set2.bench_validating">Validating suite…</p></div>
+      <p class="bench-note" data-i18n="set2.bench_note2">Agent scores run through the bench harness with the same tasks and checks (cargo test bench_real_world) — no per-harness special cases. Every run also leaves a signed receipt in its chat.</p>
     </div>`;
 }
 
@@ -1768,9 +1768,9 @@ function renderAppearanceTab(app) {
     <div class="settings-section">
       <h3 data-i18n="settitle.accent">Accent</h3>
       <div class="app-accents">${dots}
-        <input type="color" class="app-accent-custom" id="app-accent-custom" value="${hexToRgb(accent) ? accent : '#d9a83f'}" title="Custom accent" aria-label="Custom accent color" />
+        <input type="color" class="app-accent-custom" id="app-accent-custom" value="${hexToRgb(accent) ? accent : '#d9a83f'}" title="Custom accent" data-i18n-title="set2.accent_custom" aria-label="Custom accent color" data-i18n-aria="set2.accent_custom_aria" />
       </div>
-      <p class="settings-hint">Applies to highlights, the send button and selections. Pick a preset or your own color.</p>
+      <p class="settings-hint" data-i18n="set2.accent_hint">Applies to highlights, the send button and selections. Pick a preset or your own color.</p>
     </div>
     <div class="settings-section">
       <h3 data-i18n="settitle.text_size">Interface text size</h3>
@@ -2005,7 +2005,7 @@ function renderKeybindingsTab(kb) {
   
   for (const [action, defaultKey] of Object.entries(defaults)) {
     const current = kb.overrides?.[action] || defaultKey;
-    const label = action.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+    const label = trOr('set2.kb_' + action.replace(/-/g, '_'), action.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase()));
     html += `
       <div class="settings-row keybinding-row">
         <label>${label}</label>
@@ -2124,10 +2124,11 @@ function openLegal(key) {
   document.querySelector('.legal-overlay')?.remove();
   const overlay = el('div', 'legal-overlay');
   const card = el('div', 'legal-card');
-  card.appendChild(el('h3', null, t.title));
+  const legalTitles = { terms: 'set2.legal_terms', notices: 'set2.legal_notices' };
+  card.appendChild(el('h3', null, legalTitles[key] ? trOr(legalTitles[key], t.title) : t.title));
   card.appendChild(el('p', null, t.body));
   const row = el('div', 'legal-close-row');
-  const close = button('Close', () => overlay.remove());
+  const close = button(t('common.close'), () => overlay.remove());
   close.className = 'btn solid';
   row.appendChild(close);
   card.appendChild(row);
@@ -2201,15 +2202,15 @@ function wireAboutTab() {
   }
   $('#btn-check-update')?.addEventListener('click', () => {
     const status = $('#about-status');
-    if (status) status.textContent = 'Checking…';
+    if (status) status.textContent = t('set2.about_checking');
     invoke('update_check').then((res) => {
       const avail = !!(res && res.available);
       state.updateAvailable = avail;
       try { localStorage.setItem('code_update_available', avail ? '1' : '0'); } catch (_) {}
       refreshAuthUI();
-      if (status) status.textContent = avail ? 'Update available.' : "You're up to date.";
+      if (status) status.textContent = avail ? t('set2.about_update_avail') : t('set2.about_up_to_date');
     }).catch(() => {
-      if (status) status.textContent = "Couldn't check for updates.";
+      if (status) status.textContent = t('set2.about_check_failed');
     });
   });
   document.querySelectorAll('.about-legal').forEach((b) => {
@@ -4790,12 +4791,12 @@ function showThinking() {
     t = el('div', 'msg thinking');
     t.id = 'think-indicator';
     t.setAttribute('role', 'status');
-    t.setAttribute('aria-label', 'code is thinking');
+    t.setAttribute('aria-label', t('chrome.thinking_aria'));
     const arc = el('span', 'brand-loader');
     arc.setAttribute('aria-hidden', 'true');
     t.appendChild(arc);
     const text = el('span', 'think-text');
-    text.appendChild(el('span', 'think-label', 'Thinking'));
+    text.appendChild(el('span', 'think-label', t('chrome.thinking')));
     _thinkTimeEl = el('span', 'think-time', '0.000');
     _thinkTimeEl.setAttribute('aria-hidden', 'true');
     text.appendChild(_thinkTimeEl);
@@ -6690,26 +6691,26 @@ function renderPlan(container) {
      happened. The balance is a HERO, not a row in a table. */
   const hero = el('div', 'plan-hero');
   const heroL = el('div', 'plan-hero-l');
-  heroL.appendChild(el('span', 'plan-eyebrow', 'Balance'));
+  heroL.appendChild(el('span', 'plan-eyebrow', t('plan.balance')));
   heroL.appendChild(el('div', 'plan-balance',
-    creditsText(bill && bill.credits_label ? bill.credits_label : 'Unavailable')));
+    creditsText(bill && bill.credits_label ? bill.credits_label : t('plan.unavailable')));
   heroL.appendChild(el('span', 'plan-sub',
-    !bill ? 'Billing unavailable'
-      : (bill.subscription_tier || 'free') === 'free' ? 'Free plan'
-      : (bill.plan || 'Paid plan')));
+    !bill ? t('plan.billing_unavailable')
+      : (bill.subscription_tier || 'free') === 'free' ? t('plan.free_plan')
+      : (bill.plan || t('plan.paid_plan'))));
   hero.appendChild(heroL);
 
   const heroR = el('div', 'plan-hero-r');
   if (acct && acct.signed_in) {
-    heroR.appendChild(el('span', 'plan-mail', acct.email || 'Signed in'));
-    heroR.appendChild(button('Sign out', async () => {
+    heroR.appendChild(el('span', 'plan-mail', acct.email || t('plan.signed_in')));
+    heroR.appendChild(button(t('account.logout'), async () => {
       try { await invoke('account_signout'); await refreshPlan(); } catch (e) { notice(String(e)); }
     }));
   } else if (acct && acct.google_configured) {
-    heroR.appendChild(el('span', 'plan-mail', 'Sign in to buy and keep credits'));
-    heroR.appendChild(button('Sign in', startGoogle, 'solid'));
+    heroR.appendChild(el('span', 'plan-mail', t('plan.signin_buy')));
+    heroR.appendChild(button(t('plan.signin'), startGoogle, 'solid'));
   } else if (acct) {
-    const b = button('Sign in', () => { notice('CODE_GOOGLE_CLIENT_ID is missing'); });
+    const b = button(t('plan.signin'), () => { notice('CODE_GOOGLE_CLIENT_ID is missing'); });
     b.disabled = true;
     b.title = 'Set CODE_GOOGLE_CLIENT_ID';
     heroR.appendChild(b);
@@ -6721,30 +6722,28 @@ function renderPlan(container) {
   // the agent expects to watch it go down - and now it does: runs are
   // METERED, and the charges are listed further down under "Charges".
   if (bill) {
-    target.appendChild(el('p', 'plan-note',
-      'Your balance changes with purchases and with the runs you make: '
-      + 'every billed run is charged — the amounts are listed below.'));
+    target.appendChild(el('p', 'plan-note', t('plan.note_balance')));
   }
 
   /* ---- credit packs ----------------------------------------------------- */
-  const packs = planCard('Credit packs',
+  const packs = planCard(t('plan.packs'),
     bill && bill.packs && bill.packs.length
-      ? 'Base price plus ' + (bill.fee_bps / 100).toFixed(2) + '% fee.'
-      : 'Top up anytime.');
+      ? t('plan.packs_fee').replace('{fee}', (bill.fee_bps / 100).toFixed(2))
+      : t('plan.topup_anytime'));
   const packList = (bill && bill.packs) || [];
   if (!bill) {
-    packs.rows.appendChild(el('div', 'plan-row-empty', 'Billing unavailable.'));
+    packs.rows.appendChild(el('div', 'plan-row-empty', t('plan.billing_unavailable') + '.'));
   } else if (!packList.length) {
-    packs.rows.appendChild(el('div', 'plan-row-empty', 'No credit packs.'));
+    packs.rows.appendChild(el('div', 'plan-row-empty', t('plan.no_packs')));
   } else {
     for (const p of packList) {
-      const buy = button('Buy', () => checkout(p.id, buy));
+      const buy = button(t('plan.buy'), () => checkout(p.id, buy));
       buy.disabled = !bill.stripe_configured;
       if (!bill.stripe_configured) buy.title = 'CODE_STRIPE_SECRET_KEY is missing';
       const row = el('div', 'plan-row plan-sub-row');
       const left = el('div', 'plan-sub-left');
       left.appendChild(el('span', 'plan-row-label', creditsText(p.credits_label)));
-      if (bill.fee_bps > 0) left.appendChild(el('span', 'plan-sub-credits', 'incl. fee'));
+      if (bill.fee_bps > 0) left.appendChild(el('span', 'plan-sub-credits', t('plan.incl_fee')));
       row.appendChild(left);
       const right = el('div', 'plan-sub-right');
       right.appendChild(el('span', 'plan-sub-price', p.total_label));
@@ -6756,15 +6755,15 @@ function renderPlan(container) {
   target.appendChild(packs.card);
 
   /* ---- subscriptions ---------------------------------------------------- */
-  const subs = planCard('Subscriptions', 'What the plan includes and what it costs.');
+  const subs = planCard(t('plan.subscriptions'), t('plan.subs_sub'));
   const planList = (bill && bill.plans) || [];
   if (!bill) {
-    subs.rows.appendChild(el('div', 'plan-row-empty', 'Billing unavailable.'));
+    subs.rows.appendChild(el('div', 'plan-row-empty', t('plan.billing_unavailable') + '.'));
   } else if (!planList.length) {
-    subs.rows.appendChild(el('div', 'plan-row-empty', 'No plans.'));
+    subs.rows.appendChild(el('div', 'plan-row-empty', t('plan.no_plans')));
   } else {
     const isFreeCurrent = (bill.subscription_tier || 'free') === 'free';
-    const freeBtn = button(isFreeCurrent ? 'Active' : 'Switch', async () => {
+    const freeBtn = button(isFreeCurrent ? t('plan.active') : t('plan.switch'), async () => {
       try {
         state.billing = await invoke('billing_set_free');
         renderPlan();
@@ -6774,8 +6773,8 @@ function renderPlan(container) {
     freeBtn.disabled = isFreeCurrent;
     const freeRow = el('div', 'plan-row plan-sub-row');
     const fLeft = el('div', 'plan-sub-left');
-    fLeft.appendChild(el('span', 'plan-row-label', 'Free'));
-    fLeft.appendChild(el('span', 'plan-sub-credits', '50 requests per day'));
+    fLeft.appendChild(el('span', 'plan-row-label', t('plan.free')));
+    fLeft.appendChild(el('span', 'plan-sub-credits', t('plan.free_req')));
     freeRow.appendChild(fLeft);
     const fRight = el('div', 'plan-sub-right');
     fRight.appendChild(el('span', 'plan-sub-price', '0€'));
@@ -6784,7 +6783,7 @@ function renderPlan(container) {
     subs.rows.appendChild(freeRow);
     for (const p of planList) {
       const current = !isFreeCurrent && bill.plan === p.id;
-      const b = button(current ? 'Active' : 'Subscribe', () => checkout(p.id, b));
+      const b = button(current ? t('plan.active') : t('plan.subscribe'), () => checkout(p.id, b));
       b.disabled = !bill.stripe_configured || current;
       if (!bill.stripe_configured) b.title = 'CODE_STRIPE_SECRET_KEY is missing';
       const m = String(p.price_label || '').match(/^(.*?)\s*\(([^)]+)\)\s*$/);
@@ -6805,8 +6804,7 @@ function renderPlan(container) {
   target.appendChild(subs.card);
 
   if (bill && !bill.stripe_configured) {
-    target.appendChild(el('p', 'plan-note',
-      'Stripe is not configured — nothing will be charged.'));
+    target.appendChild(el('p', 'plan-note', t('plan.stripe_missing')));
   }
 
   // Custom amount. The packs are a convenience, not the limit: a
@@ -6815,22 +6813,22 @@ function renderPlan(container) {
   // number on this row comes from the server's quote - base, fee, total
   // and credits are computed by the same function that will charge them,
   // so the screen and the charge cannot disagree.
-  const custom = planCard('Custom amount', 'Amount in EUR, two decimal places.');
+  const custom = planCard(t('plan.custom'), t('plan.custom_sub'));
   const amountRow = el('div', 'plan-row');
-  amountRow.appendChild(el('span', 'plan-row-label', 'Buy credits'));
+  amountRow.appendChild(el('span', 'plan-row-label', t('plan.buy_credits')));
   const amountInput = el('input');
   amountInput.type = 'number';
   amountInput.min = '5';
   amountInput.step = '0.01';
   amountInput.value = '25.00';
-  amountInput.setAttribute('aria-label', 'Amount in EUR');
+  amountInput.setAttribute('aria-label', t('plan.amount_aria'));
   amountInput.classList.add('plan-amount');
   amountRow.appendChild(amountInput);
   custom.rows.appendChild(amountRow);
 
   const customQuote = el('p', 'plan-note', '');
   custom.rows.appendChild(customQuote);
-  const buyCustom = button('Buy', () => checkoutCustom(amountInput.value, buyCustom));
+  const buyCustom = button(t('plan.buy'), () => checkoutCustom(amountInput.value, buyCustom));
   buyCustom.disabled = !bill || !bill.stripe_configured;
   if (!bill || !bill.stripe_configured) buyCustom.title = 'CODE_STRIPE_SECRET_KEY is missing';
   custom.actions.appendChild(buyCustom);
@@ -6846,7 +6844,7 @@ function renderPlan(container) {
     quoteTimer = setTimeout(async () => {
       const cents = euroToCents(amountInput.value);
       if (cents === null) {
-        customQuote.textContent = 'Enter an amount between €5.00 and €10,000.00.';
+        customQuote.textContent = t('plan.amount_range');
         buyCustom.disabled = true;
         return;
       }
@@ -6867,36 +6865,36 @@ function renderPlan(container) {
   requote();
 
   // Ledger: purchases and charges, stacked vertically (not side-by-side).
-  const purchases = planCard('Purchases', 'Top-ups and subscriptions, newest first.');
+  const purchases = planCard(t('plan.purchases'), t('plan.purchases_sub'));
   const purchaseLoad = el('div', 'plan-row-empty');
-  purchaseLoad.appendChild(brandLoader('Loading'));
+  purchaseLoad.appendChild(brandLoader(t('common.loading')));
   purchases.rows.appendChild(purchaseLoad);
   target.appendChild(purchases.card);
   invoke('billing_history', { args: { limit: 12 } }).then((h) => {
     purchases.rows.textContent = '';
     if (!h || !h.purchases || !h.purchases.length) {
-      purchases.rows.appendChild(el('div', 'plan-row-empty', 'No purchases yet.'));
+      purchases.rows.appendChild(el('div', 'plan-row-empty', t('plan.no_purchases')));
       return;
     }
     for (const p of h.purchases) {
       purchases.rows.appendChild(planRow(p.label,
-        new Date((p.at_unix || 0) * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })));
+        new Date((p.at_unix || 0) * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })));
     }
   }).catch((e) => {
     purchases.rows.textContent = '';
     purchases.rows.appendChild(el('div', 'plan-row-empty',
-      'Purchase history unavailable: ' + String(e)));
+      t('plan.hist_unavailable') + ': ' + String(e)));
   });
 
-  const charges = planCard('Charges', 'Billed runs, newest first.');
+  const charges = planCard(t('plan.charges'), t('plan.charges_sub'));
   const chargeLoad = el('div', 'plan-row-empty');
-  chargeLoad.appendChild(brandLoader('Loading'));
+  chargeLoad.appendChild(brandLoader(t('common.loading')));
   charges.rows.appendChild(chargeLoad);
   target.appendChild(charges.card);
   invoke('credits_history', { args: { limit: 12 } }).then((h) => {
     charges.rows.textContent = '';
     if (!h || !h.events || !h.events.length) {
-      charges.rows.appendChild(el('div', 'plan-row-empty', 'No billed runs yet.'));
+      charges.rows.appendChild(el('div', 'plan-row-empty', t('plan.no_charges')));
       return;
     }
     for (const e of h.events) {
@@ -6905,11 +6903,11 @@ function renderPlan(container) {
         // read like a charge of zero rather than like a run that never
         // started - the same rule the evidence format and the CLI
         // follow.
-        charges.rows.appendChild(planRow('Declined',
+        charges.rows.appendChild(planRow(t('plan.declined'),
           (e.atUtc || '') + ' · ' + (e.reason || 'declined')));
       } else {
-        charges.rows.appendChild(planRow('Charged ' + creditsText(e.chargedLabel),
-          (e.atUtc || '') + ' · Balance ' + creditsText(e.balanceLabel)));
+        charges.rows.appendChild(planRow(t('plan.charged').replace('{amount}', creditsText(e.chargedLabel)),
+          (e.atUtc || '') + ' · ' + t('plan.balance_after').replace('{amount}', creditsText(e.balanceLabel))));
       }
     }
     if (h.note) {
@@ -6918,7 +6916,7 @@ function renderPlan(container) {
   }).catch((e) => {
     charges.rows.textContent = '';
     charges.rows.appendChild(el('div', 'plan-row-empty',
-      'Charge history unavailable: ' + String(e)));
+      t('plan.charge_hist_unavailable') + ': ' + String(e)));
   });
 }
 
@@ -6941,10 +6939,10 @@ function mountUsageIndicator() {
       <div class="usage-fill" style="width: 0%"></div>
     </div>
     <div class="usage-text">
-      <span class="usage-label">Free tier</span>
+      <span class="usage-label">${t('chrome.free_tier')}</span>
       <span class="usage-percent">0%</span>
     </div>
-    <button class="usage-upgrade-btn" aria-label="Upgrade for unlimited">Upgrade</button>
+    <button class="usage-upgrade-btn" aria-label="${t('plan.upgrade')}">${t('plan.upgrade')}</button>
   `;
   
   // Add click handler for upgrade button
@@ -7551,6 +7549,10 @@ function refreshLocalizedChrome() {
   if (els.chipCreditsLabel) els.chipCreditsLabel.textContent = creditsText(state.billing && state.billing.credits_label ? state.billing.credits_label : '0 Credits');
   const modal = $('settings-modal');
   if (modal && !modal.classList.contains('hidden')) {
+    if (state.settingsTab === 'credits') {
+      const c = $('settings-credits');
+      if (c && typeof renderPlan === 'function') renderPlan(c);
+    }
     const title = $('settings-title');
     const item = SETTINGS_NAV_ITEMS.find((i) => i.id === state.settingsTab);
     if (title && item) title.textContent = trOr('setnav.' + item.id, item.label);

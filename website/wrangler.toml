@@ -24,3 +24,8 @@ CODE_API_URL = "https://code-regalyon.pages.dev"
 [[env.production.kv_namespaces]]
 binding = "FREE_KV"
 id = "9384918fc9294710b5c72b1bb59a0aff"
+
+[[env.preview.kv_namespaces]]
+binding = "FREE_KV"
+id = "9384918fc9294710b5c72b1bb59a0aff"
+preview_id = "defc0cb5f50b4516be6658a4c151f119"
