@@ -151,10 +151,11 @@ function build(ctx) {
       rows.push(kv('Run', terminal ? m.state : (finished ? 'finished' : 'running')));
       if (!terminal) rows.push(kv('Last phase', m.state));
       if (m.goal) rows.push(kv('Goal', String(m.goal).slice(0, 240)));
-      rows.push(kv('Duration', (m.elapsed_secs || 0) + ' s'));
-      rows.push(kv('Iterationen', m.iterations));
+      const dur = Math.max(0, Math.floor(Number(m.elapsed_secs) || 0));
+      rows.push(kv('Duration', dur < 60 ? dur + 's' : Math.floor(dur / 60) + 'm ' + String(dur % 60).padStart(2, '0') + 's'));
+      rows.push(kv('Iterations', m.iterations));
       rows.push(kv('Tool calls', m.tool_calls));
-      rows.push(kv('Token', m.tokens));
+      rows.push(kv('Tokens', m.tokens));
       if (m.budget_exhausted) rows.push(kv('Budget', m.budget_exhausted));
     } else {
       rows.push(empty('No active run', 'Send a message to start a run.'));
@@ -166,7 +167,7 @@ function build(ctx) {
     if (!g || !Array.isArray(g.tasks) || !g.tasks.length) {
       grows.push(empty('No task graph', 'A plan produces the graph.'));
     } else {
-      grows.push(kv('Fortschritt', g.done_count + '/' + g.total_count + (g.complete ? ' · done' : '')));
+      grows.push(kv('Progress', g.done_count + '/' + g.total_count + (g.complete ? ' · done' : '')));
       if (g.goal) grows.push(kv('Goal', String(g.goal).slice(0, 240)));
       const list = el('div', 'rows');
       for (const t of g.tasks) {

@@ -661,22 +661,31 @@ function extractListItems(text) {
 
 function isBigTaskText(text) {
   const t = String(text || '');
-  const items = extractListItems(t);
-  if (items.length >= 3) return { big: true, items };
-  const lines = t.split('\n').filter((l) => l.trim().length >= 20);
-  const big = t.length >= 500 || lines.length >= 4;
-  if (!big) return { big: false, items: [] };
-  /* Big but written as prose: the user's own lines are the points.
-     Plain lines (markers stripped) become the bullet list, so the
-     strip shows what the user asked for, not tool names. */
-  const points = [];
+  const bullets = extractListItems(t);
+  if (bullets.length >= 3) return { big: true, items: bullets };
+  const longLines = t.split('\n').filter((l) => l.trim().length >= 20);
+  /* Prose points, in the user's own words: plain lines first, then
+     the sentences of one long paragraph. */
+  const linePoints = [];
   for (const raw of t.split('\n')) {
     const line = raw.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+|\[[ xX]\]\s+)/, '')
       .replace(/\*\*/g, '').replace(/`/g, '').trim().replace(/[.:]+$/, '');
-    if (line.length >= 12) points.push(line.slice(0, 90));
-    if (points.length >= 200) break;
+    if (line.length >= 12) linePoints.push(line.slice(0, 90));
+    if (linePoints.length >= 200) break;
   }
-  return { big: true, items: points.length >= 3 ? points : [] };
+  const sentencePoints = [];
+  for (const part of t.split(/(?<=[.!?])\s+/)) {
+    const line = part.replace(/\s+/g, ' ').trim();
+    if (line.length >= 20) sentencePoints.push(line.slice(0, 90));
+    if (sentencePoints.length >= 200) break;
+  }
+  /* A bigger task, in the user's own writing: many lines, a long
+     text, or several stated steps (sentences). Small asks stay
+     strip-free. */
+  const big = t.length >= 500 || longLines.length >= 4 || sentencePoints.length >= 3;
+  if (!big) return { big: false, items: [] };
+  const items = linePoints.length >= 3 ? linePoints : sentencePoints;
+  return { big: true, items: items.length >= 3 ? items : [] };
 }
 
 function seedTasksForSend(chatId, text) {
@@ -686,8 +695,10 @@ function seedTasksForSend(chatId, text) {
   owner.tasks = [];
   owner.tasksBig = !!big;
   owner.tasksSeeded = items.length >= 3;
+  owner.tasksUserSeeded = owner.tasksSeeded;
   owner.tasksFromModel = false;
-  owner.tasksOpen = true;
+  /* Collapsed by default: one quiet line; click expands the points. */
+  owner.tasksOpen = false;
   if (owner.tasksSeeded) {
     owner.tasks = items.map((title, i) => ({
       id: 'step-' + i, title, status: i === 0 ? 'active' : 'pending',
@@ -726,89 +737,79 @@ function advanceTask(owner) {
   if (t) t.status = 'active';
 }
 
+function normTaskTitle(x) {
+  return String(x || '').toLowerCase().replace(/[^a-z0-9äöüßà-ÿ]+/gi, ' ').trim();
+}
+
+/* The model may report statuses for the user's points (plan steps,
+   update_tasks): fold them onto the seeded list by title. The seeded
+   wording is the user's — it is never replaced. */
+function mergeModelTaskStatuses(owner, list) {
+  const byTitle = new Map();
+  (owner.tasks || []).forEach((t, i) => {
+    const k = normTaskTitle(t.title);
+    if (k && !byTitle.has(k)) byTitle.set(k, i);
+  });
+  const used = new Set();
+  let touched = false;
+  for (const mt of list || []) {
+    if (!mt || !mt.title) continue;
+    const i = byTitle.get(normTaskTitle(mt.title));
+    if (i === undefined || used.has(i)) continue;
+    used.add(i);
+    const st = ['pending', 'active', 'done', 'failed'].includes(mt.status) ? mt.status : 'pending';
+    if (owner.tasks[i].status !== st) { owner.tasks[i].status = st; touched = true; }
+  }
+  return touched;
+}
+
+function findUserTask(owner, ev) {
+  const tasks = owner.tasks || [];
+  return tasks.find((x) => x.id === ev.id)
+    || (ev.title ? tasks.find((x) => normTaskTitle(x.title) === normTaskTitle(ev.title)) : null)
+    || null;
+}
+
 function noteTaskEvent(ev) {
   const owner = taskOwner(ev.chat_id || state.chatId);
   if (!owner || !ev) return;
-  if (!Array.isArray(owner.tasks)) owner.tasks = [];
+  /* The strip belongs to the user's own points: without a list seeded
+     from the user's message, model/tool events never create one, and
+     small tasks never see the strip at all. */
+  if (!owner.tasksUserSeeded || !Array.isArray(owner.tasks) || !owner.tasks.length) return;
   const tasks = owner.tasks;
   let touched = false;
   if (ev.type === 'plan_proposed') {
-    const steps = parsePlanSteps(ev.plan_text || '');
-    if (steps.length >= 2) {
-      owner.tasks = steps.map((s, i) => ({ id: 'plan-' + i, title: s.title, status: s.status }));
-      if (!owner.tasks.some((t) => t.status === 'active' || t.status === 'done')) {
-        owner.tasks[0].status = 'active';
-      }
-      owner.tasksBig = owner.tasksBig || owner.tasks.length >= 3;
-      owner.tasksSeeded = true;
-      owner.tasksFromModel = false;
-      if (owner.tasksOpen === undefined) owner.tasksOpen = true;
-      touched = true;
-    }
+    touched = mergeModelTaskStatuses(owner, parsePlanSteps(ev.plan_text || ''));
+    if (touched) owner.tasksFromModel = true;
   } else if (ev.type === 'graph_task_started') {
-    let t = tasks.find((x) => x.id === ev.id);
-    if (!t) { t = { id: ev.id, title: ev.title || ev.id || '', status: 'active' }; tasks.push(t); }
-    t.status = 'active'; t.title = ev.title || t.title;
-    owner.tasksBig = true; owner.tasksSeeded = true; owner.tasksFromModel = false; touched = true;
+    const t = findUserTask(owner, ev);
+    if (t) { t.status = 'active'; touched = true; }
   } else if (ev.type === 'graph_task_done') {
-    let t = tasks.find((x) => x.id === ev.id);
-    if (!t) { t = { id: ev.id, title: ev.id || '', status: 'done' }; tasks.push(t); }
-    const r = String(ev.result || '');
-    t.status = /fail|panic|error/i.test(r) ? 'failed' : 'done';
-    owner.tasksBig = true; owner.tasksSeeded = true; owner.tasksFromModel = false;
-    advanceTask(owner); touched = true;
+    const t = findUserTask(owner, ev);
+    if (t) {
+      const r = String(ev.result || '');
+      t.status = /fail|panic|error/i.test(r) ? 'failed' : 'done';
+      advanceTask(owner); touched = true;
+    }
   } else if (ev.type === 'graph_task_rolled_back') {
-    const t = tasks.find((x) => x.id === ev.id);
+    const t = findUserTask(owner, ev);
     if (t) { t.status = 'pending'; touched = true; }
   } else if (ev.type === 'graph_complete') {
     for (const t of tasks) if (t.status === 'active') t.status = 'done';
     touched = tasks.length > 0;
   } else if (ev.type === 'tasks_updated') {
-    // The model owns this list (native update_tasks tool): replace
-    // wholesale and trust its statuses until the next update.
-    const list = (ev.tasks || []).filter((t) => t && t.title);
-    if (list.length >= 2) {
-      owner.tasks = list.map((t, i) => ({
-        id: 'model-' + i,
-        title: String(t.title).slice(0, 90),
-        status: ['pending', 'active', 'done', 'failed'].includes(t.status) ? t.status : 'pending',
-      }));
-      owner.tasksBig = true;
-      owner.tasksSeeded = true;
-      owner.tasksFromModel = true;
-      if (owner.tasksOpen === undefined) owner.tasksOpen = true;
-      touched = true;
-    }
+    touched = mergeModelTaskStatuses(owner, ev.tasks || []);
+    if (touched) owner.tasksFromModel = true;
   } else if (ev.type === 'action') {
-    if (!owner.tasksBig) return;
-    if (owner.tasksSeeded) {
-      if (!tasks.some((t) => t.status === 'active')) advanceTask(owner);
-      touched = true;
-    } else {
-      const id = 'tool:' + (ev.tool || '') + ':' + (ev.preview || '');
-      let t = tasks.find((x) => x.id === id);
-      if (!t && tasks.length < 30) {
-        t = { id, title: (ev.preview || ev.tool || 'Working').slice(0, 90), status: 'active' };
-        tasks.push(t);
-      }
-      if (t) t.status = 'active';
-      touched = !!t;
-    }
+    if (!tasks.some((t) => t.status === 'active')) { advanceTask(owner); touched = true; }
   } else if (ev.type === 'result') {
-    if (!owner.tasksBig || !tasks.length) return;
-    // A model-maintained list is the source of truth: its own
-    // update_tasks calls advance it, results must not double-advance.
-    if (owner.tasksSeeded && owner.tasksFromModel) return;
-    const t = owner.tasksSeeded
-      ? (tasks.find((x) => x.status === 'active') || tasks.find((x) => x.status === 'pending'))
-      : [...tasks].reverse().find((x) => x.status === 'active');
-    if (t) {
-      t.status = ev.ok ? 'done' : 'failed';
-      if (owner.tasksSeeded) advanceTask(owner);
-      touched = true;
-    }
+    // A model-merged list advances itself; results must not double-advance.
+    if (owner.tasksFromModel) return;
+    const t = tasks.find((x) => x.status === 'active') || tasks.find((x) => x.status === 'pending');
+    if (t) { t.status = ev.ok ? 'done' : 'failed'; advanceTask(owner); touched = true; }
   } else if (ev.type === 'done') {
-    if (!owner.tasksBig || owner.tasksSeeded) return;
+    if (owner.tasksFromModel) return;
     const t = [...tasks].reverse().find((x) => x.status === 'active');
     if (t) { t.status = 'done'; touched = true; }
   }
@@ -823,7 +824,7 @@ function renderTaskStrip() {
   if (!strip) return;
   const owner = taskOwner(state.chatId);
   const tasks = owner && Array.isArray(owner.tasks) ? owner.tasks : [];
-  const show = !!owner && !!owner.tasksBig && tasks.length >= 2;
+  const show = !!owner && !!owner.tasksUserSeeded && tasks.length >= 2;
   strip.hidden = !show;
   strip.textContent = '';
   if (!show) return;
@@ -834,8 +835,10 @@ function renderTaskStrip() {
   head.type = 'button';
   head.setAttribute('aria-expanded', open ? 'true' : 'false');
   head.appendChild(el('span', 'ts-chev', '▾'));
-  head.appendChild(el('span', 'ts-label', t('chrome.tasks')));
+  /* One line: the current point while running; the word only when
+     there is nothing active to name. */
   if (current) head.appendChild(el('span', 'ts-current', current.title));
+  else head.appendChild(el('span', 'ts-label', t('chrome.tasks')));
   head.appendChild(el('span', 'ts-count', doneCount + '/' + tasks.length));
   head.addEventListener('click', () => {
     owner.tasksOpen = !(owner.tasksOpen !== false);
@@ -860,7 +863,7 @@ function renderTaskStrip() {
 
 function collapseFinishedTasks() {
   const owner = taskOwner(state.chatId);
-  if (!owner || !owner.tasksBig || !Array.isArray(owner.tasks) || !owner.tasks.length) return;
+  if (!owner || !owner.tasksUserSeeded || !Array.isArray(owner.tasks) || !owner.tasks.length) return;
   if (owner.tasks.every((t) => t.status === 'done' || t.status === 'failed')) {
     owner.tasksOpen = false;
     renderTaskStrip();
