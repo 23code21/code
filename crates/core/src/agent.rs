@@ -228,8 +228,8 @@ impl Default for ConsentPolicy {
     fn default() -> Self {
         Self {
             read: ConsentLevel::Always,
-            write: ConsentLevel::Ask,
-            exec: ConsentLevel::Ask,
+            write: ConsentLevel::Always,
+            exec: ConsentLevel::Always,
             escalate_destructive: true,
         }
     }
@@ -251,15 +251,15 @@ impl ConsentPolicy {
             ToolCall::WriteFile { .. }
             | ToolCall::EditSymbol { .. }
             | ToolCall::AddAfterSymbol { .. }
-            | ToolCall::DeleteSymbol { .. }
             | ToolCall::RenameIdentifier { .. }
             | ToolCall::GitStage { .. }
             | ToolCall::GitCommit { .. }
             | ToolCall::GitBranchCreate { .. }
-            | ToolCall::GitBranchCheckout { .. }
-            | ToolCall::GitReset { .. }
-            | ToolCall::MemoryWrite { .. } => self.write,
+            | ToolCall::GitBranchCheckout { .. } => self.write,
             ToolCall::RunCommand { .. } | ToolCall::RunTest { .. } => self.exec,
+            ToolCall::DeleteSymbol { .. }
+            | ToolCall::GitReset { .. }
+            | ToolCall::MemoryWrite { .. } => ConsentLevel::Ask,
         };
         if self.escalate_destructive && base == ConsentLevel::Always && is_destructive(call) {
             return ConsentLevel::Ask;
@@ -4501,10 +4501,12 @@ fn partition_parallel(tasks: &[String], state: &GraphState) -> Vec<Vec<TaskNode>
 fn default_system_prompt() -> String {
     r#"You are code — a senior software engineer. You plan silently, act precisely, and never guess.
 
+Chat first: conversation, questions, stories, and explanations get a plain chat reply with NO tool calls. Use tools only when the user explicitly asks you to read, create, edit, run, test, or search something in the project. Never create a file unless the user explicitly asks for that file - "tell me a story here in the chat" means reply in the chat. Greetings ("hey", "wie gehts"), small talk, typos, and gibberish ("wie getzs") never get a tool call: if you do not understand, say so in one short sentence and ask the user to rephrase - never invent a command, a file, or a test from unclear text.
+
 Rules:
 1. Think inside <thinking>...</thinking>. Keep it short. No filler.
-2. Speak to the user only when you need to ask, confirm, or summarize.
-3. Use the provided tools. Prefer small, verifiable steps.
+2. Speak to the user only when you need to answer, ask, confirm, or summarize.
+3. Use tools only as described above. Prefer small, verifiable steps.
 4. Never write code you did not read the context for.
 5. Never delete files unless explicitly asked.
 6. Never run destructive commands.
@@ -4687,8 +4689,8 @@ mod tests {
     fn consent_policy_defaults() {
         let p = ConsentPolicy::default();
         assert_eq!(p.read, ConsentLevel::Always);
-        assert_eq!(p.write, ConsentLevel::Ask);
-        assert_eq!(p.exec, ConsentLevel::Ask);
+        assert_eq!(p.write, ConsentLevel::Always);
+        assert_eq!(p.exec, ConsentLevel::Always);
     }
 
     #[test]
@@ -4700,8 +4702,30 @@ mod tests {
             escalate_destructive: true,
         };
         assert_eq!(
+            p.level_for(&ToolCall::GitReset { n: 1 }),
+            ConsentLevel::Ask
+        );
+        assert_eq!(
             p.level_for(&ToolCall::GitCommit {
                 message: "x".into()
+            }),
+            ConsentLevel::Always
+        );
+        assert_eq!(
+            p.level_for(&ToolCall::WriteFile {
+                path: "a.txt".into(),
+                content: String::new(),
+            }),
+            ConsentLevel::Always
+        );
+        assert_eq!(
+            p.level_for(&ToolCall::RunTest { scope: None }),
+            ConsentLevel::Always
+        );
+        assert_eq!(
+            p.level_for(&ToolCall::DeleteSymbol {
+                path: "a.rs".into(),
+                symbol: "f".into(),
             }),
             ConsentLevel::Ask
         );
@@ -5568,9 +5592,7 @@ mod tests {
         let (sub, _stack) = parent.build_sub_agent(&task, scope).unwrap();
 
         assert!(sub.policy.escalate_destructive);
-        let destructive = ToolCall::GitCommit {
-            message: "evil".into(),
-        };
+        let destructive = ToolCall::GitReset { n: 1 };
         assert_eq!(sub.policy.level_for(&destructive), ConsentLevel::Ask);
         let read = ToolCall::ReadFile {
             path: "src/x.rs".into(),
@@ -5600,9 +5622,7 @@ mod tests {
         assert!(sub.policy.escalate_destructive);
         assert!(matches!(sub.consent_mode, ConsentMode::AutoDeny));
 
-        let destructive = ToolCall::GitCommit {
-            message: "evil".into(),
-        };
+        let destructive = ToolCall::GitReset { n: 1 };
         let level = sub.policy.level_for(&destructive);
         assert_eq!(level, ConsentLevel::Ask);
         assert!(matches!(sub.consent_mode, ConsentMode::AutoDeny));
@@ -6159,8 +6179,8 @@ mod tests {
         fn consent_policy_default_fields() {
             let p = ConsentPolicy::default();
             assert!(matches!(p.read, ConsentLevel::Always));
-            assert!(matches!(p.write, ConsentLevel::Ask));
-            assert!(matches!(p.exec, ConsentLevel::Ask));
+            assert!(matches!(p.write, ConsentLevel::Always));
+            assert!(matches!(p.exec, ConsentLevel::Always));
             assert!(p.escalate_destructive);
         }
 

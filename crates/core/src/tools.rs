@@ -1780,12 +1780,13 @@ pub fn is_destructive(call: &ToolCall) -> bool {
     match call {
         // Git history rewrites are destructive.
         ToolCall::GitReset { .. } => true,
-        ToolCall::GitCommit { .. } => true,
-        // Branch operations are recoverable but flag them.
-        ToolCall::GitBranchCreate { .. } | ToolCall::GitBranchCheckout { .. } => true,
         // A raw command may be anything.
         ToolCall::RunCommand { cmd, args } => is_destructive_command(cmd, args),
         // `git push` is reachable only through `RunCommand`.
+        // Commits and branch operations are ordinary local work.
+        ToolCall::GitCommit { .. }
+        | ToolCall::GitBranchCreate { .. }
+        | ToolCall::GitBranchCheckout { .. } => false,
         // Deleting a symbol is a local mutation but not destructive.
         ToolCall::DeleteSymbol { .. } => false,
         // Everything else is non-destructive from the policy's
