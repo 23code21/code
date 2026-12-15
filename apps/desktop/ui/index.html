@@ -79,7 +79,10 @@
 <!-- ===================== shell ===================== -->
 <div id="shell">
   <div id="top-drag" data-tauri-drag-region></div>
-  <button type="button" id="chip-credits" class="top-credits" title="Credits" data-i18n-title="foot.credits" aria-label="Credits" data-i18n-aria="foot.credits"><span id="chip-credits-label">0 Credits</span></button>
+  <div class="top-chips">
+    <button type="button" id="chip-upgrade" class="top-credits" title="Upgrade" data-i18n-title="plan.upgrade" aria-label="Upgrade" data-i18n-aria="plan.upgrade"><span data-i18n="plan.upgrade">Upgrade</span></button>
+    <button type="button" id="chip-credits" class="top-credits" title="Credits" data-i18n-title="foot.credits" aria-label="Credits" data-i18n-aria="foot.credits"><span id="chip-credits-label">0 Credits</span></button>
+  </div>
   <div id="winctl" role="group" aria-label="Window" data-i18n-aria="chrome.window">
     <button type="button" class="winbtn" id="win-min" title="Minimize" data-i18n-title="chrome.minimize" aria-label="Minimize" data-i18n-aria="chrome.minimize">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6"/></svg>

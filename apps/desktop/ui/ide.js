@@ -87,6 +87,7 @@ const els = {
   tabs: $('tabs'),
   theme: $('btn-theme'),
   chipCredits: $('chip-credits'),
+  chipUpgrade: $('chip-upgrade'),
   chipCreditsLabel: $('chip-credits-label'),
   chipModel: $('chip-model'),
   chipModelDot: $('chip-model-dot'),
@@ -4142,7 +4143,7 @@ function showWarnings(list) {
     if (!text || seenWarnings.has(text)) continue;
     // The free-tier run note already says the run was not billed;
     // the meter's own line would only repeat it.
-    if (/run not billed \(free_tier\)|free tier run|free tier active|limit used\)/.test(text)) continue;
+    if (/run not billed \(free_tier\)|free tier run|free tier active|limit used\)|Daily free limit reached|free model allowance/i.test(text)) continue;
     seenWarnings.add(text);
     addSystem('Note: ' + text);
   }
@@ -4338,9 +4339,16 @@ function planUsageInfo(bill) {
     }
   }
   const pct = Math.max(0, Math.min(100, Number(bill.free_tier_usage_percent) || 0));
+  const reqUsed = Number(bill.free_tier_requests_used) || 0;
+  const reqLimit = Number(bill.free_tier_requests_limit) || 0;
+  const tokUsed = Number(bill.free_tier_tokens_used) || 0;
+  const tokLimit = Number(bill.free_tier_tokens_limit) || 0;
+  const detail = reqLimit > 0 && tokLimit > 0
+    ? reqUsed + '/' + reqLimit + ' requests · ' + fmtK(tokUsed) + '/' + fmtK(tokLimit) + ' tokens'
+    : 'Free allowance used today';
   return {
     pct, planLabel, tier,
-    detail: tier === 'free' ? 'Free allowance used today' : 'Balance exhausted — free tier active',
+    detail: tier === 'free' ? detail : 'Balance exhausted — free tier active',
   };
 }
 
@@ -4387,11 +4395,28 @@ function renderCtxPop() {
   planRowEl.appendChild(el('span', 'ctx-row-val', info ? info.planLabel : '—'));
   list.appendChild(planRowEl);
 
-  if (info && info.tier === 'free') {
-    const fr = el('div', 'ctx-row');
-    fr.appendChild(el('span', 'ctx-row-label', t('ctx.free_allowance')));
-    fr.appendChild(el('span', 'ctx-row-val', t('ctx.used_today').replace('{pct}', info.pct)));
-    list.appendChild(fr);
+  if (info) {
+    const bill = state.billing || {};
+    const reqUsed = Number(bill.free_tier_requests_used) || 0;
+    const reqLimit = Number(bill.free_tier_requests_limit) || 0;
+    const tokUsed = Number(bill.free_tier_tokens_used) || 0;
+    const tokLimit = Number(bill.free_tier_tokens_limit) || 0;
+    if (reqLimit > 0) {
+      const rr = el('div', 'ctx-row');
+      rr.appendChild(el('span', 'ctx-row-label', t('ctx.requests_today')));
+      rr.appendChild(el('span', 'ctx-row-val', reqUsed + ' / ' + reqLimit));
+      list.appendChild(rr);
+    }
+    if (tokLimit > 0) {
+      const tr = el('div', 'ctx-row');
+      tr.appendChild(el('span', 'ctx-row-label', t('ctx.tokens_today')));
+      tr.appendChild(el('span', 'ctx-row-val', fmtK(tokUsed) + ' / ' + fmtK(tokLimit)));
+      list.appendChild(tr);
+    }
+    const pr = el('div', 'ctx-row');
+    pr.appendChild(el('span', 'ctx-row-label', t('ctx.free_allowance')));
+    pr.appendChild(el('span', 'ctx-row-val', t('ctx.used_today').replace('{pct}', info.pct)));
+    list.appendChild(pr);
   }
 
   if (tab && tab.ctx && tab.ctx.limit > 0) {
@@ -4446,8 +4471,10 @@ function showFreeLimitCard() {
   const node = el('div', 'free-limit-card');
   const line = el('div', 'free-limit-line');
   line.appendChild(el('span', 'free-limit-title', t('free_limit.title')));
-  line.appendChild(el('span', 'free-limit-body',
-    t('free_limit.body_reset').replace('{time}', '00:00')));
+  const reqLimit = Number(state.billing && state.billing.free_tier_requests_limit) || 0;
+  let body = t('free_limit.body_reset').replace('{time}', '00:00');
+  if (reqLimit > 0) body = body.replace('50', String(reqLimit));
+  line.appendChild(el('span', 'free-limit-body', body));
   const b = el('button', 'free-limit-link', t('free_limit.see_plans'));
   b.type = 'button';
   b.addEventListener('click', () => openSettingsModal('credits'));
@@ -5044,7 +5071,7 @@ async function send() {
         }
       }
     } catch (e) {
-      showErrorOnce(e);
+      showSendError(e);
       if (!isCmd) setRunning(false);
       return;
     }
@@ -5054,7 +5081,7 @@ async function send() {
     // Every non-ok answer releases the run state. A slash command never
     // enters it in the first place, so it cannot get stuck there.
     if (res && res.ok === false) {
-      if (res.error) showErrorOnce(res.error);
+      if (res.error) showSendError(res.error);
       if (!isCmd) setRunning(false);
     }
   } finally {
@@ -7000,210 +7027,27 @@ function renderPlan(container) {
   });
 }
 
-/* ==========================================================================
-   Free tier usage indicator & auto-switch popup (Claude-style)
-   ========================================================================== */
-
-let usageIndicatorEl = null;
 let usagePollTimer = null;
-let autoSwitchPopupShown = false;
 
-/** Create and mount the free tier usage indicator. */
-function mountUsageIndicator() {
-  if (usageIndicatorEl) return;
-  
-  // Create the indicator element
-  usageIndicatorEl = el('div', 'usage-indicator hidden');
-  usageIndicatorEl.innerHTML = `
-    <div class="usage-bar">
-      <div class="usage-fill" style="width: 0%"></div>
-    </div>
-    <div class="usage-text">
-      <span class="usage-label">${t('chrome.free_tier')}</span>
-      <span class="usage-percent">0%</span>
-    </div>
-    <button class="usage-upgrade-btn" aria-label="${t('plan.upgrade')}">${t('plan.upgrade')}</button>
-  `;
-  
-  // Add click handler for upgrade button
-  const upgradeBtn = usageIndicatorEl.querySelector('.usage-upgrade-btn');
-  upgradeBtn.addEventListener('click', () => {
-    setView('plan');
-    // Scroll to subscription section
-    setTimeout(() => {
-      const subCard = document.querySelector('.plan-card:has(.plan-card-title:contains("Subscription"))');
-      if (subCard) subCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 100);
-  });
-  
-  // Insert after the composer or in the header area
-  const composer = els.composer;
-  if (composer && composer.parentNode) {
-    composer.parentNode.insertBefore(usageIndicatorEl, composer.nextSibling);
-  }
+function syncUpgradeButton() {
+  const b = document.getElementById('chip-upgrade');
+  if (!b) return;
+  const tier = (state.billing && state.billing.subscription_tier) || 'free';
+  b.classList.toggle('hidden', tier !== 'free');
 }
 
-/** Update the usage indicator with current free tier usage. */
-function updateUsageIndicator(billing) {
-  updateCtxButton();
-  if (!billing) {
-    hideUsageIndicator();
-    return;
-  }
-  
-  const percent = billing.free_tier_usage_percent || 0;
-  const isAutoSwitched = billing.is_auto_switched || false;
-  const requestsUsed = billing.free_tier_requests_used || 0;
-  const requestsLimit = billing.free_tier_requests_limit || 50;
-  const tokensUsed = billing.free_tier_tokens_used || 0;
-  const tokensLimit = billing.free_tier_tokens_limit || 200000;
-  
-  // Only show for free tier users or auto-switched subscribers
-  const tier = billing.subscription_tier || 'free';
-  const hasCredits = (billing.credits_micros || 0) > 0;
-  const isFreeTier = tier === 'free' || (!hasCredits && tier !== 'free');
-  
-  if (!isFreeTier && !isAutoSwitched) {
-    hideUsageIndicator();
-    return;
-  }
-  
-  mountUsageIndicator();
-  
-  // Show at 80%+, update every 5%
-  const shouldShow = percent >= 80 || isAutoSwitched;
-  
-  if (shouldShow) {
-    usageIndicatorEl.classList.remove('hidden');
-    
-    // Update progress bar
-    const fill = usageIndicatorEl.querySelector('.usage-fill');
-    if (fill) fill.style.width = percent + '%';
-    
-    // Update text
-    const label = usageIndicatorEl.querySelector('.usage-label');
-    const percentEl = usageIndicatorEl.querySelector('.usage-percent');
-    
-    if (isAutoSwitched) {
-      label.textContent = 'Auto-switched to free tier';
-      percentEl.textContent = requestsUsed + '/' + requestsLimit + ' requests';
-      usageIndicatorEl.classList.add('auto-switched');
-    } else {
-      label.textContent = 'Free tier limit';
-      percentEl.textContent = percent + '% (' + requestsUsed + '/' + requestsLimit + ' requests)';
-      usageIndicatorEl.classList.remove('auto-switched');
-    }
-    
-    // Color coding based on usage
-    usageIndicatorEl.classList.remove('warning', 'danger');
-    if (percent >= 95) {
-      usageIndicatorEl.classList.add('danger');
-    } else if (percent >= 80) {
-      usageIndicatorEl.classList.add('warning');
-    }
-  } else {
-    hideUsageIndicator();
-  }
-  
-  // Show auto-switch popup if needed
-  if (isAutoSwitched && !autoSwitchPopupShown) {
-    showAutoSwitchPopup();
-    autoSwitchPopupShown = true;
-  } else if (!isAutoSwitched) {
-    autoSwitchPopupShown = false;
-  }
-}
-
-/** Hide the usage indicator. */
-function hideUsageIndicator() {
-  if (usageIndicatorEl) {
-    usageIndicatorEl.classList.add('hidden');
-  }
-}
-
-/** Show the auto-switch popup (Claude-style). */
-function showAutoSwitchPopup() {
-  // Remove existing popup if any
-  const existing = document.querySelector('.auto-switch-popup');
-  if (existing) existing.remove();
-  
-  const popup = el('div', 'auto-switch-popup overlay');
-  popup.innerHTML = `
-    <div class="auto-switch-content sheet">
-      <div class="auto-switch-icon">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <circle cx="12" cy="12" r="10"/>
-          <line x1="12" y1="8" x2="12" y2="12"/>
-          <line x1="12" y1="16" x2="12.01" y2="16"/>
-        </svg>
-      </div>
-      <h2>${t('autoswitch.title')}</h2>
-      <p>${t('autoswitch.body')}</p>
-      <ul class="auto-switch-limits">
-        <li>${t('autoswitch.l1')}</li>
-        <li>${t('autoswitch.l2')}</li>
-        <li>${t('autoswitch.l3')}</li>
-      </ul>
-      <p class="auto-switch-note">${t('autoswitch.note')}</p>
-      <div class="auto-switch-actions">
-        <button class="btn ghost" onclick="this.closest('.auto-switch-popup').remove()">${t('autoswitch.later')}</button>
-        <button class="btn solid" onclick="closeAutoSwitchPopupAndUpgrade()">${t('autoswitch.upgrade_now')}</button>
-      </div>
-    </div>
-  `;
-  
-  document.body.appendChild(popup);
-  
-  // Close on backdrop click
-  popup.addEventListener('click', (e) => {
-    if (e.target === popup) closeAutoSwitchPopup();
-  });
-  
-  // Close on Escape
-  const handleEscape = (e) => {
-    if (e.key === 'Escape') {
-      closeAutoSwitchPopup();
-      document.removeEventListener('keydown', handleEscape);
-    }
-  };
-  document.addEventListener('keydown', handleEscape);
-  
-  // Focus trap
-  const focusable = popup.querySelectorAll('button');
-  if (focusable.length) focusable[0].focus();
-}
-
-/** Close the auto-switch popup. */
-function closeAutoSwitchPopup() {
-  const popup = document.querySelector('.auto-switch-popup');
-  if (popup) {
-    popup.classList.add('closing');
-    setTimeout(() => popup.remove(), 200);
-  }
-}
-
-/** Close popup and navigate to plan view. */
-window.closeAutoSwitchPopupAndUpgrade = function() {
-  closeAutoSwitchPopup();
-  setView('plan');
-};
-
-/** Start periodic polling for usage indicator updates. */
 function startUsagePolling() {
   if (usagePollTimer) return;
-  
   usagePollTimer = setInterval(async () => {
     try {
       const bill = await invoke('billing_status');
       state.billing = bill;
-      updateUsageIndicator(bill);
-    } catch (e) {
-      // Silently fail - indicator will just not update
-    }
-  }, 2000); // Poll every 2 seconds: the plan ring stays live.
+      updateCtxButton();
+      syncUpgradeButton();
+    } catch (e) {}
+  }, 2000);
 }
 
-/** Stop periodic polling. */
 function stopUsagePolling() {
   if (usagePollTimer) {
     clearInterval(usagePollTimer);
@@ -7211,28 +7055,16 @@ function stopUsagePolling() {
   }
 }
 
-/** Update refreshPlan to also update usage indicator. */
-const originalRefreshPlan = refreshPlan;
-refreshPlan = async function() {
-  await originalRefreshPlan();
-  if (state.billing) {
-    updateUsageIndicator(state.billing);
-  }
-};
-
-/** Start usage polling when billing becomes available. */
 async function initUsageIndicator() {
   try {
     const bill = await invoke('billing_status');
     state.billing = bill;
-    updateUsageIndicator(bill);
+    updateCtxButton();
+    syncUpgradeButton();
     startUsagePolling();
-  } catch (e) {
-    // Billing not configured, that's fine
-  }
+  } catch (e) {}
 }
 
-// Initialize when the app is ready
 setTimeout(initUsageIndicator, 1000);
 
 /** Euros as typed, in integer CENTS. `null` when it is not an amount.
@@ -8083,6 +7915,11 @@ function showErrorOnce(msg) {
   addSystem('error: ' + text);
 }
 
+function showSendError(e) {
+  if (/Daily free limit reached/i.test(String(e || ''))) showFreeLimitCard();
+  else showErrorOnce(e);
+}
+
 function handleAgentEvent(ev) {
   if (!ev || !ev.type) return;
 
@@ -8446,7 +8283,7 @@ const _requiredEls = [
   'rail','projectsToggle','projectsAdd','projectList','projectDialog','projectName',
   'projectWhere','projectFolder','projectClone','projectKindChat','projectStepDetails','projectGo',
   'agentBtn','agentPop','agentList','agentPopSub','agentPopHint',
-  'tabs','theme','chipCredits','chipCreditsLabel','chipModel','chipModelDot','chipModelLabel',
+  'tabs','theme','chipCredits','chipCreditsLabel','chipUpgrade','chipModel','chipModelDot','chipModelLabel',
   'railNew','railSearchBtn','railSearchInput',
   'stream','welcome','composer','input','send','micBtn',
   'attachBtn','attachments','modelBtn','modelBtnLabel','effortBtn','effortBtnLabel',
@@ -8655,6 +8492,7 @@ wire(els.projectClone, 'click', async () => {
   } catch (e) { notice(String(e)); }
 });
 wire(els.chipCredits, 'click', () => { openSettingsModal('credits'); });
+wire(els.chipUpgrade, 'click', () => { openSettingsModal('credits'); });
 
 wire(els.modelBtn, 'click', () => { openPop('model'); });
 wire(els.ctxBtn, 'click', () => { openPop('ctx'); });

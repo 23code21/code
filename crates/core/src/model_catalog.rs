@@ -71,8 +71,60 @@ impl FreeTierLimits {
     pub fn deepseek_flash_v4_1() -> Self {
         Self {
             requests_per_day: 50,
-            tokens_per_request: 8_000,
             tokens_per_day: 200_000,
+            tokens_per_request: 8_000,
+        }
+    }
+
+    pub fn for_tier(tier: crate::billing::SubscriptionTier) -> Self {
+        use crate::billing::SubscriptionTier as T;
+        match tier {
+            T::Free => Self::deepseek_flash_v4_1(),
+            T::Starter => Self {
+                requests_per_day: 200,
+                tokens_per_day: 800_000,
+                tokens_per_request: 16_000,
+            },
+            T::Pro => Self {
+                requests_per_day: 500,
+                tokens_per_day: 2_000_000,
+                tokens_per_request: 32_000,
+            },
+            T::Power => Self {
+                requests_per_day: 1_000,
+                tokens_per_day: 4_000_000,
+                tokens_per_request: 48_000,
+            },
+            T::Builder => Self {
+                requests_per_day: 5_000,
+                tokens_per_day: 20_000_000,
+                tokens_per_request: 64_000,
+            },
+            T::Enterprise => Self {
+                requests_per_day: 10_000,
+                tokens_per_day: 40_000_000,
+                tokens_per_request: 96_000,
+            },
+            T::Ultimate => Self {
+                requests_per_day: 25_000,
+                tokens_per_day: 100_000_000,
+                tokens_per_request: 128_000,
+            },
+            T::PlusPlusPlus => Self {
+                requests_per_day: 50_000,
+                tokens_per_day: 200_000_000,
+                tokens_per_request: 192_000,
+            },
+            T::PlusPlus => Self {
+                requests_per_day: 100_000,
+                tokens_per_day: 400_000_000,
+                tokens_per_request: 256_000,
+            },
+            T::Plus => Self {
+                requests_per_day: 250_000,
+                tokens_per_day: 1_000_000_000,
+                tokens_per_request: 512_000,
+            },
         }
     }
 }

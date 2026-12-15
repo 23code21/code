@@ -16,8 +16,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
     upstream,
     model: env.GROQ_API_KEY ? 'llama-3.1-8b-instant' : 'llama-3.1-8b',
     limits: {
-      requests_per_day: parseInt(env.FREE_REQ_PER_DAY || '25', 10) || 25,
-      tokens_per_day: parseInt(env.FREE_TOK_PER_DAY || '150000', 10) || 150000,
+      requests_per_day: parseInt(env.FREE_REQ_PER_DAY || '50', 10) || 50,
+      tokens_per_day: parseInt(env.FREE_TOK_PER_DAY || '200000', 10) || 200000,
     },
   });
 };

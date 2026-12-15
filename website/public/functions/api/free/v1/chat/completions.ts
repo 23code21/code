@@ -143,8 +143,8 @@ const onRequestPostImpl: PagesFunction<Env> = async ({ request, env, waitUntil }
   const estIn = Math.ceil(JSON.stringify(messages).length / 4);
 
   // --- per-device daily limits -------------------------------------------
-  const reqPerDay = parseInt(env.FREE_REQ_PER_DAY || '25', 10) || 25;
-  const tokPerDay = parseInt(env.FREE_TOK_PER_DAY || '150000', 10) || 150000;
+  const reqPerDay = parseInt(env.FREE_REQ_PER_DAY || '50', 10) || 50;
+  const tokPerDay = parseInt(env.FREE_TOK_PER_DAY || '200000', 10) || 200000;
   const usage = await getUsage(env, deviceId);
   if (usage.req >= reqPerDay || usage.tok >= tokPerDay) {
     return jsonError(

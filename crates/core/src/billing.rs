@@ -689,11 +689,33 @@ impl FreeTierUsage {
         }
     }
 
-    /// Check if a request would exceed limits.
+    /// Check if a request would exceed limits. Blocking happens only at
+    /// the real caps: the request that would be number limit+1, or a
+    /// token counter that has already reached the daily token limit.
+    /// A pre-flight estimate must not block a run whose actual tokens
+    /// would still fit - that is what made the gate fire at 41/50.
     pub fn would_exceed(&self, limits: &FreeTierLimits, estimated_tokens: u32) -> bool {
         self.requests + 1 > limits.requests_per_day
-            || self.tokens + estimated_tokens > limits.tokens_per_day
+            || self.tokens >= limits.tokens_per_day
             || estimated_tokens > limits.tokens_per_request
+    }
+
+    /// Usage percent of the binding limit: the maximum of the request
+    /// and token dimensions, floored so 100 is reachable only at a real
+    /// cap (49/50 requests reads 98, 199_999/200_000 tokens reads 99).
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn usage_percent(&self, limits: &FreeTierLimits) -> u8 {
+        let by_requests = if limits.requests_per_day > 0 {
+            self.requests as f64 * 100.0 / limits.requests_per_day as f64
+        } else {
+            0.0
+        };
+        let by_tokens = if limits.tokens_per_day > 0 {
+            self.tokens as f64 * 100.0 / limits.tokens_per_day as f64
+        } else {
+            0.0
+        };
+        by_requests.max(by_tokens).floor().min(100.0) as u8
     }
 
     /// Record a request.
@@ -794,29 +816,20 @@ impl BillingState {
         &mut self,
         estimated_tokens: u32,
     ) -> (bool, u8, bool) {
-        let limits = FreeTierLimits::deepseek_flash_v4_1();
-        self.free_tier_usage.maybe_reset();
-        
         let tier = SubscriptionTier::parse(&self.subscription_tier).unwrap_or(SubscriptionTier::Free);
-        
-        // Subscriber with credits: no free tier limits
+        let limits = FreeTierLimits::for_tier(tier);
+        self.free_tier_usage.maybe_reset();
+        let percent = self.free_tier_usage.usage_percent(&limits);
+
+        // Subscriber with credits: metered from the balance, no daily
+        // gate - but the percent is still computed against this tier's
+        // own limits so the usage popover upgrades with the plan.
         if tier != SubscriptionTier::Free && self.available_micros() > 0 {
-            return (true, 0, false);
+            return (true, percent, false);
         }
-        
-        // Subscriber without credits: auto-switch to free tier
-        if tier != SubscriptionTier::Free && self.available_micros() == 0 {
-            let would_exceed = self.free_tier_usage.would_exceed(&limits, estimated_tokens);
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let usage_percent = ((self.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
-            return (!would_exceed, usage_percent.min(100), true);
-        }
-        
-        // Free tier user: check limits
+
         let would_exceed = self.free_tier_usage.would_exceed(&limits, estimated_tokens);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let usage_percent = ((self.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
-        (!would_exceed, usage_percent.min(100), false)
+        (!would_exceed, percent, tier != SubscriptionTier::Free)
     }
 
     /// Record free tier usage after a successful request.
@@ -1123,22 +1136,14 @@ pub async fn status(dir: &Path) -> BillingStatus {
     let current_tier = SubscriptionTier::parse(&st.subscription_tier).unwrap_or(SubscriptionTier::Free);
     let current_cycle = BillingCycle::parse(&st.billing_cycle).unwrap_or(BillingCycle::Monthly);
     
-    // Calculate free tier usage for status display
-    let limits = FreeTierLimits::deepseek_flash_v4_1();
+    // Calculate free tier usage for status display against this tier's
+    // own daily limits, so an upgrade visibly upgrades the allowance.
+    let limits = FreeTierLimits::for_tier(current_tier);
     st.free_tier_usage.maybe_reset();
-    
-    let (free_usage_percent, is_auto_switched) = if current_tier == SubscriptionTier::Free {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let usage = ((st.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
-        (usage.min(100), false)
-    } else if st.available_micros() == 0 {
-        // Subscriber auto-switched to free tier
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let usage = ((st.free_tier_usage.requests as f64 / limits.requests_per_day as f64) * 100.0).round() as u8;
-        (usage.min(100), true)
-    } else {
-        (0, false)
-    };
+
+    let free_usage_percent = st.free_tier_usage.usage_percent(&limits);
+    let is_auto_switched =
+        current_tier != SubscriptionTier::Free && st.available_micros() == 0;
     
     BillingStatus {
         plan: st.plan,
@@ -2874,12 +2879,80 @@ mod tests {
         let mut usage = FreeTierUsage::default();
         usage.requests = 10;
         usage.tokens = 199_000;
-        
+
         let limits = FreeTierLimits::deepseek_flash_v4_1();
-        assert!(usage.would_exceed(&limits, 2000)); // Would exceed daily token limit
-        
+        // An estimate near the cap must not block early: 199k of 200k
+        // tokens used still allows the run (the old estimate check
+        // fired the gate at 41/50 requests).
+        assert!(!usage.would_exceed(&limits, 2_000));
+
+        usage.tokens = 200_000;
+        assert!(usage.would_exceed(&limits, 2_000)); // At the daily token limit
+
         usage.tokens = 150_000;
         assert!(!usage.would_exceed(&limits, 5_000)); // Under limit
+    }
+
+    #[test]
+    fn free_tier_usage_percent_is_floored_max_of_both_dimensions() {
+        let limits = FreeTierLimits::deepseek_flash_v4_1();
+        let usage = FreeTierUsage {
+            date: berlin_today(),
+            requests: 41,
+            tokens: 0,
+        };
+        assert_eq!(usage.usage_percent(&limits), 82);
+        let usage = FreeTierUsage {
+            date: berlin_today(),
+            requests: 49,
+            tokens: 0,
+        };
+        assert_eq!(usage.usage_percent(&limits), 98);
+        let usage = FreeTierUsage {
+            date: berlin_today(),
+            requests: 50,
+            tokens: 0,
+        };
+        assert_eq!(usage.usage_percent(&limits), 100);
+        // Tokens bind first: 199_999/200_000 reads 99, never 100 early.
+        let usage = FreeTierUsage {
+            date: berlin_today(),
+            requests: 10,
+            tokens: 199_999,
+        };
+        assert_eq!(usage.usage_percent(&limits), 99);
+        let usage = FreeTierUsage {
+            date: berlin_today(),
+            requests: 10,
+            tokens: 200_000,
+        };
+        assert_eq!(usage.usage_percent(&limits), 100);
+    }
+
+    #[test]
+    fn free_tier_limits_upgrade_with_subscription_tier() {
+        let free = FreeTierLimits::for_tier(SubscriptionTier::Free);
+        assert_eq!(free.requests_per_day, 50);
+        assert_eq!(free.tokens_per_day, 200_000);
+        assert_eq!(free.tokens_per_request, 8_000);
+        let mut prev = free;
+        for tier in [
+            SubscriptionTier::Starter,
+            SubscriptionTier::Pro,
+            SubscriptionTier::Power,
+            SubscriptionTier::Builder,
+            SubscriptionTier::Enterprise,
+            SubscriptionTier::Ultimate,
+            SubscriptionTier::PlusPlusPlus,
+            SubscriptionTier::PlusPlus,
+            SubscriptionTier::Plus,
+        ] {
+            let limits = FreeTierLimits::for_tier(tier);
+            assert!(limits.requests_per_day > prev.requests_per_day, "{tier:?}");
+            assert!(limits.tokens_per_day > prev.tokens_per_day, "{tier:?}");
+            assert!(limits.tokens_per_request >= prev.tokens_per_request, "{tier:?}");
+            prev = limits;
+        }
     }
 
     #[test]
