@@ -2585,6 +2585,32 @@ body {
 .trow-prev { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .75; }
 .trow-state { flex: none; font-size: 11px; opacity: .4; }
 .trow-state.ok { color: var(--muted-foreground); }
+
+/* approval cards: one sentence, Deny/Allow inline in the stream */
+.approval {
+  align-self: stretch;
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 6px 14px;
+  margin: 4px 0; padding: 10px 12px;
+  border-radius: var(--r-3);
+  background: var(--raised);
+}
+.approval-text {
+  flex: 1 1 220px; min-width: 0;
+  font-size: 13px; line-height: 1.45;
+  color: var(--fg); overflow-wrap: anywhere;
+}
+.approval-actions { flex: none; display: flex; gap: 8px; margin-left: auto; }
+.approval-actions .btn { padding: 5px 12px; font-size: 12px; }
+.approval-plan {
+  flex: 1 1 100%; margin: 0; padding: 10px 12px;
+  max-height: 40vh; overflow: auto;
+  border-radius: var(--r-2);
+  background: var(--panel-solid, var(--raised));
+  font: 12px/1.65 var(--mono);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.approval.done { opacity: .5; }
 .trow-state.bad { color: var(--destructive, var(--muted-foreground)); opacity: .9; }
 .trow-state:empty {
   width: 11px; height: 11px; border-radius: 50%; align-self: center;

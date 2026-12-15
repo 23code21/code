@@ -185,8 +185,6 @@ const els = {
   palette: $('palette'),
   paletteInput: $('palette-input'),
   paletteList: $('palette-list'),
-  consent: $('consent'),
-  consentPreview: $('consent-preview'),
   vault: $('vault'),
   clone: $('clone'),
   cloneUrl: $('clone-url'),
@@ -3929,13 +3927,17 @@ async function activateTab(id, fresh = false) {
   autosize();
   updateCtxButton();
   if (state.pop === 'ctx') renderCtxPop();
-  // The consent card is per project too: the outgoing tab's card must
-  // not stay on screen while its `chat_id` no longer matches, and the
-  // incoming tab's card must come back with it.
-  showConsent(tab);
+  state.consentCard = null;
+  state.consentOwner = null;
   tab.messages = msgs || [];
   tab.updated = false;
   renderTranscript(tab.messages);
+  showConsent(tab);
+  if (tab.pendingExec) {
+    const pending = tab.pendingExec;
+    tab.pendingExec = null;
+    renderExecConfirm(pending);
+  }
   els.stream.classList.add('swap-in');
   renderChatBar();
   // The run indicator follows the focused tab, not the process.
@@ -4620,30 +4622,41 @@ function approvalHost() {
   return els.stream;
 }
 
-function renderApproval(t) {
+function approvalSentence(raw) {
+  let s = String(raw || '').trim().replace(/\s+/g, ' ');
+  if (!s || s === '(no preview)' || s === '(no summary)') return 'Allow this action?';
+  const gerund = {
+    Running: 'Run', Writing: 'Write', Reading: 'Read', Listing: 'List',
+    Searching: 'Search', Editing: 'Edit', Adding: 'Add', Deleting: 'Delete',
+    Renaming: 'Rename', Remembering: 'Remember', Updating: 'Update',
+  };
+  const first = s.split(' ')[0];
+  if (gerund[first]) s = gerund[first] + s.slice(first.length);
+  else if (/^[a-z]/.test(s)) s = 'Run ' + s;
+  const tests = s.match(/^Run tests \(([^)]+)\)$/);
+  if (tests && /[./\\]/.test(tests[1])) s = 'Run tests in ' + tests[1];
+  s = s.replace(/\.+$/, '');
+  if (s.length > 180) s = s.slice(0, 179).trimEnd() + '…';
+  return s + '?';
+}
+
+function approvalCard(text, onDeny, onAllow) {
   const box = el('div', 'approval');
-  box.appendChild(el('div', 'approval-meta', (t.kind || 'Approval') + ' · ' + (t.risk || 'Risk unknown')));
-  box.appendChild(el('div', 'approval-summary', t.summary || '(no summary)'));
-  // Three facts the snapshot already carries and the card used to drop:
-  // which rule demanded it, when it stops being valid, and whether more
-  // than this click is needed. Without them a lapsed deadline or an
-  // unmet role quorum looks exactly like a hung approval.
-  const facts = [];
-  if (t.policy) facts.push('Policy ' + t.policy);
-  const dl = Number(t.deadline_unix);
-  if (Number.isFinite(dl) && dl > 0) {
-    facts.push(dl * 1000 > Date.now()
-      ? ('bis ' + new Date(dl * 1000).toLocaleString())
-      : 'The deadline has passed');
-  }
-  if (Array.isArray(t.required_roles) && t.required_roles.length) {
-    facts.push('Roles: ' + t.required_roles.join(', '));
-  }
-  if (facts.length) box.appendChild(el('div', 'approval-ttl', facts.join(' · ')));
-  const row = el('div', 'row');
-  row.appendChild(button('Deny', () => respondApproval(t.id, false, box)));
-  row.appendChild(button('Allow', () => respondApproval(t.id, true, box), 'solid'));
+  box.appendChild(el('div', 'approval-text', text));
+  const row = el('div', 'approval-actions');
+  row.appendChild(button('Deny', onDeny, 'ghost'));
+  row.appendChild(button('Allow', onAllow, 'solid'));
   box.appendChild(row);
+  return box;
+}
+
+function renderApproval(t) {
+  let text = approvalSentence(t.summary);
+  const dl = Number(t.deadline_unix);
+  if (Number.isFinite(dl) && dl > 0 && dl * 1000 <= Date.now()) text += ' (expired)';
+  const box = approvalCard(text,
+    () => respondApproval(t.id, false, box),
+    () => respondApproval(t.id, true, box));
   const host = approvalHost();
   host.appendChild(box);
   state.approvals.set(t.id, { card: box, decided: false });
@@ -4665,7 +4678,6 @@ async function respondApproval(ticketId, approve, box) {
     });
     const known = state.approvals.get(ticketId);
     if (known) { known.decided = true; known.card.classList.add('done'); }
-    addSystem(res && res.resolved ? (res.approved ? 'approved' : 'rejected') : 'no longer open');
   } catch (e) {
     box.querySelectorAll('button').forEach((b) => { b.disabled = false; });
     notice(String(e));
@@ -8187,8 +8199,13 @@ function handleAgentEvent(ev) {
     case 'plan_rejected': {
       const tab = currentTab();
       if (tab) tab.pendingConsent = null;
-      els.consent.classList.add('hidden');
-      restoreFocus();
+      const card = state.consentCard;
+      if (card) {
+        card.classList.add('done');
+        card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      }
+      state.consentCard = null;
+      state.consentOwner = null;
       els.input.focus();
       break;
     }
@@ -8290,13 +8307,11 @@ function handleAgentEvent(ev) {
 // comes back into focus.
 function consentRecord(ev) {
   if (ev.type === 'plan_proposed') {
-    return { id: 0, title: 'Accept the plan?', preview: ev.plan_text || '(no plan text)' };
+    const text = ev.plan_text || '(no plan text)';
+    return { id: 0, plan: true, preview: text, key: 'plan|' + text.slice(0, 60) };
   }
-  return {
-    id: ev.request_id,
-    title: 'Approval',
-    preview: (typeof ev.preview === 'string' && ev.preview) ? ev.preview : '(no preview)',
-  };
+  const preview = (typeof ev.preview === 'string' && ev.preview) ? ev.preview : '(no preview)';
+  return { id: ev.request_id, plan: false, preview, key: String(ev.request_id) + '|' + preview.slice(0, 60) };
 }
 
 function stashConsent(tab, ev) {
@@ -8304,73 +8319,68 @@ function stashConsent(tab, ev) {
   tab.pendingConsent = consentRecord(ev);
 }
 
-// Opening twice must not overwrite the recorded origin with a node
-// inside the dialog - see `rememberFocusOnce`.
 function showConsent(tab) {
   const rec = tab && tab.pendingConsent;
-  if (!rec) {
-    els.consent.classList.add('hidden');
-    state.consentOwner = null;
+  state.consentOwner = rec ? tab : null;
+  if (!rec || !tab || tab !== currentTab()) return;
+  const existing = Array.from(els.stream.querySelectorAll('.consent-card'))
+    .find((n) => n.dataset.key === rec.key);
+  if (existing) {
+    state.consentCard = existing;
     return;
   }
-  // The owner is remembered, because the answer has to go back to the
-  // chat that asked - not to whichever chat happens to be in front when
-  // the user clicks.
-  state.consentOwner = tab;
-  els.consentPreview.textContent = rec.preview;
-  $('consent-title').textContent = rec.title;
-  rememberFocusOnce();
-  els.consent.classList.remove('hidden');
-  $('consent-deny').focus();
+  const box = approvalCard(
+    rec.plan ? 'Accept this plan?' : approvalSentence(rec.preview),
+    () => answerConsent(false, box, tab),
+    () => answerConsent(true, box, tab));
+  box.classList.add('consent-card');
+  box.dataset.key = rec.key;
+  if (rec.plan) box.insertBefore(el('pre', 'approval-plan', rec.preview), box.lastChild);
+  els.stream.appendChild(box);
+  state.consentCard = box;
+  afterAppend();
+  const denyBtn = box.querySelector('button');
+  if (denyBtn) denyBtn.focus();
 }
 
-async function answerConsent(allow) {
-  const tab = state.consentOwner || currentTab();
-  const rec = tab && tab.pendingConsent;
+async function answerConsent(allow, box, tab) {
+  const owner = tab || state.consentOwner || currentTab();
+  const rec = owner && owner.pendingConsent;
   if (!rec || rec.id === null || rec.id === undefined) return;
-  const allowBtn = $('consent-allow');
-  const denyBtn = $('consent-deny');
-  allowBtn.disabled = true;
-  denyBtn.disabled = true;
-  // The record is cleared only after the backend accepted the answer.
-  // Clearing it first would leave a card on screen with nothing behind
-  // it, so a failed send could never be retried.
+  const card = box || state.consentCard;
+  if (card) card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
   try {
     await invoke('consent_response', {
-      args: { requestId: rec.id, allow, remember: false, chatId: tab.id },
+      args: { requestId: rec.id, allow, remember: false, chatId: owner.id },
     });
   } catch (e) {
-    allowBtn.disabled = false;
-    denyBtn.disabled = false;
+    if (card) card.querySelectorAll('button').forEach((b) => { b.disabled = false; });
     notice(String(e));
     return;
   }
-  tab.pendingConsent = null;
-  els.consent.classList.add('hidden');
-  restoreFocus();
-  $('consent-title').textContent = 'Approval';
+  owner.pendingConsent = null;
+  if (card) card.classList.add('done');
+  if (state.consentCard === card) state.consentCard = null;
   els.input.focus();
 }
 
 function renderExecConfirm(d) {
   if (!d || !d.id) return;
-  const box = el('div', 'approval');
-  box.appendChild(el('div', 'approval-meta',
-    'execute · ' + (d.decision || 'entschieden') + ' · ' + (d.branch || '')));
-  box.appendChild(el('div', 'approval-summary',
-    (d.title || d.id) + (d.summary ? '\n' + d.summary : '')));
-  // The offer is time-limited server-side and the slot fails closed when
-  // it lapses. Saying so up front is the difference between "the app is
-  // broken" and "I sat on this too long".
-  const ttl = Number(d.expires_in_secs);
-  if (Number.isFinite(ttl) && ttl > 0) {
-    box.appendChild(el('div', 'approval-ttl',
-      ttl >= 60 ? ('valid for ' + Math.round(ttl / 60) + ' min') : ('valid for ' + ttl + ' s')));
+  const tab = d.chatId != null ? tabById(d.chatId) : currentTab();
+  if (!tab) return;
+  if (tab !== currentTab()) {
+    tab.pendingExec = d;
+    return;
   }
-  const row = el('div', 'row');
-  row.appendChild(button('Deny', () => answerExec(d.id, false, box)));
-  row.appendChild(button('Confirm', () => answerExec(d.id, true, box), 'solid'));
-  box.appendChild(row);
+  const existing = Array.from(els.stream.querySelectorAll('.approval'))
+    .find((n) => n.dataset.execId === String(d.id));
+  if (existing) return;
+  const text = approvalSentence(
+    (d.title && String(d.title).trim()) || (d.summary && String(d.summary).split('\n')[0]) || '');
+  const box = approvalCard(text,
+    () => answerExec(d.id, false, box),
+    () => answerExec(d.id, true, box));
+  box.dataset.execId = String(d.id);
   els.stream.appendChild(box);
   afterAppend();
 }
@@ -8453,7 +8463,6 @@ const _requiredEls = [
   'winMin','winMax','winClose',
   'slashMenu','slashList','slashHint',
   'palette','paletteInput','paletteList',
-  'consent','consentPreview',
   'vault','clone','cloneUrl','server','notice',
   'auth-edit-name','auth-link','auth-logout','auth-google-btn','project-cancel','profile-name','foot-update-badge'
 ];
@@ -8907,8 +8916,6 @@ els.paletteInput.addEventListener('keydown', (e) => {
 });
 els.palette.addEventListener('click', (e) => { if (e.target === els.palette) closePalette(); });
 
-$('consent-allow').addEventListener('click', () => answerConsent(true));
-$('consent-deny').addEventListener('click', () => answerConsent(false));
 $('clone-go').addEventListener('click', () => runClone());
 $('clone-cancel').addEventListener('click', closeClone);
 els.cloneUrl.addEventListener('keydown', (e) => {
@@ -8986,7 +8993,7 @@ function sendMessage() {
 // Focus stays inside the topmost dialog.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab') return;
-  const open = [els.consent, els.vault, els.palette, els.clone, els.server]
+  const open = [els.vault, els.palette, els.clone, els.server]
     .filter((m) => m && !m.classList.contains('hidden'));
   if (!open.length) return;
   const modal = open[open.length - 1];
@@ -9039,7 +9046,7 @@ document.addEventListener('keydown', (e) => {
   }
 if (e.key === 'Escape') {
     if (state.pop) { closePop(); }
-    else if (!els.consent.classList.contains('hidden')) answerConsent(false);
+    else if (state.consentCard) answerConsent(false, state.consentCard, state.consentOwner);
     else if (!els.palette.classList.contains('hidden')) closePalette();
     else if (!els.clone.classList.contains('hidden')) closeClone();
     else if (!els.server.classList.contains('hidden')) closeServerDialog();

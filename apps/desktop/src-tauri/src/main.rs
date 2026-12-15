@@ -9078,6 +9078,7 @@ async fn send_message(
                                                     "exec-confirm-required",
                                                     serde_json::json!({
                                                         "id": item.id,
+                                                        "chatId": cid,
                                                         "title": redact_secrets(&item.title),
                                                         "branch": redact_secrets(&item.branch),
                                                         "decision": item.status.label(),
