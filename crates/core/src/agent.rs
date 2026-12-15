@@ -938,7 +938,14 @@ fn translate_tool_call(req: &ToolCallRequest) -> Result<(String, ToolCall)> {
         }
         "update_tasks" => {
             let mut tasks = Vec::new();
-            if let Some(arr) = args["tasks"].as_array() {
+            let tasks_value = match &args["tasks"] {
+                serde_json::Value::String(s) => {
+                    serde_json::from_str::<serde_json::Value>(s)
+                        .unwrap_or(serde_json::Value::Null)
+                }
+                other => other.clone(),
+            };
+            if let Some(arr) = tasks_value.as_array() {
                 for item in arr.iter().take(50) {
                     let title = item["title"].as_str().unwrap_or("").trim().to_string();
                     if title.is_empty() {
@@ -2339,6 +2346,7 @@ impl Agent {
         // into a normal run (with the update_tasks tool) instead of
         // burning every iteration on format retries.
         let mut plan_pushbacks: usize = 0;
+        let mut empty_update_tasks: usize = 0;
 
         'outer: loop {
             iteration += 1;
@@ -2472,7 +2480,10 @@ impl Agent {
             // Advertise only what this agent can actually run. See
             // `unavailable_capabilities` for why, and `run` for the
             // matching note in the system prompt.
-            let blocked = self.unavailable_capabilities();
+            let mut blocked = self.unavailable_capabilities();
+            if empty_update_tasks >= 1 {
+                blocked.push("update_tasks");
+            }
             if !blocked.is_empty() {
                 tools_json.retain(|t| {
                     let name = t
@@ -2989,6 +3000,23 @@ impl Agent {
                     }
                 };
 
+                if empty_update_tasks >= 1 {
+                    if let ToolCall::UpdateTasks { .. } = &call {
+                        prepared_calls.push(PreparedCall {
+                            id: req.id.clone(),
+                            call: None,
+                            kind: CallKind::Blocked(
+                                "update_tasks disabled after repeated empty calls this run; answer in plain text"
+                                    .into(),
+                            ),
+                            batch_index: None,
+                            before_hash: None,
+                            touches_file: false,
+                        });
+                        continue;
+                    }
+                }
+
                 if !self.task_scope_permits(&call) {
                     let reason = match &call {
                         ToolCall::RunCommand { cmd, .. } => {
@@ -3448,6 +3476,15 @@ impl Agent {
                 }
             }
 
+            for (i, p) in prepared_calls.iter().enumerate() {
+                let rejected_empty =
+                    matches!(&p.call, Some(ToolCall::UpdateTasks { tasks }) if tasks.is_empty())
+                        && matches!(&outcomes[i], Some(r) if !r.ok);
+                if rejected_empty {
+                    empty_update_tasks += 1;
+                }
+            }
+
             // ============================================================
             // PHASE 3 — EMIT
             // ============================================================
@@ -3886,13 +3923,23 @@ impl Agent {
                 None => ToolResult::error("symbol graph not available"),
             },
             ToolCall::UpdateTasks { tasks } => {
-                let clean: Vec<UpdateTask> = tasks.into_iter().take(50).collect();
-                let done = clean.iter().filter(|t| t.status == TaskStatus::Done).count();
-                let total = clean.len();
-                let _ = event_tx
-                    .send(AgentEvent::TasksUpdated { tasks: clean })
-                    .await;
-                ToolResult::ok(format!("task list updated: {done}/{total} done"))
+                let clean: Vec<UpdateTask> = tasks
+                    .into_iter()
+                    .filter(|t| !t.title.trim().is_empty())
+                    .take(50)
+                    .collect();
+                if clean.is_empty() {
+                    ToolResult::error(
+                        "update_tasks rejected: no tasks given. Provide 1-50 tasks, each with a title, or skip this tool and answer directly.",
+                    )
+                } else {
+                    let done = clean.iter().filter(|t| t.status == TaskStatus::Done).count();
+                    let total = clean.len();
+                    let _ = event_tx
+                        .send(AgentEvent::TasksUpdated { tasks: clean })
+                        .await;
+                    ToolResult::ok(format!("task list updated: {done}/{total} done"))
+                }
             }
             ToolCall::ReadFile { .. }
             | ToolCall::WriteFile { .. }
@@ -4365,7 +4412,7 @@ Memory:
 - Use memory_write to record decisions, constraints, and preferences.
 
 Tasks:
-- For a large or multi-step task, call update_tasks FIRST with every step, then keep it current: exactly one step active; mark a step done only after its verification passed; use failed when blocked.
+- Tasks: ONLY for a large task with 3 or more concrete steps, call update_tasks FIRST with every step, then keep it current: exactly one step active; mark a step done only after its verification passed; use failed when blocked. For greetings, small talk, simple questions, or single-step requests, never call update_tasks - answer directly.
 
 You are a master machine. Act like one."#
         .into()
@@ -5573,6 +5620,101 @@ mod tests {
         assert_eq!(tasks[1].status, TaskStatus::Active);
         assert_eq!(tasks[2].status, TaskStatus::Pending);
         assert!(saw_ok_result, "tool result reports the update as ok");
+    }
+
+    #[test]
+    fn update_tasks_accepts_stringified_tasks_array() {
+        let req = ToolCallRequest::function(
+            "call-s",
+            "update_tasks",
+            r#"{"tasks":"[{\"title\":\"Buy milk\",\"status\":\"pending\"},{\"title\":\"Call mom\",\"status\":\"done\"}]"}"#,
+        );
+        let (_, call) = translate_tool_call(&req).expect("stringified tasks translate");
+        match &call {
+            ToolCall::UpdateTasks { tasks } => {
+                assert_eq!(tasks.len(), 2);
+                assert_eq!(tasks[0].title, "Buy milk");
+                assert_eq!(tasks[0].status, TaskStatus::Pending);
+                assert_eq!(tasks[1].title, "Call mom");
+                assert_eq!(tasks[1].status, TaskStatus::Done);
+            }
+            other => panic!("expected UpdateTasks, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn update_tasks_empty_list_is_rejected_without_event() {
+        let dir = tempdir().unwrap();
+        let args = r#"{"tasks":[]}"#.to_string();
+        let mut a = Agent::new(
+            Provider::mock(vec![
+                MockTurn::ToolCalls(vec![("update_tasks".to_string(), args)]),
+                MockTurn::Text("hi".into()),
+            ]),
+            ToolContext::disabled(),
+        );
+        a.plan_mode = false;
+        a.auto_test = false;
+        a.max_iterations = 4;
+        a.workspace_root = Some(dir.path().to_path_buf());
+        let (tx, mut rx) = mpsc::channel::<AgentEvent>(64);
+        let (_, mut consent_rx) = mpsc::channel::<ConsentResponse>(1);
+        a.run(vec![Message::user("hey")], tx, &mut consent_rx)
+            .await
+            .unwrap();
+
+        let mut updates = 0;
+        let mut saw_error_result = false;
+        while let Ok(ev) = rx.try_recv() {
+            match ev {
+                AgentEvent::TasksUpdated { .. } => updates += 1,
+                AgentEvent::Result { ok, .. } if !ok => saw_error_result = true,
+                _ => {}
+            }
+        }
+        assert_eq!(updates, 0, "empty update must not emit TasksUpdated");
+        assert!(saw_error_result, "empty update must report an error result");
+    }
+
+    #[tokio::test]
+    async fn update_tasks_disables_after_first_empty_call() {
+        let dir = tempdir().unwrap();
+        let empty = || ("update_tasks".to_string(), r#"{"tasks":[]}"#.to_string());
+        let mut a = Agent::new(
+            Provider::mock(vec![
+                MockTurn::ToolCalls(vec![empty()]),
+                MockTurn::ToolCalls(vec![empty()]),
+                MockTurn::ToolCalls(vec![empty()]),
+                MockTurn::Text("ok".into()),
+            ]),
+            ToolContext::disabled(),
+        );
+        a.plan_mode = false;
+        a.auto_test = false;
+        a.max_iterations = 6;
+        a.workspace_root = Some(dir.path().to_path_buf());
+        let (tx, mut rx) = mpsc::channel::<AgentEvent>(64);
+        let (_, mut consent_rx) = mpsc::channel::<ConsentResponse>(1);
+        a.run(vec![Message::user("hey")], tx, &mut consent_rx)
+            .await
+            .unwrap();
+
+        let mut updates = 0;
+        let mut saw_disabled = false;
+        while let Ok(ev) = rx.try_recv() {
+            match ev {
+                AgentEvent::TasksUpdated { .. } => updates += 1,
+                AgentEvent::Result { ok, output } if !ok && output.contains("disabled") => {
+                    saw_disabled = true;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(updates, 0);
+        assert!(
+            saw_disabled,
+            "third empty call must be blocked as disabled, not executed again"
+        );
     }
 
     #[tokio::test]

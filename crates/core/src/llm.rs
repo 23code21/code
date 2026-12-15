@@ -1576,7 +1576,7 @@ fn build_standard_tools() -> Vec<serde_json::Value> {
             "type": "function",
             "function": {
                 "name": "update_tasks",
-                "description": "Replace the visible task list for this run. Call it at the start of a large task with every step, then after each step with updated statuses (pending/active/done/failed). Exactly one step should be active at a time.",
+                "description": "Replace the visible task list for this run. Only for large tasks with 3 or more steps: call it at the start with every step, then after each step with updated statuses (pending/active/done/failed). Exactly one step should be active at a time. Never call it for greetings, small talk, simple questions, or single-step requests.",
                 "parameters": {
                     "type": "object",
                     "properties": {

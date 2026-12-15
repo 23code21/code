@@ -2582,15 +2582,13 @@ body {
 .ckpt-restore.arm { color: var(--fg); background: var(--raised); }
 
 /* tool-call rows: one quiet group inside a single stream child */
-.msg.toolgroup { align-self: stretch; display: flex; flex-direction: column; gap: 3px; }
+.msg.toolgroup { align-self: stretch; display: flex; flex-direction: column; gap: 2px; }
 .trow { font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
-.trow-line { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
-.trow-ic { flex: none; opacity: .55; }
-.trow-tool { flex: none; color: var(--fg); opacity: .72; font-weight: 500; }
-.trow-prev { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trow-state { flex: none; opacity: .55; }
-.trow-state.ok { color: var(--success, var(--muted-foreground)); opacity: .85; }
-.trow-state.bad { color: var(--destructive, var(--muted-foreground)); opacity: .95; }
+.trow-line { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
+.trow-prev { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .75; }
+.trow-state { flex: none; font-size: 11px; opacity: .4; }
+.trow-state.ok { color: var(--muted-foreground); }
+.trow-state.bad { color: var(--destructive, var(--muted-foreground)); opacity: .9; }
 .trow-state:empty {
   width: 11px; height: 11px; border-radius: 50%; align-self: center;
   border: 1.5px solid var(--edge-2); border-top-color: var(--muted-foreground);

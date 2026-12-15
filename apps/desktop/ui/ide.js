@@ -663,6 +663,19 @@ function isBigTaskText(text) {
   const t = String(text || '');
   const bullets = extractListItems(t);
   if (bullets.length >= 3) return { big: true, items: bullets };
+  const inlineTitles = [];
+  const inlineStatuses = [];
+  const inlineRe = /(?:^|[\s:])\d{1,2}[.)]\s+([^0-9]{2,}?)(?=(?:\s+\d{1,2}[.)]\s+)|\s*\.\s+|\s*$)/g;
+  let im;
+  while ((im = inlineRe.exec(t)) && inlineTitles.length < 50) {
+    let title = im[1].trim();
+    let status = 'pending';
+    const sm = title.match(/\((pending|active|done|failed)\)\s*$/i);
+    if (sm) { status = sm[1].toLowerCase(); title = title.slice(0, sm.index).trim(); }
+    title = title.replace(/[.:]+$/, '').trim();
+    if (title.length >= 2) { inlineTitles.push(title.slice(0, 90)); inlineStatuses.push(status); }
+  }
+  if (inlineTitles.length >= 3) return { big: true, items: inlineTitles, statuses: inlineStatuses };
   const longLines = t.split('\n').filter((l) => l.trim().length >= 20);
   /* Prose points, in the user's own words: plain lines first, then
      the sentences of one long paragraph. */
@@ -691,7 +704,7 @@ function isBigTaskText(text) {
 function seedTasksForSend(chatId, text) {
   const owner = taskOwner(chatId);
   if (!owner) return;
-  const { big, items } = isBigTaskText(text);
+  const { big, items, statuses } = isBigTaskText(text);
   owner.tasks = [];
   owner.tasksBig = !!big;
   owner.tasksSeeded = items.length >= 3;
@@ -701,8 +714,13 @@ function seedTasksForSend(chatId, text) {
   owner.tasksOpen = false;
   if (owner.tasksSeeded) {
     owner.tasks = items.map((title, i) => ({
-      id: 'step-' + i, title, status: i === 0 ? 'active' : 'pending',
+      id: 'step-' + i, title,
+      status: (statuses && statuses[i]) || (i === 0 ? 'active' : 'pending'),
     }));
+    if (!owner.tasks.some((x) => x.status === 'active')) {
+      const first = owner.tasks.find((x) => x.status === 'pending');
+      if (first) first.status = 'active';
+    }
   }
   renderTaskStrip();
 }
@@ -4707,12 +4725,14 @@ function toolGroup() {
 }
 
 function addToolRow(ev) {
+  if (ev.tool === 'update_tasks') {
+    _pendingRows.push({ state: null, out: null });
+    return null;
+  }
   const g = toolGroup();
   const row = el('div', 'trow', '');
   const line = el('div', 'trow-line', '');
-  line.appendChild(el('span', 'trow-ic', '↳'));
-  line.appendChild(el('span', 'trow-tool', ev.tool || 'tool'));
-  line.appendChild(el('span', 'trow-prev', ev.preview || ''));
+  line.appendChild(el('span', 'trow-prev', ev.preview || ev.tool || ''));
   const state = el('span', 'trow-state', '');
   line.appendChild(state);
   row.appendChild(line);
@@ -4728,6 +4748,7 @@ function addToolRow(ev) {
 function markToolResult(ev) {
   const p = _pendingRows.shift();
   if (!p) return false;
+  if (!p.state) return true;
   p.state.textContent = ev.ok ? '✓' : '✗';
   p.state.classList.add(ev.ok ? 'ok' : 'bad');
   p.out.textContent = clipped(ev.output || '', 3000, true);
@@ -8123,7 +8144,9 @@ function handleAgentEvent(ev) {
       break;
     case 'result':
       if (!markToolResult(ev)) {
-        addSystem((ev.ok ? 'ok' : 'fail') + ': ' + clipped(ev.output, 400));
+        if (!String(ev.output || '').includes('update_tasks')) {
+          addSystem((ev.ok ? 'ok' : 'fail') + ': ' + clipped(ev.output, 400));
+        }
       }
       break;
     case 'diff': {

@@ -10231,7 +10231,15 @@ free_tier_run = true;
                     | AgentEvent::Usage { .. } => {}
                 }
 
-                let _ = emit_agent_event(&app_evt, run_chat_id, &ev);
+                let suppress = matches!(
+                    &ev,
+                    AgentEvent::Result { output, .. }
+                        if output.contains("update_tasks rejected")
+                            || output.contains("update_tasks disabled")
+                );
+                if !suppress {
+                    let _ = emit_agent_event(&app_evt, run_chat_id, &ev);
+                }
             }
             // The recorder buffers up to `flush_threshold` events and
             // only writes on threshold or explicit flush. Dropping it

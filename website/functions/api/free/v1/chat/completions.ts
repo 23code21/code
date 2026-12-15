@@ -96,7 +96,29 @@ function neuronsFor(tokensIn: number, tokensOut: number): number {
   return (tokensIn * NEURONS_IN_PER_M + tokensOut * NEURONS_OUT_PER_M) / 1_000_000;
 }
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+function normalizeArgs(raw: unknown): string {
+  let v: any = raw;
+  if (typeof v === 'string') {
+    try { v = JSON.parse(v); } catch { return v; }
+  }
+  if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.tasks === 'string') {
+    try {
+      const t = JSON.parse(v.tasks);
+      if (Array.isArray(t)) v = { ...v, tasks: t };
+    } catch {}
+  }
+  return JSON.stringify(v ?? {});
+}
+
+export const onRequestPost: PagesFunction<Env> = async (ctx) => {
+  try {
+    return await onRequestPostImpl(ctx);
+  } catch (e: any) {
+    return jsonError(502, `free proxy error: ${String(e?.message || e)}`);
+  }
+};
+
+const onRequestPostImpl: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   if (!env.FREE_KV) return jsonError(503, 'free tier not configured');
 
   // --- auth: per-device virtual key -------------------------------------
@@ -192,7 +214,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         if (done) {
           if (billable) {
             const u = usageFromText(tail);
-            waitUntil(settle(u ? u.in : estIn, u ? u.out : cappedOut));
+            waitUntil(settle(u ? u.in : estIn, u ? u.out : cappedOut).catch(() => {}));
           }
           controller.close();
           return;
@@ -225,7 +247,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const toolCalls: any[] = Array.isArray(result?.tool_calls) ? result.tool_calls : [];
   const usageIn = Number(result?.usage?.prompt_tokens) || estIn;
   const usageOut = Number(result?.usage?.completion_tokens) || Math.ceil(content.length / 4);
-  waitUntil(settle(usageIn, usageOut));
+  waitUntil(settle(usageIn, usageOut).catch(() => {}));
 
   // Synthesize the OpenAI SSE shape the desktop transport speaks.
   const encoder = new TextEncoder();
@@ -238,17 +260,18 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       choices: [{
         index: 0,
         delta: {
-          tool_calls: toolCalls.map((call: any, i: number) => ({
-            index: i,
-            id: typeof call?.id === 'string' ? call.id : `call_${i}`,
-            type: 'function',
-            function: {
-              name: typeof call?.name === 'string' ? call.name : '',
-              arguments: typeof call?.arguments === 'string'
-                ? call.arguments
-                : JSON.stringify(call?.arguments ?? {}),
-            },
-          })),
+          tool_calls: toolCalls.map((call: any, i: number) => {
+            const fn = call?.function && typeof call.function === 'object' ? call.function : {};
+            return {
+              index: i,
+              id: typeof call?.id === 'string' ? call.id : `call_${i}`,
+              type: 'function',
+              function: {
+                name: typeof call?.name === 'string' ? call.name : typeof fn.name === 'string' ? fn.name : '',
+                arguments: normalizeArgs(fn.arguments ?? call?.arguments),
+              },
+            };
+          }),
         },
         finish_reason: null,
       }],
