@@ -352,21 +352,17 @@
 
   <!-- Server -->
   <div id="server" class="modal hidden">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="server-title">
+    <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="server-title">
       <h2 id="server-title" data-i18n="server.title">Connect a server</h2>
       <div class="presets" id="presets" role="group" aria-label="Presets"></div>
       <div class="fields">
-        <label class="vh" for="server-name" data-i18n="server.name">Name</label>
         <input id="server-name" type="text" placeholder="Name" data-i18n-placeholder="server.name" autocomplete="off" spellcheck="false" />
-        <label class="vh" for="server-command" data-i18n="server.command">Command</label>
         <input id="server-command" type="text" placeholder="npx" autocomplete="off" spellcheck="false" />
-        <label class="vh" for="server-args" data-i18n="server.args">Arguments (one per line)</label>
-        <textarea id="server-args" rows="3" placeholder="-y&#10;@scope/package" spellcheck="false"></textarea>
-        <label class="vh" for="server-env" data-i18n="server.env">Environment (KEY=VALUE per line)</label>
+        <textarea id="server-args" rows="2" placeholder="-y&#10;@scope/package" spellcheck="false"></textarea>
         <textarea id="server-env" rows="2" placeholder="TOKEN=..." spellcheck="false"></textarea>
       </div>
-      <div class="row">
-        <button type="button" id="server-cancel" class="btn" data-i18n="common.cancel">Cancel</button>
+      <div class="row row-end">
+        <button type="button" id="server-cancel" class="btn ghost" data-i18n="common.cancel">Cancel</button>
         <button type="button" id="server-go" class="btn solid" data-i18n="server.connect">Connect</button>
       </div>
     </div>

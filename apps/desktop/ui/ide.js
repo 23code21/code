@@ -2160,7 +2160,6 @@ function renderAboutTab() {
     <div class="settings-section about-section">
       <h3 data-i18n="setnav.about">About</h3>
       <p class="about-credit"><img class="about-mark" src="code.png" alt="" aria-hidden="true" draggable="false" width="22" height="22" />code</p>
-      <small data-i18n="set2.about_tagline">code — an autonomous engineering workbench.</small>
       <p class="about-by" data-i18n="set2.about_by">Made by Paweł Walawski</p>
       <div class="settings-row">
         <label data-i18n="set2.about_version">Version</label>
@@ -4517,6 +4516,15 @@ function checkSnapshotSchema(snap) {
   return known;
 }
 
+/* Backstop pollers must not kill a just-started run: for the first
+   seconds the backend slot may be unclaimed (bundle/context prep) and
+   the bridge snapshot may still describe the PREVIOUS run in this
+   chat, already finished. Acting on either killed the thinking
+   indicator ~1s after send while the model was still working. The
+   primary agent-run-complete event is unaffected and still finishes
+   fast runs instantly; this grace only delays the backstops. */
+const RUN_START_GRACE_MS = 10000;
+
 async function pollApprovals() {
   let snap = null;
   const chatId = approvalChatId();
@@ -4546,8 +4554,18 @@ async function pollApprovals() {
   // design - `completed` is unreachable without phases this run never ran
   // - so relying on the machine alone leaves the spinner up forever on
   // exactly the runs that worked.
-  if (state.isRunning && snap.run && snap.run.finished_at_unix) { setRunning(false); finishRun(); }
-  if (state.isRunning && snap.machine) {
+  // Stale guard: a finished_at_unix from BEFORE this run started is
+  // the previous run in this chat, not this run's end (2s tolerance
+  // for clock skew between the tab stamp and the bridge stamp).
+  const tabNow = currentTab();
+  const runStartSec = tabNow && tabNow.runningSince ? tabNow.runningSince / 1000 : 0;
+  const pastGrace = !tabNow || !tabNow.runningSince || (Date.now() - tabNow.runningSince > RUN_START_GRACE_MS);
+  if (state.isRunning && snap.run && snap.run.finished_at_unix) {
+    const fin = Number(snap.run.finished_at_unix) || 0;
+    const stale = runStartSec > 0 && fin > 0 && fin < runStartSec - 2;
+    if (!stale && pastGrace) { setRunning(false); finishRun(); }
+  }
+  if (state.isRunning && snap.machine && pastGrace) {
     const st = String(snap.machine.state || '').toLowerCase();
     if (/^(completed|failed|rolled_back)$/.test(st)) { setRunning(false); finishRun(); }
   }
@@ -8364,16 +8382,24 @@ async function markRunningTabs() {
   const me = currentTab();
   const active = !!(me && me.running);
   if (state.isRunning !== active) {
-    state.isRunning = active;
-    const me = currentTab();
-    if (me) me.runningSince = active ? (me.runningSince || Date.now()) : 0;
-    document.title = active ? '● code' : 'code';
-    applyPlaceholder();
-    updateWorkRing();
-    updateSendBtn();
-    if (els.send) els.send.disabled = state.sending && !active;
-    if (active) showThinking(); else hideThinking();
-    changed = true;
+    // Startup grace: the backend slot is claimed after prep (bundle
+    // build, context), so chat_running can still answer false for a
+    // run the UI just started. Turning the optimistic state off in
+    // that window hid the thinking indicator permanently.
+    const inGrace = !active && state.isRunning && me && me.runningSince
+      && (Date.now() - me.runningSince <= RUN_START_GRACE_MS);
+    if (!inGrace) {
+      state.isRunning = active;
+      const me2 = currentTab();
+      if (me2) me2.runningSince = active ? (me2.runningSince || Date.now()) : 0;
+      document.title = active ? '● code' : 'code';
+      applyPlaceholder();
+      updateWorkRing();
+      updateSendBtn();
+      if (els.send) els.send.disabled = state.sending && !active;
+      if (active) showThinking(); else hideThinking();
+      changed = true;
+    }
   }
   if (changed) { renderChatBar(); updateAgentButton(); }
 }
@@ -9570,7 +9596,13 @@ setInterval(async () => {
   markRunningTabs();
   let running = true;
   try { running = await invoke('chat_running', { chatId: state.chatId }); } catch (_) { return; }
-  if (!running) { setRunning(false); finishRun(); }
+  if (!running) {
+    // Same startup grace as the other backstops: before the backend
+    // claims the slot, chat_running false is not proof of a lost run.
+    const tab = currentTab();
+    const inGrace = tab && tab.runningSince && (Date.now() - tab.runningSince <= RUN_START_GRACE_MS);
+    if (!inGrace) { setRunning(false); finishRun(); }
+  }
 }, 5000);
 
 // Surface any runtime error as a persistent notice so a failing handler

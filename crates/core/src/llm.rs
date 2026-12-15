@@ -163,6 +163,16 @@ pub const MAX_TOOL_ARGUMENT_BYTES: usize = 256 * 1024;
 /// Default request timeout for a non-streaming call.
 pub const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 120;
 
+/// Total-time budget for a STREAMING request. The client-level
+/// timeout above is a non-streaming budget; applied to a stream it
+/// kills any answer that runs longer than 120s end-to-end — and,
+/// for local Ollama models, any prompt whose prefill (system +
+/// tool schemas + history on a slow CPU) needs longer than that
+/// before the first token. Every streaming send therefore
+/// overrides the client timeout per-request with this value,
+/// matching the agent-wiring run cap.
+pub const STREAMING_REQUEST_TIMEOUT_SECS: u64 = 3_600;
+
 /// Hard cap for a request timeout. Callers clamp into
 /// `[1, MAX_REQUEST_TIMEOUT_SECS]`; anything outside is a config
 /// smell, not a distinct posture.
@@ -1985,7 +1995,7 @@ async fn stream_fabric(
             let _ = tx.send(ChatChunk::done()).await;
             return Ok(());
         };
-        let chunk = chunk.map_err(|e| anyhow!("model fabric stream error: {e}"))?;
+        let chunk = chunk.map_err(|e| anyhow!("model fabric stream error: {e:#}"))?;
 
         kill_switch::check().context("fabric chunk")?;
 
@@ -2429,6 +2439,7 @@ async fn stream_ollama(
     let resp = loop {
         let resp = client
             .post(&url)
+            .timeout(Duration::from_secs(STREAMING_REQUEST_TIMEOUT_SECS))
             .json(&body)
             .send()
             .await
@@ -2632,6 +2643,7 @@ async fn stream_deepseek(
 
     let resp = client
         .post(&url)
+        .timeout(Duration::from_secs(STREAMING_REQUEST_TIMEOUT_SECS))
         .bearer_auth(api_key)
         .json(&body)
         .send()
@@ -2737,7 +2749,10 @@ async fn stream_openai_compat(
         "max_tokens": opts.max_tokens,
     });
 
-    let mut req = client.post(&url).json(&body);
+    let mut req = client
+        .post(&url)
+        .timeout(Duration::from_secs(STREAMING_REQUEST_TIMEOUT_SECS))
+        .json(&body);
     if !api_key.trim().is_empty() {
         req = req.bearer_auth(api_key);
     }

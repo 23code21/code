@@ -23,9 +23,18 @@ CODE_API_URL = "https://code-regalyon.pages.dev"
 
 [[env.production.kv_namespaces]]
 binding = "FREE_KV"
-id = "9384918fc9294710b5c72b1bb59a0aff"
+id = "35b3335eed794e9ba9a9ea48e9ef0a9c"
+
+# Free-tier upstream on the account's daily neuron pool (no key, no
+# card). The Groq path in the proxy takes over when GROQ_API_KEY is
+# set as a Pages secret instead.
+[env.production.ai]
+binding = "AI"
 
 [[env.preview.kv_namespaces]]
 binding = "FREE_KV"
-id = "9384918fc9294710b5c72b1bb59a0aff"
-preview_id = "defc0cb5f50b4516be6658a4c151f119"
+id = "35b3335eed794e9ba9a9ea48e9ef0a9c"
+preview_id = "5d628e534cb64f69ad2757af87bf65ad"
+
+[env.preview.ai]
+binding = "AI"

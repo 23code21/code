@@ -1646,8 +1646,14 @@ fn active_model_label(active: ActiveProvider, local_model: &str, deepseek_model:
         ActiveProvider::Moonshot => std::env::var("CODE_MOONSHOT_MODEL")
             .unwrap_or_else(|_| code_core::model_fabric::DEFAULT_MOONSHOT_MODEL_ID.into()),
         ActiveProvider::Spark => code_core::llm::DEFAULT_SPARK_MODEL.into(),
-        ActiveProvider::Free => std::env::var("CODE_FREE_MODEL")
-            .unwrap_or_else(|_| code_core::llm::DEFAULT_FREE_MODEL.into()),
+        ActiveProvider::Free => {
+            if free_backend_applies(active, deepseek_model) {
+                free_backend_label()
+            } else {
+                std::env::var("CODE_FREE_MODEL")
+                    .unwrap_or_else(|_| code_core::llm::DEFAULT_FREE_MODEL.into())
+            }
+        }
         // ---- 20 additional providers (P2) ----
         ActiveProvider::OpenCodeZen => std::env::var("CODE_OPENCODE_ZEN_MODEL")
             .unwrap_or_else(|_| "open-code-zen".into()),
@@ -1833,8 +1839,159 @@ fn free_display_label() -> String {
                 model
             }
         }
-        None => free_local_model_name(),
+        None => {
+            // An explicitly loopback free endpoint (developer setup)
+            // keeps showing the local tag; the default free tier runs
+            // on the cloud backend and shows its adopted model.
+            match free_env_var("CODE_FREE_MODEL_BASE_URL") {
+                Some(base) if free_is_loopback_base(&base) => free_local_model_name(),
+                _ => free_backend_label(),
+            }
+        }
     }
+}
+
+/// Base origin of the free-tier backend (adopt endpoint + chat proxy).
+/// `CODE_FREE_BACKEND_URL` wins, then `CODE_API_URL`, then the deployed
+/// origin. Point it at the canonical domain once that project lives in
+/// this account — no rebuild needed.
+fn free_backend_base() -> String {
+    free_env_var("CODE_FREE_BACKEND_URL")
+        .or_else(|| free_env_var("CODE_API_URL"))
+        .unwrap_or_else(|| "https://code-regalyon.pages.dev".to_string())
+        .trim()
+        .trim_end_matches('/')
+        .to_string()
+}
+
+/// Whether a free identity (the `Free` provider or the `deepseek-free`
+/// picker) runs through the cloud backend. An explicitly configured
+/// remote endpoint with a key, or an explicitly loopback endpoint,
+/// keeps its existing meaning and skips the backend.
+fn free_backend_applies(active: ActiveProvider, deepseek_model: &str) -> bool {
+    let is_free_identity = active == ActiveProvider::Free
+        || (active == ActiveProvider::Turbo && deepseek_model == "deepseek-free");
+    if !is_free_identity {
+        return false;
+    }
+    if free_remote_model().is_some() {
+        return false;
+    }
+    if let Some(base) = free_env_var("CODE_FREE_MODEL_BASE_URL") {
+        if free_is_loopback_base(&base) {
+            return false;
+        }
+    }
+    true
+}
+
+struct FreeBackendCreds {
+    key: String,
+    model: String,
+}
+
+fn load_free_backend_creds(data_dir: &Path) -> Option<FreeBackendCreds> {
+    let raw = std::fs::read_to_string(data_dir.join("free_key.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    Some(FreeBackendCreds {
+        key: v.get("key")?.as_str()?.to_string(),
+        model: v.get("model")?.as_str()?.to_string(),
+    })
+}
+
+fn free_backend_label() -> String {
+    if let Some(dir) = milo_data_dir() {
+        if let Some(creds) = load_free_backend_creds(&dir) {
+            return creds.model;
+        }
+    }
+    "Free Cloud".to_string()
+}
+
+/// The anonymous device identity sent to the free backend: SHA-256 of
+/// the local device key. The device key itself never leaves the machine.
+fn free_device_id(data_dir: &Path) -> Result<String> {
+    let key_path = data_dir.join("device.key");
+    let raw = if key_path.exists() {
+        std::fs::read_to_string(&key_path)
+            .map_err(|e| anyhow!("device key unreadable: {e}"))?
+    } else {
+        let generated = generate_device_key();
+        std::fs::create_dir_all(data_dir)?;
+        std::fs::write(&key_path, generated.as_bytes())?;
+        generated
+    };
+    let mut hasher = Sha256::new();
+    hasher.update(raw.trim().as_bytes());
+    Ok(hex::encode(hasher.finalize()))
+}
+
+/// Resolve the cloud free-tier provider, adopting a per-device virtual
+/// key on first use (persisted next to the device key). Returns
+/// `Ok(None)` when the backend path does not apply and the caller
+/// should build the provider the existing way.
+async fn free_backend_provider(
+    data_dir: &Path,
+    active: ActiveProvider,
+    deepseek_model: &str,
+) -> Result<Option<Provider>> {
+    if !free_backend_applies(active, deepseek_model) {
+        return Ok(None);
+    }
+    let base = free_backend_base();
+    let creds = match load_free_backend_creds(data_dir) {
+        Some(c) => c,
+        None => {
+            let device_id = free_device_id(data_dir)?;
+            let client = reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(20))
+                .build()?;
+            let resp = client
+                .post(format!("{base}/api/free/adopt"))
+                .json(&serde_json::json!({ "device_id": device_id }))
+                .send()
+                .await
+                .map_err(|e| anyhow!("Free tier: could not reach the free server ({base}): {e}"))?;
+            if !resp.status().is_success() {
+                let status = resp.status();
+                let text = resp.text().await.unwrap_or_default();
+                let snippet: String = text.chars().take(200).collect();
+                return Err(anyhow!("Free tier: server refused a free key ({status}): {snippet}"));
+            }
+            let v: serde_json::Value = resp
+                .json()
+                .await
+                .map_err(|e| anyhow!("Free tier: invalid server reply: {e}"))?;
+            let key = v
+                .get("key")
+                .and_then(|k| k.as_str())
+                .ok_or_else(|| anyhow!("Free tier: server reply without a key"))?
+                .to_string();
+            let model = v
+                .get("model")
+                .and_then(|m| m.as_str())
+                .unwrap_or("llama-3.1-8b")
+                .to_string();
+            let creds = FreeBackendCreds { key, model };
+            // Persist best-effort (tmp + rename): losing the file only
+            // means the next adopt rotates the key server-side.
+            let path = data_dir.join("free_key.json");
+            let tmp = data_dir.join("free_key.json.tmp");
+            let saved = serde_json::json!({ "key": creds.key, "model": creds.model });
+            if let Ok(s) = serde_json::to_string(&saved) {
+                if std::fs::write(&tmp, s).is_ok() {
+                    let _ = std::fs::rename(&tmp, &path);
+                }
+            }
+            creds
+        }
+    };
+    Ok(Some(Provider::openai_compat(
+        "free",
+        format!("{base}/api/free/v1"),
+        creds.key,
+        creds.model,
+    )))
 }
 
 fn resolve_free_local_model(root: &str, configured: &str) -> String {
@@ -1905,29 +2062,6 @@ fn task_looks_big(text: &str) -> bool {
 /// has installed. Falls back to the first non-embedding tag, then to
 /// the first preference — never invents a model that is not there
 /// when a real one exists.
-fn resolve_free_local_model_prefs(root: &str, prefs: &[&str]) -> String {
-    let mut tags = None;
-    for _ in 0..6 {
-        tags = ollama_tags_blocking(root);
-        if tags.is_some() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(250));
-    }
-    let Some(tags) = tags else {
-        return prefs.first().copied().unwrap_or("qwen2.5-coder:7b").to_string();
-    };
-    for pref in prefs {
-        if let Some(t) = tags.iter().find(|t| t.as_str() == *pref) {
-            return t.clone();
-        }
-    }
-    tags.iter()
-        .find(|t| !t.contains("embed"))
-        .cloned()
-        .unwrap_or_else(|| prefs.first().copied().unwrap_or("qwen2.5-coder:7b").to_string())
-}
-
 fn build_provider(
     active: ActiveProvider,
     local_model: &str,
@@ -2128,6 +2262,10 @@ let cm = code_core::provider_build::find_custom_model_env(
                 &code_core::model_fabric::ModelId::new(tag),
                 code_core::llm::DEFAULT_REQUEST_TIMEOUT_SECS,
             )?
+    } else if let Some(p) = free_backend_provider(&data_dir, active, deepseek_model).await? {
+        // Cloud free tier: per-device virtual key against the backend
+        // proxy (adopted on first use). No local model involved.
+        p
     } else {
         build_provider(active, local_model, deepseek_model)?
     };
@@ -9130,34 +9268,9 @@ async fn send_message(
         }
     }
 
-    // Smart routing on the free local tier: big work goes to the
-    // strongest installed tag, small edits stay on the fast one. Only
-    // for the default local endpoint with no env override — an
-    // explicitly configured endpoint/model is the user's choice.
-    let free_routed_model: Option<String> = {
-        let is_free = *state.active_provider.lock().await == ActiveProvider::Turbo
-            && state.active_deepseek_model.lock().await.as_str() == "deepseek-free";
-        let env_free = free_remote_model().is_some();
-        if is_free && !env_free {
-            let big = task_looks_big(&args.text);
-            let prefs: &[&str] = if big {
-                &[
-                    "qwen3:30b",
-                    "deepseek-coder-v2:16b",
-                    "qwen2.5-coder:7b",
-                    "llama3.1:8b-instruct-q4_K_M",
-                ]
-            } else {
-                &["qwen2.5-coder:7b", "llama3.1:8b-instruct-q4_K_M", "qwen2.5-coder:latest"]
-            };
-            Some(resolve_free_local_model_prefs(
-                "http://127.0.0.1:11434",
-                prefs,
-            ))
-        } else {
-            None
-        }
-    };
+    // Free-tier runs resolve their provider in build_bundle (cloud
+    // backend with a per-device virtual key, or an explicitly
+    // configured endpoint) — no local tag swapping happens here.
 
     let (mut agent_snapshot, db, vault, run_chat_id, run_id, traj, metrics, workspace_path) = {
         let mut guard = state.session.lock().await;
@@ -9275,14 +9388,7 @@ async fn send_message(
         {
             agent_snapshot.plan_mode = true;
         }
-        // Smart routing (resolved above): swap the tag on the local
-        // provider only; every other provider is untouched.
-        if let Some(routed) = &free_routed_model {
-            if let Provider::Ollama { base_url, .. } = &agent_snapshot.provider {
-                let base = base_url.clone();
-                agent_snapshot.provider = Provider::ollama_with(base, routed.clone());
-            }
-        }
+
         if let Some(extra) = effort.extra_system() {
             agent_snapshot.extra_system = Some(extra.to_string());
         }
@@ -9911,16 +10017,27 @@ free_tier_run = true;
         let mut pump = tokio::spawn(async move {
             let mut pump_stop_rx = pump_stop_rx;
             let mut counters = LocalCounters::default();
+            let mut stopping = false;
             'pump: loop {
-                let ev = tokio::select! {
-                    maybe = event_rx.recv() => match maybe {
-                        Some(ev) => ev,
-                        None => break 'pump,
-                    },
-                    _stopped = &mut pump_stop_rx => match event_rx.try_recv() {
+                let ev = if stopping {
+                    match event_rx.try_recv() {
                         Ok(ev) => ev,
                         Err(_) => break 'pump,
-                    },
+                    }
+                } else {
+                    tokio::select! {
+                        maybe = event_rx.recv() => match maybe {
+                            Some(ev) => ev,
+                            None => break 'pump,
+                        },
+                        _stopped = &mut pump_stop_rx => {
+                            stopping = true;
+                            match event_rx.try_recv() {
+                                Ok(ev) => ev,
+                                Err(_) => break 'pump,
+                            }
+                        }
+                    }
                 };
                 // Trajectory + metrics.
                 if let Some(r) = &recorder {
@@ -13117,8 +13234,12 @@ async fn video_message_post(
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
     let deepseek_model = state.active_deepseek_model.lock().await.clone();
-    let provider = build_provider(active, &local_model, &deepseek_model)
-        .map_err(|e| format!("Kein Modell verfügbar: {e:#}"))?;
+    let provider = match free_backend_provider(&state.data_dir, active, &deepseek_model).await {
+        Ok(Some(p)) => p,
+        Ok(None) => build_provider(active, &local_model, &deepseek_model)
+            .map_err(|e| format!("Kein Modell verfügbar: {e:#}"))?,
+        Err(e) => return Err(format!("Kein Modell verfügbar: {e:#}")),
+    };
 
     let references = session
         .store

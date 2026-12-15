@@ -92,7 +92,7 @@ function usageFromText(text: string): { in: number; out: number } | null {
   return last;
 }
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env, ctx }) => {
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   if (!env.FREE_KV) return jsonError(503, 'ledger not configured');
   if (!env.JWT_SECRET) return jsonError(503, 'auth not configured');
 
@@ -175,7 +175,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, ctx }) =
     async pull(controller) {
       const { done, value } = await reader.read();
       if (done) {
-        ctx.waitUntil(settle());
+        waitUntil(settle());
         controller.close();
         return;
       }

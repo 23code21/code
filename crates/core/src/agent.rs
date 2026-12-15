@@ -2653,7 +2653,7 @@ impl Agent {
             }
 
             if let Some(err) = stream_err {
-                let msg = format!("LLM stream error: {err}");
+                let msg = format!("LLM stream error: {err:#}");
                 let _ = event_tx
                     .send(AgentEvent::Error {
                         message: msg.clone(),
