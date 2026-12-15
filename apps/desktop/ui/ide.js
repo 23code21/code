@@ -4440,19 +4440,17 @@ function renderCtxPop() {
    Europe/Berlin — the backend window is calendar-day based in
    Berlin) and point at the plans, in the chat where the run failed. */
 function showFreeLimitCard() {
-  const reset = new Date();
-  reset.setHours(24, 0, 0, 0);
-  const time = reset.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (els.stream.querySelector('.free-limit-card')) return;
   const node = el('div', 'free-limit-card');
-  node.appendChild(el('div', 'free-limit-title', t('free_limit.title')));
-  node.appendChild(el('p', 'free-limit-body',
-    t('free_limit.body_reset').replace('{time}', time)));
-  node.appendChild(el('p', 'free-limit-body',
-    t('free_limit.body_cta')));
-  const b = el('button', 'btn solid free-limit-btn', t('free_limit.see_plans'));
+  const line = el('div', 'free-limit-line');
+  line.appendChild(el('span', 'free-limit-title', t('free_limit.title')));
+  line.appendChild(el('span', 'free-limit-body',
+    t('free_limit.body_reset').replace('{time}', '00:00')));
+  const b = el('button', 'free-limit-link', t('free_limit.see_plans'));
   b.type = 'button';
   b.addEventListener('click', () => openSettingsModal('credits'));
-  node.appendChild(b);
+  line.appendChild(b);
+  node.appendChild(line);
   els.stream.appendChild(node);
   afterAppend();
   scrollBottom();
@@ -9565,7 +9563,7 @@ async function boot() {
     // not a console call, which this surface does not use.
     try {
       state.eng = installEngineeringViews({
-        VIEWS, state, els, invoke, listen, el, button, blank, svgIcon,
+        VIEWS, state, els, invoke, listen, el, button, blank, svgIcon, openChat,
         microsEuro, setView, addSystem, notice, autosize, $, viewShortcut,
         // Terminal handles are per chat, and the backend refuses a
         // write/resize/kill that names another chat. These three keep the

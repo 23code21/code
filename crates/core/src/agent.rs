@@ -938,26 +938,29 @@ fn translate_tool_call(req: &ToolCallRequest) -> Result<(String, ToolCall)> {
         }
         "update_tasks" => {
             let mut tasks = Vec::new();
-            let tasks_value = match &args["tasks"] {
-                serde_json::Value::String(s) => {
-                    serde_json::from_str::<serde_json::Value>(s)
-                        .unwrap_or(serde_json::Value::Null)
-                }
-                other => other.clone(),
-            };
-            if let Some(arr) = tasks_value.as_array() {
-                for item in arr.iter().take(50) {
-                    let title = item["title"].as_str().unwrap_or("").trim().to_string();
-                    if title.is_empty() {
-                        continue;
+            for key in ["tasks", "steps", "items", "todos"] {
+                let tasks_value = match &args[key] {
+                    serde_json::Value::String(s) => {
+                        serde_json::from_str::<serde_json::Value>(s)
+                            .unwrap_or(serde_json::Value::Null)
                     }
-                    let status = match item["status"].as_str().unwrap_or("pending") {
-                        "active" => TaskStatus::Active,
-                        "done" => TaskStatus::Done,
-                        "failed" => TaskStatus::Failed,
-                        _ => TaskStatus::Pending,
-                    };
-                    tasks.push(UpdateTask { title, status });
+                    other => other.clone(),
+                };
+                if let Some(arr) = tasks_value.as_array() {
+                    for item in arr.iter().take(50) {
+                        let title = item["title"].as_str().unwrap_or("").trim().to_string();
+                        if title.is_empty() {
+                            continue;
+                        }
+                        let status = match item["status"].as_str().unwrap_or("pending") {
+                            "active" => TaskStatus::Active,
+                            "done" => TaskStatus::Done,
+                            "failed" => TaskStatus::Failed,
+                            _ => TaskStatus::Pending,
+                        };
+                        tasks.push(UpdateTask { title, status });
+                    }
+                    break;
                 }
             }
             ToolCall::UpdateTasks { tasks }
@@ -965,6 +968,136 @@ fn translate_tool_call(req: &ToolCallRequest) -> Result<(String, ToolCall)> {
         other => return Err(anyhow!("unknown tool: {other}")),
     };
     Ok((req.id.clone(), call))
+}
+
+fn parse_task_status(title: &str) -> (String, TaskStatus) {
+    let t = title.trim();
+    if let Some(open) = t.rfind('(') {
+        if t.ends_with(')') {
+            let inner = t[open + 1..t.len() - 1].trim().to_ascii_lowercase();
+            let status = match inner.as_str() {
+                "active" => Some(TaskStatus::Active),
+                "done" => Some(TaskStatus::Done),
+                "failed" => Some(TaskStatus::Failed),
+                "pending" => Some(TaskStatus::Pending),
+                _ => None,
+            };
+            if let Some(s) = status {
+                return (
+                    t[..open].trim().trim_end_matches(['.', ':']).trim().to_string(),
+                    s,
+                );
+            }
+        }
+    }
+    (
+        t.trim_end_matches(['.', ':']).trim().to_string(),
+        TaskStatus::Pending,
+    )
+}
+
+fn salvage_steps_from_user_text(text: &str) -> Vec<UpdateTask> {
+    let mut out: Vec<UpdateTask> = Vec::new();
+    for line in text.lines() {
+        let t = line.trim();
+        let rest = t
+            .strip_prefix("- ")
+            .or_else(|| t.strip_prefix("* "))
+            .or_else(|| t.strip_prefix("• "))
+            .or_else(|| t.strip_prefix("[ ] "))
+            .or_else(|| t.strip_prefix("[x] "))
+            .or_else(|| t.strip_prefix("[X] "));
+        let rest = match rest {
+            Some(r) => r,
+            None => {
+                let digits: usize = t.chars().take_while(|c| c.is_ascii_digit()).count();
+                if digits > 0 {
+                    let after = &t[digits..];
+                    match after.strip_prefix(") ").or_else(|| after.strip_prefix(". ")) {
+                        Some(r) => r,
+                        None => continue,
+                    }
+                } else {
+                    continue;
+                }
+            }
+        };
+        let (title, status) = parse_task_status(rest);
+        if title.len() >= 2 {
+            out.push(UpdateTask {
+                title: title.chars().take(90).collect(),
+                status,
+            });
+            if out.len() >= 50 {
+                break;
+            }
+        }
+    }
+    if !out.is_empty() {
+        return out;
+    }
+    let bytes: Vec<char> = text.chars().collect();
+    let mut starts: Vec<usize> = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let boundary = i == 0 || bytes[i - 1].is_whitespace();
+        if boundary && bytes[i].is_ascii_digit() {
+            let mut j = i;
+            while j < bytes.len() && bytes[j].is_ascii_digit() && j - i < 3 {
+                j += 1;
+            }
+            if j < bytes.len() && (bytes[j] == '.' || bytes[j] == ')') {
+                let k = j + 1;
+                if k < bytes.len() && bytes[k] == ' ' {
+                    starts.push(k + 1);
+                }
+            }
+            i = j.max(i + 1);
+            continue;
+        }
+        i += 1;
+    }
+    if starts.len() < 2 {
+        return out;
+    }
+    for (idx, &start) in starts.iter().enumerate() {
+        let end = if idx + 1 < starts.len() {
+            let mut e = starts[idx + 1];
+            e = e.saturating_sub(1);
+            e = e.saturating_sub(1);
+            while e > start && bytes[e - 1].is_ascii_digit() {
+                e -= 1;
+            }
+            if e > start && bytes[e - 1] == ' ' {
+                e -= 1;
+            }
+            e
+        } else {
+            let mut e = start;
+            while e < bytes.len() {
+                if bytes[e] == '.' && (e + 1 >= bytes.len() || bytes[e + 1] == ' ') {
+                    break;
+                }
+                e += 1;
+            }
+            e
+        };
+        if end <= start {
+            continue;
+        }
+        let segment: String = bytes[start..end].iter().collect();
+        let (title, status) = parse_task_status(segment.trim());
+        if title.len() >= 2 {
+            out.push(UpdateTask {
+                title: title.chars().take(90).collect(),
+                status,
+            });
+            if out.len() >= 50 {
+                break;
+            }
+        }
+    }
+    out
 }
 
 fn tool_name(call: &ToolCall) -> &'static str {
@@ -2347,6 +2480,7 @@ impl Agent {
         // burning every iteration on format retries.
         let mut plan_pushbacks: usize = 0;
         let mut empty_update_tasks: usize = 0;
+        let run_last_user_text: String = last_user_text(&messages);
 
         'outer: loop {
             iteration += 1;
@@ -2481,7 +2615,7 @@ impl Agent {
             // `unavailable_capabilities` for why, and `run` for the
             // matching note in the system prompt.
             let mut blocked = self.unavailable_capabilities();
-            if empty_update_tasks >= 1 {
+            if empty_update_tasks >= 2 {
                 blocked.push("update_tasks");
             }
             if !blocked.is_empty() {
@@ -3000,23 +3134,6 @@ impl Agent {
                     }
                 };
 
-                if empty_update_tasks >= 1 {
-                    if let ToolCall::UpdateTasks { .. } = &call {
-                        prepared_calls.push(PreparedCall {
-                            id: req.id.clone(),
-                            call: None,
-                            kind: CallKind::Blocked(
-                                "update_tasks disabled after repeated empty calls this run; answer in plain text"
-                                    .into(),
-                            ),
-                            batch_index: None,
-                            before_hash: None,
-                            touches_file: false,
-                        });
-                        continue;
-                    }
-                }
-
                 if !self.task_scope_permits(&call) {
                     let reason = match &call {
                         ToolCall::RunCommand { cmd, .. } => {
@@ -3472,15 +3589,15 @@ impl Agent {
                     }
                 };
                 if matches!(p.kind, CallKind::AgentLevel) {
-                    outcomes[i] = Some(self.run_agent_level(call, &event_tx).await);
+                    outcomes[i] = Some(self.run_agent_level(call, &event_tx, &run_last_user_text).await);
                 }
             }
 
             for (i, p) in prepared_calls.iter().enumerate() {
-                let rejected_empty =
+                let silent_noop =
                     matches!(&p.call, Some(ToolCall::UpdateTasks { tasks }) if tasks.is_empty())
-                        && matches!(&outcomes[i], Some(r) if !r.ok);
-                if rejected_empty {
+                        && matches!(&outcomes[i], Some(r) if r.ok && r.output == "task list unchanged");
+                if silent_noop {
                     empty_update_tasks += 1;
                 }
             }
@@ -3832,6 +3949,7 @@ impl Agent {
         &self,
         call: ToolCall,
         event_tx: &mpsc::Sender<AgentEvent>,
+        last_user_text: &str,
     ) -> ToolResult {
         // **Pass 9 (policy bypass fix):** when an executor is
         // attached, its policy governs mutating calls.
@@ -3923,15 +4041,16 @@ impl Agent {
                 None => ToolResult::error("symbol graph not available"),
             },
             ToolCall::UpdateTasks { tasks } => {
-                let clean: Vec<UpdateTask> = tasks
+                let mut clean: Vec<UpdateTask> = tasks
                     .into_iter()
                     .filter(|t| !t.title.trim().is_empty())
                     .take(50)
                     .collect();
                 if clean.is_empty() {
-                    ToolResult::error(
-                        "update_tasks rejected: no tasks given. Provide 1-50 tasks, each with a title, or skip this tool and answer directly.",
-                    )
+                    clean = salvage_steps_from_user_text(last_user_text);
+                }
+                if clean.is_empty() {
+                    ToolResult::ok("task list unchanged")
                 } else {
                     let done = clean.iter().filter(|t| t.status == TaskStatus::Done).count();
                     let total = clean.len();
@@ -5643,7 +5762,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_tasks_empty_list_is_rejected_without_event() {
+    async fn update_tasks_empty_list_is_silent_noop_without_event() {
         let dir = tempdir().unwrap();
         let args = r#"{"tasks":[]}"#.to_string();
         let mut a = Agent::new(
@@ -5664,20 +5783,25 @@ mod tests {
             .unwrap();
 
         let mut updates = 0;
+        let mut saw_unchanged_ok = false;
         let mut saw_error_result = false;
         while let Ok(ev) = rx.try_recv() {
             match ev {
                 AgentEvent::TasksUpdated { .. } => updates += 1,
+                AgentEvent::Result { ok, output } if ok && output == "task list unchanged" => {
+                    saw_unchanged_ok = true;
+                }
                 AgentEvent::Result { ok, .. } if !ok => saw_error_result = true,
                 _ => {}
             }
         }
         assert_eq!(updates, 0, "empty update must not emit TasksUpdated");
-        assert!(saw_error_result, "empty update must report an error result");
+        assert!(saw_unchanged_ok, "empty update must be a silent ok");
+        assert!(!saw_error_result, "empty update must never surface an error");
     }
 
     #[tokio::test]
-    async fn update_tasks_disables_after_first_empty_call() {
+    async fn update_tasks_empty_calls_never_error() {
         let dir = tempdir().unwrap();
         let empty = || ("update_tasks".to_string(), r#"{"tasks":[]}"#.to_string());
         let mut a = Agent::new(
@@ -5700,21 +5824,58 @@ mod tests {
             .unwrap();
 
         let mut updates = 0;
-        let mut saw_disabled = false;
+        let mut error_results = 0;
         while let Ok(ev) = rx.try_recv() {
             match ev {
                 AgentEvent::TasksUpdated { .. } => updates += 1,
-                AgentEvent::Result { ok, output } if !ok && output.contains("disabled") => {
-                    saw_disabled = true;
-                }
+                AgentEvent::Result { ok, .. } if !ok => error_results += 1,
                 _ => {}
             }
         }
         assert_eq!(updates, 0);
-        assert!(
-            saw_disabled,
-            "third empty call must be blocked as disabled, not executed again"
+        assert_eq!(error_results, 0, "empty update_tasks calls must never error");
+    }
+
+    #[tokio::test]
+    async fn update_tasks_salvages_steps_from_user_text() {
+        let dir = tempdir().unwrap();
+        let empty = ("update_tasks".to_string(), r#"{"tasks":[]}"#.to_string());
+        let mut a = Agent::new(
+            Provider::mock(vec![
+                MockTurn::ToolCalls(vec![empty]),
+                MockTurn::Text("ok".into()),
+            ]),
+            ToolContext::disabled(),
         );
+        a.plan_mode = false;
+        a.auto_test = false;
+        a.max_iterations = 4;
+        a.workspace_root = Some(dir.path().to_path_buf());
+        let (tx, mut rx) = mpsc::channel::<AgentEvent>(64);
+        let (_, mut consent_rx) = mpsc::channel::<ConsentResponse>(1);
+        a.run(
+            vec![Message::user(
+                "Use update_tasks with exactly these steps: 1) Buy milk (pending) 2) Call mom (done) 3) Ship it (pending). Then reply OK.",
+            )],
+            tx,
+            &mut consent_rx,
+        )
+        .await
+        .unwrap();
+
+        let mut seen: Vec<UpdateTask> = Vec::new();
+        while let Ok(ev) = rx.try_recv() {
+            if let AgentEvent::TasksUpdated { tasks } = ev {
+                seen = tasks;
+            }
+        }
+        assert_eq!(seen.len(), 3);
+        assert_eq!(seen[0].title, "Buy milk");
+        assert_eq!(seen[0].status, TaskStatus::Pending);
+        assert_eq!(seen[1].title, "Call mom");
+        assert_eq!(seen[1].status, TaskStatus::Done);
+        assert_eq!(seen[2].title, "Ship it");
+        assert_eq!(seen[2].status, TaskStatus::Pending);
     }
 
     #[tokio::test]

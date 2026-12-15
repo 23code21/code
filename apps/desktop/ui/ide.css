@@ -2400,16 +2400,13 @@ body {
 .plan-sub-right { display: flex; align-items: center; gap: 12px; flex: none; }
 .plan-sub-price { font-size: 13px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* --- free limit reached: reset card inside the chat --- */
-.free-limit-card {
-  max-width: 420px;
-  margin: 10px 0; padding: 14px 16px;
-  border: 1px solid var(--edge); border-radius: var(--r-4);
-  background: var(--panel-solid, var(--raised));
-}
-.free-limit-title { font-size: 13px; font-weight: 600; color: var(--fg); margin-bottom: 6px; }
-.free-limit-body { font-size: 12.5px; line-height: 1.5; color: var(--muted-foreground); margin: 0 0 6px; }
-.free-limit-btn { margin-top: 6px; }
+/* --- free limit reached: one quiet line inside the chat --- */
+.free-limit-card { margin: 12px 0 2px; }
+.free-limit-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 12.5px; line-height: 1.5; }
+.free-limit-title { font-weight: 500; color: var(--fg); }
+.free-limit-body { color: var(--muted-foreground); }
+.free-limit-link { appearance: none; background: none; border: 0; padding: 0; font: inherit; color: var(--muted-foreground); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.free-limit-link:hover { color: var(--fg); }
 
 /* effort popup: no footer strip, tighter rows */
 #effort-pop .pop-foot:has(.pop-note:empty) { display: none; }

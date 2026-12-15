@@ -705,14 +705,19 @@ impl FreeTierUsage {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BillingState {
+    #[serde(default)]
     pub plan: String,
+    #[serde(default)]
     pub subscription_tier: String,
+    #[serde(default)]
     pub billing_cycle: String,
+    #[serde(default)]
     pub credits_micros: i64,
     #[serde(default)]
     pub transactions: Vec<CreditTx>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_id: Option<String>,
+    #[serde(default)]
     pub updated_at_unix: i64,
     /// Live holds, oldest first. `#[serde(default)]` keeps every
     /// pre-reservation `billing.json` loadable without migration.

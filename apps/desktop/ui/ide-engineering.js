@@ -107,23 +107,110 @@ function build(ctx) {
     return body;
   }
 
+  function fmtTokens(n) {
+    const v = Number(n) || 0;
+    if (v < 1000) return String(v);
+    const k = v / 1000;
+    return (k >= 100 ? String(Math.round(k)) : k.toFixed(1).replace(/\.0$/, '')) + 'k';
+  }
+
+  function fmtDur(secs) {
+    const d = Math.max(0, Math.floor(Number(secs) || 0));
+    if (d < 60) return d + 's';
+    if (d < 3600) return Math.floor(d / 60) + 'm ' + String(d % 60).padStart(2, '0') + 's';
+    return Math.floor(d / 3600) + 'h ' + String(Math.floor((d % 3600) / 60)).padStart(2, '0') + 'm';
+  }
+
+  function locateInChat(prompt, target, summary) {
+    const stream = document.getElementById('stream');
+    if (!stream) return;
+    const kids = Array.from(stream.children);
+    const isUser = (n) => n.classList && n.classList.contains('user');
+    const isAssistant = (n) => n.classList && n.classList.contains('assistant');
+    let userIdx = -1;
+    for (let i = kids.length - 1; i >= 0; i--) {
+      if (!isUser(kids[i])) continue;
+      if (prompt && kids[i].textContent.includes(prompt.slice(0, 40))) { userIdx = i; break; }
+      if (userIdx < 0) userIdx = i;
+    }
+    const after = userIdx >= 0 ? kids.slice(userIdx + 1) : kids;
+    const assistantAfter = after.find(isAssistant);
+    const assistantLast = [...kids].reverse().find(isAssistant);
+    const strip = document.querySelector('.task-strip');
+    let node = null;
+    if (target === 'tasks' && strip) {
+      const body = strip.querySelector('.ts-body');
+      if (body && getComputedStyle(body).display === 'none') {
+        const head = strip.querySelector('.ts-head');
+        if (head) head.click();
+      }
+      node = strip;
+    } else if (target === 'done' && summary) {
+      const needle = summary.slice(0, 40);
+      node = [...kids].reverse().find((n) => isAssistant(n) && n.textContent.includes(needle)) || assistantAfter || assistantLast;
+    } else if (target === 'tool') {
+      node = after.find((n) => n.classList && (n.classList.contains('toolgroup') || n.classList.contains('assistant'))) || assistantAfter || assistantLast;
+    } else {
+      node = assistantAfter || assistantLast;
+    }
+    if (!node && userIdx >= 0) node = kids[userIdx];
+    if (!node) return;
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    node.classList.add('jump-flash');
+    setTimeout(() => node.classList.remove('jump-flash'), 1800);
+  }
+
+  async function jumpToEvent(chatId, prompt, target, summary) {
+    try {
+      if (chatId != null && ctx.state.chatId !== chatId && ctx.openChat) {
+        await ctx.openChat({ id: chatId });
+      }
+    } catch (_) { /* fall through to the focused chat */ }
+    ctx.setView('chat');
+    setTimeout(() => locateInChat(prompt, target, summary), 150);
+  }
+
+  function humanEvent(e, hasTasksUpdated) {
+    const s = String(e.summary || e.kind || '');
+    if (e.kind === 'tasks_updated') {
+      const m = s.match(/(\d+)\/(\d+)\s+done/);
+      return { text: m ? 'Task list · ' + m[1] + '/' + m[2] + ' done' : 'Task list updated', target: 'tasks', summary: s };
+    }
+    if (s.startsWith('ok tool:') || s.startsWith('usage:') || s.startsWith('done:')) return null;
+    if (e.kind === 'custom' && s.startsWith('tasks_updated:')) return null;
+    if (e.kind === 'action' && hasTasksUpdated && s.includes('update_tasks')) return null;
+    if (e.kind === 'done') return { text: s, target: 'done', summary: s };
+    if (e.kind === 'action') {
+      const m = s.match(/^[a-z_][a-z0-9_]*: ([\s\S]+)$/);
+      return { text: m ? m[1] : s, target: 'tool', summary: s };
+    }
+    return { text: s, target: 'assistant', summary: s };
+  }
+
   /* ---- timeline ---- */
   function timeline(snap, criticalOnly) {
-    const list = (Array.isArray(snap.timeline) ? snap.timeline : [])
+    const all = Array.isArray(snap.timeline) ? snap.timeline : [];
+    const hasTasksUpdated = all.some((e) => e.kind === 'tasks_updated');
+    const prompt = (snap.run && snap.run.prompt_preview) || (snap.machine && snap.machine.goal) || '';
+    const chatId = ctx.state.chatId;
+    const list = all
       .filter((e) => !criticalOnly || e.severity !== 'info')
       .slice(-80)
       .reverse();
-    if (!list.length) return block('Activity', [empty('No events')]);
-    const rows = list.map((e) => {
-      const r = el('div', 'ev-row');
-      const g = el('div', 'g');
-      g.appendChild(el('div', 't', e.summary || e.kind || '—'));
-      g.appendChild(el('div', 'd', (e.phase || '') + ' · ' + (e.kind || '')));
-      r.appendChild(g);
+    const rows = [];
+    for (const e of list) {
+      const h = humanEvent(e, hasTasksUpdated);
+      if (!h) continue;
       const sev = String(e.severity || '');
-      r.appendChild(el('span', 'tag' + (sev === 'error' || sev === 'critical' ? ' bad' : ''), ago(e.at_unix)));
-      return r;
-    });
+      const bad = sev === 'error' || sev === 'critical';
+      const r = el('button', 'ev-rowbtn' + (bad ? ' bad' : ''));
+      r.type = 'button';
+      r.appendChild(el('span', 'ev-text', h.text.slice(0, 200)));
+      r.appendChild(el('span', 'ev-time', ago(e.at_unix)));
+      r.addEventListener('click', () => jumpToEvent(chatId, prompt, h.target, h.summary));
+      rows.push(r);
+    }
+    if (!rows.length) return block('Activity', [el('div', 'note', 'No activity yet.')]);
     return block('Activity', rows);
   }
 
@@ -132,57 +219,50 @@ function build(ctx) {
     const b = resetBody('tasks');
     if (!b) return;
     const m = snap.machine;
-    const rows = [];
-    if (m) {
-      // `m.state` is the last phase the task machine ENTERED, not the run's
-      // outcome. The desktop drives the machine to `executing` and has no
-      // legal edge from there to `completed` - `completed` is only
-      // reachable through testing/verification, which this run never
-      // performed - so a finished run was being rendered as "Lauf:
-      // executing", which reads as still running.
-      //
-      // Run status and machine phase are different facts and now get
-      // different rows. `finished_at_unix` is the run's own end stamp; the
-      // terminal-state test still wins when a run did reach one, because
-      // that is a real outcome rather than an inference.
-      const st = String(m.state || '').toLowerCase();
-      const terminal = /^(completed|failed|rolled_back)$/.test(st);
-      const finished = !!(snap.run && snap.run.finished_at_unix);
-      rows.push(kv('Run', terminal ? m.state : (finished ? 'finished' : 'running')));
-      if (!terminal) rows.push(kv('Last phase', m.state));
-      if (m.goal) rows.push(kv('Goal', String(m.goal).slice(0, 240)));
-      const dur = Math.max(0, Math.floor(Number(m.elapsed_secs) || 0));
-      rows.push(kv('Duration', dur < 60 ? dur + 's' : Math.floor(dur / 60) + 'm ' + String(dur % 60).padStart(2, '0') + 's'));
-      rows.push(kv('Iterations', m.iterations));
-      rows.push(kv('Tool calls', m.tool_calls));
-      rows.push(kv('Tokens', m.tokens));
-      if (m.budget_exhausted) rows.push(kv('Budget', m.budget_exhausted));
-    } else {
-      rows.push(empty('No active run', 'Send a message to start a run.'));
-    }
-    b.appendChild(block('Run', rows));
+    const run = snap.run || {};
+    const chatId = ctx.state.chatId;
+    const prompt = run.prompt_preview || (m && m.goal) || '';
+    const st = String((m && m.state) || '').toLowerCase();
+    const tlDone = Array.isArray(snap.timeline) && snap.timeline.some((e) => e.kind === 'done');
+    const finished = !!(run.finished_at_unix || (m && m.finished_at_unix) || tlDone);
+    const status = st === 'completed' ? 'Done'
+      : st === 'failed' ? 'Failed'
+      : st === 'rolled_back' ? 'Rolled back'
+      : finished ? 'Finished'
+      : (m || run.run_id) ? 'Running' : '';
+    const head = el('div', 'run-head');
+    if (prompt) head.appendChild(el('div', 'run-goal', String(prompt).slice(0, 200)));
+    const meta = [];
+    if (status) meta.push(status);
+    if (m && m.elapsed_secs) meta.push(fmtDur(m.elapsed_secs));
+    if (m && m.tool_calls) meta.push(m.tool_calls + (m.tool_calls === 1 ? ' tool call' : ' tool calls'));
+    if (m && m.tokens) meta.push(fmtTokens(m.tokens) + ' tokens');
+    if (run.model) meta.push(String(run.model));
+    if (meta.length) head.appendChild(el('div', 'run-meta', meta.join(' · ')));
+    if (head.children.length) b.appendChild(head);
+    if (m && m.budget_exhausted) b.appendChild(el('div', 'note warn', String(m.budget_exhausted)));
+    if (!m && !run.run_id) b.appendChild(el('div', 'note', 'No runs yet in this chat.'));
 
     const g = snap.task_graph;
-    const grows = [];
-    if (!g || !Array.isArray(g.tasks) || !g.tasks.length) {
-      grows.push(empty('No task graph', 'A plan produces the graph.'));
-    } else {
-      grows.push(kv('Progress', g.done_count + '/' + g.total_count + (g.complete ? ' · done' : '')));
-      if (g.goal) grows.push(kv('Goal', String(g.goal).slice(0, 240)));
+    if (g && Array.isArray(g.tasks) && g.tasks.length) {
+      const grows = [];
+      grows.push(el('div', 'note', (g.done_count || 0) + '/' + g.total_count + ' done'));
       const list = el('div', 'rows');
       for (const t of g.tasks) {
-        const row = el('div', 'task');
+        const row = el('button', 'task');
+        row.type = 'button';
         row.appendChild(el('span', t.done ? 'st on' : 'st'));
         const gg = el('div', 'g');
         gg.appendChild(el('div', 't', t.title || t.id));
         if (t.detail_preview) gg.appendChild(el('div', 'd', t.detail_preview));
         row.appendChild(gg);
         if (t.result) row.appendChild(el('span', 'tag', String(t.result).slice(0, 24)));
+        row.addEventListener('click', () => jumpToEvent(chatId, prompt, 'tasks', ''));
         list.appendChild(row);
       }
       grows.push(list);
+      b.appendChild(block('Tasks', grows));
     }
-    b.appendChild(block('Tasks', grows));
     b.appendChild(timeline(snap));
   }
 
