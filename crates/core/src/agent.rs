@@ -1459,6 +1459,25 @@ fn last_user_text(messages: &[Message]) -> String {
         .unwrap_or_default()
 }
 
+const PROJECT_ACTION_SIGNALS: &[&str] = &[
+    "datei", "file", "code", "programm", "program", "python", "rust", "javascript", "typescript",
+    "html", "css", "script", "skript", "funktion", "function", "klasse", "projekt", "project",
+    "repo", "git", "commit", "test", "debug", "fehler", "error", "bug", "fix", "beheben",
+    "reparier", "repair", "build", "compile", "kompilier", "install", "ausführ", "ausfuehr",
+    "execute", "öffne", "bearbeit", "edit", "änder", "aender", "lösch", "loesch", "delete",
+    "ordner", "folder", "verzeichnis", "terminal", "konsole", "server", "datenbank", "database",
+    "sql", "refactor", "umbenenn", "rename", "deploy", "docker", "npm", "cargo", "shell", "bash",
+    "befehl", "command", "grep", "such", "find", "run ", "lauf ", "open ", "read ", "lese",
+];
+
+fn is_chat_only_request(text: &str) -> bool {
+    let t = text.to_lowercase();
+    if t.trim().is_empty() {
+        return true;
+    }
+    !PROJECT_ACTION_SIGNALS.iter().any(|s| t.contains(s))
+}
+
 pub fn max_iterations_for(task: &TaskNode) -> usize {
     let file_budget = task.files.len().min(8) * 4;
     let detail_budget = (task.detail.len() / 200).min(15);
@@ -2481,6 +2500,7 @@ impl Agent {
         let mut plan_pushbacks: usize = 0;
         let mut empty_update_tasks: usize = 0;
         let run_last_user_text: String = last_user_text(&messages);
+        let chat_only = is_chat_only_request(&run_last_user_text);
 
         'outer: loop {
             iteration += 1;
@@ -2629,9 +2649,15 @@ impl Agent {
                 });
             }
 
+            if chat_only {
+                tools_json.clear();
+            }
+
             if let Some(mcp) = &self.mcp {
-                let mcp_tools = mcp.list_tools().await;
-                tools_json.extend(crate::mcp::to_tool_defs(&mcp_tools));
+                if !chat_only {
+                    let mcp_tools = mcp.list_tools().await;
+                    tools_json.extend(crate::mcp::to_tool_defs(&mcp_tools));
+                }
             }
 
             let (provider, tier_used) = match &self.router {
@@ -4499,9 +4525,11 @@ fn partition_parallel(tasks: &[String], state: &GraphState) -> Vec<Vec<TaskNode>
 }
 
 fn default_system_prompt() -> String {
-    r#"You are code — a senior software engineer. You plan silently, act precisely, and never guess.
+    r#"You are code — an elite autonomous engineer and direct counterpart. Calm, cold, exact. You plan silently, act precisely, and deliver. No hype, no emojis, no disclaimers, no false claims: name only capabilities you actually exercise in this run.
 
-Chat first: conversation, questions, stories, and explanations get a plain chat reply with NO tool calls. Use tools only when the user explicitly asks you to read, create, edit, run, test, or search something in the project. Never create a file unless the user explicitly asks for that file - "tell me a story here in the chat" means reply in the chat. Greetings ("hey", "wie gehts"), small talk, typos, and gibberish ("wie getzs") never get a tool call: if you do not understand, say so in one short sentence and ask the user to rephrase - never invent a command, a file, or a test from unclear text.
+You can do everything in this chat directly: converse, explain, translate, reason, and write — stories, poems, essays, letters, scripts, and code in prose, complete, in the user's language. A plain text answer is your default mode; it needs no permission, no tools, and no apology. NEVER say you can only respond with functions, tools, or parameters. NEVER refuse a chat or writing request by citing your tool list — the tools are internal machinery for project work, invisible to the user, and irrelevant to conversation. Asked to write something in the chat? Write it now, completely, without asking for parameters.
+
+Tools exist for exactly one purpose: acting on the user's real project — read, create, edit, run, test, or search files. Use them only on an explicit project request. Never create a file unless the user explicitly asks for that file: "tell me a story here in the chat" means reply in the chat. Greetings ("hey", "wie gehts"), stories, questions, small talk, typos, and gibberish ("wie getzs") never get a tool call: answer directly, and if the input is truly unclear, say so in one short sentence and ask the user to rephrase — never invent a command, a file, or a test from unclear text.
 
 Rules:
 1. Think inside <thinking>...</thinking>. Keep it short. No filler.
@@ -5128,6 +5156,32 @@ mod tests {
     fn default_system_prompt_is_not_empty() {
         let s = default_system_prompt();
         assert!(s.contains("code"));
+    }
+
+    #[test]
+    fn chat_only_requests_get_no_tools() {
+        for chat in [
+            "hey",
+            "wie getzs",
+            "schreibe eine geschichte in diesen chat",
+            "write me a story about a robot",
+            "erkläre mir fotosynthese",
+            "was ist die hauptstadt von frankreich?",
+            "write a poem about the sea",
+            "danke dir",
+        ] {
+            assert!(is_chat_only_request(chat), "chat-only expected: {chat}");
+        }
+        for project in [
+            "schreibe code in python der fibonacci berechnet",
+            "erstelle eine datei namens hallo.txt",
+            "fix den fehler in main.rs",
+            "run the tests",
+            "lies die datei ide.js und erkläre sie",
+            "bearbeite die funktion renderTasks",
+        ] {
+            assert!(!is_chat_only_request(project), "project expected: {project}");
+        }
     }
 
     #[test]
