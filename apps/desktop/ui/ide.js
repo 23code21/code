@@ -6815,7 +6815,7 @@ function renderPlan(container) {
     }));
   } else if (acct) {
     heroR.appendChild(el('span', 'plan-mail', t('plan.signin_buy')));
-    heroR.appendChild(button(t('plan.signin'), startGoogle, 'solid'));
+    heroR.appendChild(button(t('plan.signin'), () => openAuthModal(), 'solid'));
   }
   hero.appendChild(heroR);
   target.appendChild(hero);
@@ -7076,6 +7076,36 @@ function euroToCents(raw) {
   return Number(whole) * 100 + Number(frac || 0) * (frac && frac.length === 1 ? 10 : 1);
 }
 
+function choosePaymentMethod() {
+  return new Promise((resolve) => {
+    const modal = $('pay-modal');
+    if (!modal) { resolve('card'); return; }
+    const cardBtn = $('pay-card-btn');
+    const cryptoBtn = $('pay-crypto-btn');
+    const cancelBtn = $('pay-cancel-btn');
+    let settled = false;
+    const done = (value) => {
+      if (settled) return;
+      settled = true;
+      modal.classList.add('hidden');
+      cardBtn.removeEventListener('click', onCard);
+      cryptoBtn.removeEventListener('click', onCrypto);
+      cancelBtn.removeEventListener('click', onCancel);
+      document.removeEventListener('keydown', onKey, true);
+      resolve(value);
+    };
+    const onCard = () => done('card');
+    const onCrypto = () => { notice(t('pay.crypto_soon')); done('crypto'); };
+    const onCancel = () => done(null);
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    cardBtn.addEventListener('click', onCard);
+    cryptoBtn.addEventListener('click', onCrypto);
+    cancelBtn.addEventListener('click', onCancel);
+    document.addEventListener('keydown', onKey, true);
+    modal.classList.remove('hidden');
+    cardBtn.focus();
+  });
+}
 /** Buy a custom credit amount through hosted Stripe checkout.
  *
  * Same close path as a pack: open the hosted URL, then let the user
@@ -7084,6 +7114,8 @@ function euroToCents(raw) {
  * payment.
  */
 async function checkoutCustom(value, btn) {
+  const payMethod = await choosePaymentMethod();
+  if (payMethod !== 'card') return;
   const cents = Number(btn.dataset.cents);
   if (!Number.isFinite(cents) || cents <= 0) {
     notice(t('checkout.amount_invalid'));
@@ -7137,6 +7169,8 @@ async function checkoutCustom(value, btn) {
 }
 
 async function checkout(id, btn) {
+  const payMethod = await choosePaymentMethod();
+  if (payMethod !== 'card') return;
   btn.disabled = true;
   let out;
   try {
@@ -7187,21 +7221,24 @@ async function checkout(id, btn) {
 }
 
 const WEB_LOGIN_URL = 'https://code-regalyon.pages.dev/login';
-async function startGoogle() {
-  // Web sign-in (passkey / GitHub / wallet) lives on the website; the
-  // desktop app holds no auth secrets and no OAuth client.
-  if (state._googlePending) return;
-  state._googlePending = true;
-  const btn = $('auth-google-btn');
-  if (btn) btn.disabled = true;
+async function startWebAuth(method) {
+  // Sign-in completes on the website (passkeys and wallet extensions need a
+  // real browser origin; the desktop app holds no auth secrets). One click
+  // on a method in the popup starts exactly that method there.
+  if (state._webAuthPending) return;
+  state._webAuthPending = true;
   try {
-    await invoke('open_url', { url: WEB_LOGIN_URL });
+    await invoke('open_url', { url: WEB_LOGIN_URL + '#' + method });
+    closeAuthModal();
     notice(t('auth.signin_browser'));
   } catch (e) { notice(String(e)); }
   finally {
-    state._googlePending = false;
-    if (btn) btn.disabled = false;
+    state._webAuthPending = false;
   }
+}
+
+function startGoogle() {
+  return startWebAuth('passkey');
 }
 
 /* ==========================================================================
@@ -8298,7 +8335,7 @@ const _requiredEls = [
   'slashMenu','slashList','slashHint',
   'palette','paletteInput','paletteList',
   'vault','clone','cloneUrl','server','notice',
-  'auth-edit-name','auth-link','auth-logout','auth-google-btn','project-cancel','profile-name','foot-update-badge'
+  'auth-edit-name','auth-link','auth-logout','auth-passkey-btn','auth-github-btn','auth-wallet-btn','pay-card-btn','pay-crypto-btn','pay-cancel-btn','project-cancel','profile-name','foot-update-badge'
 ];
 for (const _id of _requiredEls) {
   if (!document.getElementById(_id)) {
@@ -8437,7 +8474,9 @@ wire($('auth-logout'), 'click', () => {
   refreshAuthUI();
   notice(t('account.logout') || 'Signed out', 3000);
 });
-wire($('auth-google-btn'), 'click', () => { startGoogle(); });
+wire($('auth-passkey-btn'), 'click', () => { startWebAuth('passkey'); });
+wire($('auth-github-btn'), 'click', () => { startWebAuth('github'); });
+wire($('auth-wallet-btn'), 'click', () => { startWebAuth('wallet'); });
 wire(els.historyToggle, 'click', () => {
   state.historyOpen = !state.historyOpen;
   renderHistory();

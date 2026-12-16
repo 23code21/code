@@ -142,6 +142,22 @@
     }).catch(fail);
   }
 
+  // Desktop app deep-links here with a method intent in the URL hash
+  // (…/login#passkey, #github, #wallet): start exactly that method.
+  function handleMethodHash() {
+    var hash = window.location.hash || '';
+    var method = hash === '#passkey' ? 'passkey' : hash === '#github' ? 'github' : hash === '#wallet' ? 'wallet' : null;
+    if (!method) return;
+    window.location.hash = '';
+    A.api('/api/auth/session', { allowRefresh: false }).then(function () {
+      if (signedInBar) signedInBar.style.display = 'block';
+    }).catch(function () {
+      if (method === 'passkey') passkeyLogin();
+      else if (method === 'github') githubLogin();
+      else walletLogin();
+    });
+  }
+
   function checkSignedIn() {
     A.api('/api/auth/session').then(function () {
       if (signedInBar) signedInBar.style.display = 'block';
@@ -157,5 +173,6 @@
   var errParam = new URLSearchParams(window.location.search).get('error');
   if (errParam) A.showMsg(msg, 'error', 'Sign-in failed. Please try again.');
   handleRecoveryHash();
+  handleMethodHash();
   checkSignedIn();
 })();
