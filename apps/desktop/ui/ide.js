@@ -4730,6 +4730,7 @@ async function respondApproval(ticketId, approve, box) {
 
 function afterAppend() {
   els.welcome.hidden = els.stream.children.length > 0;
+  syncUpgradeButton();
   scrollBottom();
 }
 
@@ -7044,7 +7045,7 @@ function syncUpgradeButton() {
   const line = document.getElementById('welcome-plan-line');
   if (!line) return;
   const tier = (state.billing && state.billing.subscription_tier) || 'free';
-  line.classList.toggle('hidden', tier !== 'free');
+  line.classList.toggle('hidden', tier !== 'free' || (els.welcome && els.welcome.hidden));
 }
 
 function startUsagePolling() {
