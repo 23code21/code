@@ -131,10 +131,15 @@ a:hover { text-decoration: underline; }
 .login-actions .login-btn { background: var(--card); color: var(--fg); border-color: var(--border); width: 100%; }
 .login-actions .login-btn:hover { background: var(--bg); opacity: 1; }
 .login-btn.btn-primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
-.login-btn.btn-primary:hover { opacity: .9; }
-.login-google { margin-top: 0; min-height: 46px; }
-.login-google:empty { display: none; }
+.login-btn.btn-primary:hover { opacity: .9; background: var(--primary); color: var(--primary-fg); }
+@media (prefers-color-scheme: dark) {
+  .login-btn.btn-primary:hover { background: var(--primary); color: var(--primary-fg); }
+}
+.login-google { margin-top: 0; min-height: 46px; display: flex; justify-content: center; align-items: center; }
+.login-actions .btn-google-box.login-google { display: flex; }
 .login-google > div { margin: 0 auto; }
+.login-actions .login-btn.btn-primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+.login-actions .login-btn.btn-primary:hover { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); opacity: .9; }
 .login-create { background: none; border: 0; color: var(--fg-secondary); font: 400 13.5px var(--font); cursor: pointer; padding: 8px 4px 0; }
 .login-create:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 .login-page .turnstile-box { margin: 14px 0 0; min-height: 0; }

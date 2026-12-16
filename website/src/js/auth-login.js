@@ -137,6 +137,7 @@
         },
       });
       var gw = btnGoogleBox.clientWidth || 320;
+      if (gw < 180) gw = 320;
       window.google.accounts.id.renderButton(btnGoogleBox, { theme: 'outline', size: 'large', width: Math.min(gw, 400), text: 'continue_with', shape: 'pill' });
       googleReady = true;
       return true;

@@ -103,6 +103,9 @@ const els = {
   input: $('input'),
   send: $('send'),
   micBtn: $('mic-btn'),
+  voiceBar: $('voice-bar'),
+  voiceStatus: $('voice-status'),
+  micBtn: $('mic-btn'),
 
   // The composer furniture: the plus menu, the attachments, the three
   // controls and the work ring.
@@ -119,7 +122,6 @@ const els = {
   ckptBtn: $('ckpt-btn'),
   ckptPop: $('ckpt-pop'),
   ckptList: $('ckpt-list'),
-  taskStrip: $('task-strip'),
   ctxBtnLabel: $('ctx-btn-label'),
 
   // The conversation shelf.
@@ -830,62 +832,11 @@ function noteTaskEvent(ev) {
     const t = [...tasks].reverse().find((x) => x.status === 'active');
     if (t) { t.status = 'done'; touched = true; }
   }
-  if (touched) renderTaskStrip();
+  if (touched) { /* task strip removed */ }
 }
 
 // Back-compat alias (older call sites).
 function noteGraphTask(ev) { noteTaskEvent(ev); }
-
-function renderTaskStrip() {
-  const strip = els.taskStrip;
-  if (!strip) return;
-  const owner = taskOwner(state.chatId);
-  const tasks = owner && Array.isArray(owner.tasks) ? owner.tasks : [];
-  const show = !!owner && !!owner.tasksUserSeeded && tasks.length >= 2;
-  strip.hidden = !show;
-  strip.textContent = '';
-  if (!show) return;
-  const open = owner.tasksOpen !== false;
-  const doneCount = tasks.filter((t) => t.status === 'done').length;
-  const current = tasks.find((t) => t.status === 'active');
-  const head = el('button', 'ts-head');
-  head.type = 'button';
-  head.setAttribute('aria-expanded', open ? 'true' : 'false');
-  head.appendChild(el('span', 'ts-chev', '▾'));
-  /* One line: the current point while running; the word only when
-     there is nothing active to name. */
-  if (current) head.appendChild(el('span', 'ts-current', current.title));
-  else head.appendChild(el('span', 'ts-label', t('chrome.tasks')));
-  head.appendChild(el('span', 'ts-count', doneCount + '/' + tasks.length));
-  head.addEventListener('click', () => {
-    owner.tasksOpen = !(owner.tasksOpen !== false);
-    renderTaskStrip();
-  });
-  strip.appendChild(head);
-  strip.classList.toggle('is-open', open);
-  if (!open) return;
-  const body = el('div', 'ts-body');
-  for (const t of tasks) {
-    const row = el('div', 'ts-row ' + t.status);
-    const mark = t.status === 'done' ? '✓' : t.status === 'failed' ? '✗' : t.status === 'active' ? '' : '○';
-    row.appendChild(el('span', 'ts-mark ' + t.status, mark));
-    row.appendChild(el('span', 'ts-title', t.title || t.id || ''));
-    body.appendChild(row);
-  }
-  strip.appendChild(body);
-  /* Long lists scroll internally; keep the active point in view. */
-  const activeRow = body.querySelector('.ts-row.active');
-  if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
-}
-
-function collapseFinishedTasks() {
-  const owner = taskOwner(state.chatId);
-  if (!owner || !owner.tasksUserSeeded || !Array.isArray(owner.tasks) || !owner.tasks.length) return;
-  if (owner.tasks.every((t) => t.status === 'done' || t.status === 'failed')) {
-    owner.tasksOpen = false;
-    renderTaskStrip();
-  }
-}
 
 /* ---- signed run receipt: quiet proof line + copyable card ---- */
 
@@ -1579,11 +1530,12 @@ function renderSettingsTab(tabId, settings, acct, bill) {
 function renderBenchmarksTab() {
   return `
     <div class="settings-section">
-      <h3 class="settings-section-title" data-i18n="setnav.benchmarks">Benchmarks</h3>
-      <p class="settings-section-sub" data-i18n="set2.bench_sub">The starter suite — the same fixtures and machine-checkable acceptance for every harness. Validated locally, identical on any machine.</p>
+      <h3 data-i18n="setnav.benchmarks">Benchmarks</h3>
+      <p class="settings-hint" data-i18n="set2.bench_sub">The starter suite — identical fixtures and machine-checkable acceptance for every harness. Validated locally, identical on any machine.</p>
       <div id="bench-body"><p class="bench-note" data-i18n="set2.bench_validating">Validating suite…</p></div>
-      <p class="bench-note" data-i18n="set2.bench_note2">Agent scores run through the bench harness with the same tasks and checks (cargo test bench_real_world) — no per-harness special cases. Every run also leaves a signed receipt in its chat.</p>
-    </div>`;
+      <p class="settings-hint" data-i18n="set2.bench_note2">Agent scores run through the bench harness with the same tasks and checks (cargo test bench_real_world) — no per-harness special cases. Every run also leaves a signed receipt in its chat.</p>
+    </div>
+  `;
 }
 
 function escHtml(s) {
@@ -1643,6 +1595,7 @@ function renderGeneralTab(settings, acct) {
     <div class="settings-section">
       <h3 data-i18n="settab.system_prompt">System Prompt</h3>
       <textarea id="set-system-prompt" rows="4" placeholder="Custom system prompt (optional)">${ai.system_prompt || ''}</textarea>
+      <p class="settings-hint" data-i18n="set2.sysprompt_hint">Applied to every new chat. Leave empty to use the default CODE prompt.</p>
     </div>
     <div class="settings-section">
       <h3 data-i18n="settab.behavior">Behavior</h3>
@@ -1687,6 +1640,30 @@ function renderGeneralTab(settings, acct) {
       <div class="settings-row">
         <label data-i18n="settab.shell">Default Shell</label>
         <select id="set-shell">${shellOptions}</select>
+      </div>
+      <div class="settings-row">
+        <label>Font Size</label>
+        <input type="range" id="set-term-font-size" min="10" max="24" value="${term.font_size || 13}">
+        <span id="term-font-size-value">${term.font_size || 13}px</span>
+      </div>
+      <div class="settings-row">
+        <label>Font Family</label>
+        <input type="text" id="set-term-font-family" value="${term.font_family || 'Cascadia Code'}" placeholder="e.g., Cascadia Code, JetBrains Mono, Fira Code">
+      </div>
+      <div class="settings-row">
+        <label class="toggle-wrapper">
+          <input type="checkbox" id="set-cursor-blink" ${term.cursor_blink !== false ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+          <span>Cursor blink</span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label>Cursor Style</label>
+        <select id="set-cursor-style">
+          <option value="block" ${term.cursor_style === 'block' ? 'selected' : ''}>Block</option>
+          <option value="underline" ${term.cursor_style === 'underline' ? 'selected' : ''}>Underline</option>
+          <option value="bar" ${term.cursor_style === 'bar' ? 'selected' : ''}>Bar</option>
+        </select>
       </div>
     </div>
   `;
@@ -2045,6 +2022,16 @@ function renderKeybindingsTab(kb) {
     `;
   }
   html += '</div>';
+  
+  html += `
+    <div class="settings-section">
+      <h3 data-i18n="set2.keys_reset">Reset to defaults</h3>
+      <div class="settings-actions">
+        <button type="button" class="btn danger" id="btn-reset-keys" data-i18n="set2.keys_reset_btn">Reset all shortcuts</button>
+      </div>
+      <p class="settings-hint" data-i18n="set2.keys_reset_hint">This will remove all custom keybindings.</p>
+    </div>
+  `;
   return html;
 }
 
@@ -2137,11 +2124,12 @@ function renderAccountTab(acct, bill) {
     return `
     <div class="settings-section">
       <h3 data-i18n="setnav.account">Account</h3>
+      <p class="settings-hint" data-i18n="set2.acct_signin_hint">Sign in to sync settings, manage billing, and keep your credits.</p>
       <div class="auth-forms acct-signin-forms">
-        ${row('passkey', ACCT_KEY_SVG, 'auth.passkey', 'Continue with passkey')}
-        ${row('google', ACCT_GOOGLE_SVG, 'auth.google', 'Continue with Google')}
-        ${row('github', ACCT_GITHUB_SVG, 'auth.github', 'Continue with GitHub')}
-        ${row('wallet', ACCT_WALLET_SVG, 'auth.wallet', 'Connect wallet')}
+        ${row('passkey', ACCT_KEY_SVG, 'auth.passkey', 'Passkey')}
+        ${row('google', ACCT_GOOGLE_SVG, 'auth.google', 'Google')}
+        ${row('github', ACCT_GITHUB_SVG, 'auth.github', 'GitHub')}
+        ${row('wallet', ACCT_WALLET_SVG, 'auth.wallet', 'Wallet')}
       </div>
     </div>
   `;
@@ -2179,6 +2167,16 @@ function renderAccountTab(acct, bill) {
         <button class="btn" id="btn-manage-billing-2" data-i18n="set2.acct_manage_billing">Manage Billing</button>
         <button class="btn solid" id="btn-upgrade-2" data-i18n="set2.acct_upgrade">Upgrade Plan</button>
       </div>
+    </div>
+    <div class="settings-section">
+      <h3 data-i18n="set2.acct_methods">Linked Methods</h3>
+      <div class="auth-forms acct-signin-forms">
+        <button type="button" class="auth-option linked" disabled>${ACCT_KEY_SVG}<span>${acct.has_passkey ? '✓ Passkey' : 'Passkey'}</span></button>
+        <button type="button" class="auth-option linked" disabled>${ACCT_GOOGLE_SVG}<span>${acct.has_google ? '✓ Google' : 'Google'}</span></button>
+        <button type="button" class="auth-option linked" disabled>${ACCT_GITHUB_SVG}<span>${acct.has_github ? '✓ GitHub' : 'GitHub'}</span></button>
+        <button type="button" class="auth-option linked" disabled>${ACCT_WALLET_SVG}<span>${acct.has_wallet ? '✓ Wallet' : 'Wallet'}</span></button>
+      </div>
+      <p class="settings-hint" data-i18n="set2.acct_methods_hint">At least two methods recommended. Remove one only after adding another.</p>
     </div>
     <div class="settings-section">
       <h3 data-i18n="account.logout">Sign Out</h3>
@@ -2260,7 +2258,7 @@ function renderAboutTab() {
         <button type="button" class="about-legal" data-legal="notices" data-i18n="set2.legal_notices">Open-source notices</button>
       </div>
       <div class="settings-row">
-        <button type="button" class="about-legal" data-legal="chromium">Chromium</button>
+        <button type="button" class="about-legal" data-legal="chromium" data-i18n="set2.legal_chromium">Chromium</button>
       </div>
     </div>
   `;
@@ -2360,10 +2358,10 @@ function renderNotificationsTab() {
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-notif-finish" ${notifPref('code-notif-finish') ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span data-i18n="set2.notif_sound">Sound and system notification</span>
+          <span data-i18n="set2.notif_sound">Sound & system notification</span>
         </label>
       </div>
-      <p class="settings-hint" data-i18n="set2.notif_finish_hint">code completed its turn.</p>
+      <p class="settings-hint" data-i18n="set2.notif_finish_hint">Plays a chime and shows a native notification when a run completes.</p>
     </div>
     <div class="settings-section">
       <h3 data-i18n="set2.notif_needs_h">When code needs you</h3>
@@ -2371,13 +2369,20 @@ function renderNotificationsTab() {
         <label class="toggle-wrapper">
           <input type="checkbox" id="set-notif-needs" ${notifPref('code-notif-needs') ? 'checked' : ''}>
           <span class="toggle-slider"></span>
-          <span data-i18n="set2.notif_sound">Sound and system notification</span>
+          <span data-i18n="set2.notif_sound">Sound & system notification</span>
         </label>
       </div>
-      <p class="settings-hint" data-i18n="set2.notif_needs_hint">An approval, a question, or an error.</p>
+      <p class="settings-hint" data-i18n="set2.notif_needs_hint">An approval request, a question, or an error.</p>
       <div class="settings-actions">
         <button type="button" class="btn" id="btn-test-notif" data-i18n="set2.notif_test">Test notification</button>
       </div>
+    </div>
+    <div class="settings-section">
+      <h3 data-i18n="set2.notif_perms">Permissions</h3>
+      <div class="settings-row">
+        <button type="button" class="btn" id="btn-notif-perms" data-i18n="set2.notif_perms_btn">Open system notification settings</button>
+      </div>
+      <p class="settings-hint" data-i18n="set2.notif_perms_hint">If notifications don't appear, allow them in your OS settings.</p>
     </div>
   `;
 }
@@ -2392,6 +2397,13 @@ function wireNotificationsTab() {
   $('#btn-test-notif')?.addEventListener('click', () => {
     playChime();
     notifyUser('code', t('set2.notif_finish_hint'));
+  });
+  $('#btn-notif-perms')?.addEventListener('click', () => {
+    try { invoke('open_notification_settings'); } catch (_) {
+      if (navigator.userAgent.includes('Windows')) {
+        window.open('ms-settings:notifications');
+      }
+    }
   });
 }
 
@@ -2432,6 +2444,14 @@ function attachSettingsListeners(settings, acct, bill) {
   // Keybindings
   document.querySelectorAll('.keybinding-btn').forEach(btn => {
     btn.addEventListener('click', () => startKeybindingCapture(btn, settings));
+  });
+  $('#btn-reset-keys')?.addEventListener('click', () => {
+    settings.keybindings.overrides = {};
+    document.querySelectorAll('.keybinding-btn').forEach(btn => {
+      const action = btn.dataset.action;
+      btn.textContent = KEYBINDING_DEFAULTS[action] || '—';
+    });
+    notice(t('set2.keys_reset_done') || 'All shortcuts reset to defaults');
   });
   
   // Terminal
@@ -4470,6 +4490,11 @@ function showFreeLimitCard() {
   afterAppend();
   scrollBottom();
   updateCtxButton();
+  // Ensure any running state is stopped immediately when limit card appears
+  if (state.isRunning) {
+    setRunning(false);
+    finishRun();
+  }
 }
 
 /* ---- pinned chats + per-chat menu -------------------------------------- */
@@ -5034,7 +5059,7 @@ async function send() {
 
     // The attachments travel with the message. The block says what each
     // file is and, for the ones that were inlined, what is in it.
-    const body = isCmd ? text : (text + attachmentBlock());
+    const body = isCmd ? text : ((voiceState.on ? voiceMode().prompt + '\n\n' : '') + text + attachmentBlock());
 
     if (!isCmd) {
       setRunning(true);
@@ -5109,31 +5134,158 @@ function finishRun() {
    voice — dictation in, read-aloud out
    ========================================================================== */
 
+const VOICE_MODES = {
+  focus: { prompt: 'Voice mode Focus: answer concisely and precisely, no filler, short sentences.', speakChars: 260 },
+  flow: { prompt: 'Voice mode Flow: answer clearly and efficiently, brief structure, minimal small talk.', speakChars: 700 },
+  chat: { prompt: 'Voice mode Chat: conversational tone, natural and relaxed, like a spoken dialogue.', speakChars: 1400 },
+  brainstorm: { prompt: 'Voice mode Brainstorm: explore ideas openly, offer variants and angles, invite reactions.', speakChars: 2000 },
+  relax: { prompt: 'Voice mode Relax: calm, unhurried, friendly tone, explain gently without jargon.', speakChars: 2000 },
+};
+const voiceState = { on: false, modeId: 'focus', recorder: null, stream: null, chunks: [], recording: false, resumeTimer: 0 };
+
 async function loadVoiceCaps() {
-  // Voice input moved into the composer; no top-bar mic chip anymore.
-  state.voiceCaps = { output: false, input: false, input_note: '' };
-  els.send.disabled = false;
+  let output = false;
+  try { output = !!(await invoke('tts_available')); } catch (_) {}
+  state.voiceCaps = { output, input: true, input_note: '' };
+}
+
+function voiceMode() { return VOICE_MODES[voiceState.modeId] || VOICE_MODES.focus; }
+
+function voiceStatusText(t) { const elx = document.getElementById('voice-status'); if (elx) elx.textContent = t; }
+
+function cleanSpeechText(text) {
+  return String(text || '')
+    .replace(/```[\s\S]*?```/g, ' code omitted ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function speakOut(text) {
-  if (!state.voiceOut || !state.voiceCaps.output) return;
-  const clean = String(text || '').trim();
+  if (!voiceState.on) return;
+  const clean = cleanSpeechText(text);
   if (!clean) return;
-  // The backend already caps speech at 2000 characters in `tts_speak`.
-// Cutting lower here would silently speak a fragment while the full
-// answer sat in the transcript, so the surface does not impose a
-// stricter rule of its own.
-invoke('tts_speak', { text: clean.slice(0, 2000) }).catch(() => { /* speech is optional */ });
+  const spoken = clean.slice(0, voiceMode().speakChars);
+  invoke('tts_speak', { text: spoken }).catch(() => {});
+  scheduleVoiceResume(spoken.length);
 }
 
-function toggleVoiceOut() {
-  // Voice output removed from top bar; no-op.
+function scheduleVoiceResume(charCount) {
+  if (voiceState.resumeTimer) clearTimeout(voiceState.resumeTimer);
+  voiceState.resumeTimer = setTimeout(() => {
+    voiceState.resumeTimer = 0;
+    if (voiceState.on && !voiceState.recording && !state.isRunning) startVoiceListening();
+  }, Math.min(25000, 1200 + charCount * 55));
 }
 
-async function dictate() {
-  // Voice input is triggered from the mic button inside the composer.
-  els.input.focus();
+function setVoiceModeUi() {
+  const bar = document.getElementById('voice-bar');
+  if (bar) bar.hidden = !voiceState.on;
+  const mic = document.getElementById('mic-btn');
+  if (mic) { mic.classList.toggle('is-recording', voiceState.on); mic.setAttribute('aria-pressed', voiceState.on ? 'true' : 'false'); }
+  document.querySelectorAll('.voice-mode').forEach((b) => b.classList.toggle('is-active', b.dataset.voiceMode === voiceState.modeId));
 }
+
+async function startVoiceListening() {
+  if (!voiceState.on || voiceState.recording) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+    voiceStatusText('Microphone not available');
+    notice('Voice input is not available in this WebView.');
+    return;
+  }
+  try {
+    voiceState.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (_) {
+    voiceStatusText('Microphone permission denied');
+    notice('Microphone permission was denied.');
+    setVoiceMode(false);
+    return;
+  }
+  voiceState.chunks = [];
+  const rec = new MediaRecorder(voiceState.stream);
+  voiceState.recorder = rec;
+  voiceState.recording = true;
+  rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) voiceState.chunks.push(e.data); };
+  rec.onstop = () => { voiceState.recording = false; finishVoiceRecording(); };
+  rec.start(250);
+  voiceStatusText('Listening…');
+  setTimeout(() => { if (voiceState.recording && voiceState.on) stopVoiceListening(); }, 25000);
+}
+
+function stopVoiceListening() {
+  if (voiceState.recorder && voiceState.recording) { try { voiceState.recorder.stop(); } catch (_) {} }
+}
+
+async function finishVoiceRecording() {
+  const stream = voiceState.stream;
+  voiceState.stream = null;
+  if (stream) stream.getTracks().forEach((tr) => tr.stop());
+  if (!voiceState.on) return;
+  const blob = new Blob(voiceState.chunks, { type: (voiceState.chunks[0] && voiceState.chunks[0].type) || 'audio/webm' });
+  voiceState.chunks = [];
+  if (!blob.size) { startVoiceListening(); return; }
+  voiceStatusText('Transcribing…');
+  try {
+    const b64 = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1] || '');
+      r.onerror = () => reject(new Error('read failed'));
+      r.readAsDataURL(blob);
+    });
+    const text = await invoke('voice_transcribe', { audioBase64: b64 });
+    const trimmed = String(text || '').trim();
+    if (!trimmed) { voiceStatusText('Listening…'); startVoiceListening(); return; }
+    els.input.value = trimmed;
+    autosize();
+    if (state.isRunning) {
+      voiceStatusText('Heard you — listening again after this task');
+      scheduleVoiceResume(0);
+      return;
+    }
+    voiceStatusText('Sending…');
+    sendMessage();
+  } catch (e) {
+    voiceStatusText('Listening…');
+    notice(String(e));
+    startVoiceListening();
+  }
+}
+
+function setVoiceMode(on) {
+  voiceState.on = !!on;
+  if (voiceState.resumeTimer) { clearTimeout(voiceState.resumeTimer); voiceState.resumeTimer = 0; }
+  setVoiceModeUi();
+  if (voiceState.on) {
+    state.voiceOut = true;
+    startVoiceListening();
+  } else {
+    invoke('tts_stop').catch(() => {});
+    if (voiceState.recording) stopVoiceListening();
+    else if (voiceState.stream) { voiceState.stream.getTracks().forEach((tr) => tr.stop()); voiceState.stream = null; }
+  }
+}
+
+function toggleVoiceMode() { setVoiceMode(!voiceState.on); }
+
+function toggleVoiceOut() { toggleVoiceMode(); }
+
+async function dictate() { toggleVoiceMode(); }
+
+function wireVoiceControls() {
+  const mic = document.getElementById('mic-btn');
+  if (mic) mic.addEventListener('click', () => toggleVoiceMode());
+  const stop = document.getElementById('voice-stop');
+  if (stop) stop.addEventListener('click', () => setVoiceMode(false));
+  document.querySelectorAll('.voice-mode').forEach((b) => b.addEventListener('click', () => {
+    voiceState.modeId = b.dataset.voiceMode || 'focus';
+    setVoiceModeUi();
+  }));
+}
+
 
 /* ==========================================================================
    workspace
@@ -8360,6 +8512,8 @@ function handleAgentEvent(ev) {
     case 'error':
       if (ev.message && /Daily free limit reached/i.test(String(ev.message))) {
         showFreeLimitCard();
+        setRunning(false);
+        finishRun();
       } else {
         showErrorOnce(ev.message || 'unknown');
       }
@@ -9683,6 +9837,7 @@ async function boot() {
   }
 
   await loadVoiceCaps();
+  wireVoiceControls();
   await refreshWorkspace();
   await refreshPlan();
   refreshAuthUI();
