@@ -263,3 +263,126 @@ that decision is recorded here so nobody assumes one exists.
 
 Each of these is a release gate (§8 of the v4 roadmap). Until all are
 green, security claims stay inside this repository.
+
+---
+
+## Web accounts & payments (added 16.12.2026)
+
+Scope: `website/functions/` (Cloudflare Pages Functions + D1), the
+standalone auth/checkout/account pages, and the Stripe/crypto payment
+flows. The desktop core above is unchanged by this section.
+
+### Design guarantees (implemented + unit-tested, 19/19 in `website/test/security.test.ts`)
+
+- **Authentication:** passkeys/WebAuthn (resident keys, user verification
+  required, clone/counter detection revokes the credential and all
+  sessions), GitHub OAuth (Authorization Code + PKCE S256, single-use
+  state, exact redirect URI, scope `read:user`), wallet sign-in via
+  SIWE/EIP-4361 (server-issued single-use nonce, 5 min, bound to session
+  cookie + IP hash, EIP-1271/EIP-6492 supported). No passwords exist.
+  Google is removed for new users; legacy Google accounts get a
+  one-time migration (flag-gated): one Google sign-in creates a
+  `migrate`-scoped session that can only link a passkey/wallet, after
+  which Google is permanently disabled for that account.
+- **Sessions:** `__Host-` cookies, `HttpOnly`, `Secure`,
+  `SameSite=Strict`. Access token 10 min, rotating single-use refresh
+  tokens (30 days, 90-day absolute family cap) with reuse detection
+  revoking the whole family. 30-min idle timeout, server-side
+  revocation, device list, sign-out-everywhere. Double-submit CSRF
+  (`x-csrf-token` vs hashed server copy). Strict Origin allowlist.
+- **Link/unlink/recovery:** linking or removing a method requires
+  step-up re-authentication with an already-linked method (passkey,
+  wallet signature, or fresh GitHub OAuth) plus proof of the new
+  method; at least two methods must remain. No email-based auto-merge.
+  Recovery is delayed 48 h, notifies all linked methods, and can be
+  cancelled; applying it yields a `migrate`-scoped session only.
+- **Abuse controls:** per-IP/account/endpoint rate limits (D1 counters),
+  Cloudflare Turnstile on public auth endpoints (fail-closed when
+  unconfigured), uniform errors, constant-time comparisons, audit log
+  without secrets or PII beyond user ids.
+- **Card payments:** server-side Stripe Checkout only; amounts come
+  from the server price table (`website/functions/lib/plans.ts`),
+  never the client. Webhooks verify the raw-body signature, claim
+  events idempotently before granting, re-check amount/currency/status,
+  and only then grant entitlement. Disputes auto-suspend the plan.
+- **Crypto payments:** USDC/USDT only on allowlisted contracts
+  (Ethereum/Base/Arbitrum/Polygon). Payments are verified from transfer
+  events via two independent RPCs, never from client claims. Each
+  invoice gets a unique deposit address derived server-side from an
+  xpub (no private keys on the server); funds are swept to a hardware
+  multisig treasury (operational procedure, see runbook). Per-chain
+  confirmation thresholds, reorg detection puts invoices on hold and
+  suspends the entitlement, underpayments are held for top-up,
+  overpayments credited, duplicates rejected by
+  `chain + tx_hash + log_index`. EUR price locked 15 min; checkout
+  pauses automatically if USDC/USDT depegs >1% from EUR. Screening is
+  fail-closed (unknown/error = `blocked`, held for review).
+- **Ledger:** one append-only double-entry ledger for card and crypto
+  (identical 25% platform fee and 10% affiliate economics; integer
+  minor units everywhere; affiliate payouts above the manual-approval
+  threshold are held). Payment-wallet connection never requests token
+  approvals; checkout shows a plain transfer (exact amount, token,
+  network, recipient, QR) — spending approvals are not part of the flow.
+- **Kill switches:** `CARD_PAUSED` / `CRYPTO_PAUSED` env flags stop the
+  respective checkout path immediately (fail-closed).
+- **Transport/browser:** strict CSP via `public/_headers` (no inline
+  scripts/styles, no `unsafe-eval`, `frame-ancestors 'none'`), HSTS
+  preload, COOP/CORP, `nosniff`, strict referrer and permissions
+  policies. Exact-pinned dependencies with lockfile; CI runs typecheck,
+  tests and `npm audit`.
+
+### OPERATOR CHECKLIST — required before accepting real money
+
+These are configuration/operational steps that cannot be verified from
+code and must be completed in the provider dashboards:
+
+1. Hardware-key/MFA protection on Cloudflare, GitHub, Stripe, domain
+   registrar and DNS accounts; registrar lock + DNSSEC + CAA records.
+2. GitHub: branch protection on `main`, signed commits, secret scanning
+   + push protection, Dependabot enabled.
+3. Secrets provisioned only as Pages secrets (names in
+   `website/.env.example`): `JWT_SECRET`, `AUTH_HASH_PEPPER` (distinct,
+   ≥32 random bytes), `TURNSTILE_SECRET_KEY`, `GITHUB_CLIENT_SECRET`,
+   `STRIPE_SECRET_KEY` (restricted key), `STRIPE_WEBHOOK_SECRET`,
+   `TREASURY_XPUB`, screening + email webhook credentials. Two-person
+   rule for rotating secrets and for treasury payout addresses.
+4. Turnstile site key/secret pair created; `TURNSTILE_SITE_KEY` set as
+   a var so the login page renders the widget (auth fails closed
+   without the secret).
+5. Stripe: live products/prices matching the server table, webhook
+   endpoint for Checkout completion + disputes, Radar rules, test/live
+   key separation verified in a test-mode checkout first.
+6. Crypto: treasury Safe multisig 3-of-5 hardware wallets + timelock
+   deployed; sweep procedure tested with a small amount; screening
+   provider (Chainalysis/TRM/Elliptic class) connected via
+   `SCREENING_API_URL`/`SCREENING_API_KEY`; two-person approval for
+   affiliate payouts above the manual threshold.
+7. Monitoring/alerts on: webhook failures, `blocked`/`held_review`
+   ledger entries, refresh-reuse events, depeg pauses, rate-limit
+   spikes. Backups: D1 export schedule tested (restore drill).
+
+### Incident runbook (short)
+
+- **Suspected credential compromise:** revoke the method
+  (`auth_methods.revoked_at`), revoke all user sessions
+  (`sign_out_everywhere` audit path), force step-up before any relink.
+- **Payment fraud wave:** set `CARD_PAUSED=true` and/or
+  `CRYPTO_PAUSED=true` (separate switches), then review `ledger_entries`
+  by `status` (`held_review`, `pending_hold`) before resuming.
+- **Secret leak:** rotate the affected secret in the provider dashboard
+  first, then deploy; invalidate sessions if `JWT_SECRET`/
+  `AUTH_HASH_PEPPER` leaked (constant-time hashes rotate with them).
+- **Treasury concern:** pause sweeps, move only via the multisig
+  timelock; never export keys to a server.
+- **Reorg/loss event:** affected invoices enter `reorged_hold` and
+  entitlements suspend automatically; reconcile ledger vs chain/RPC
+  before manual release.
+
+### Not yet verified (honest residuals)
+
+Live Stripe checkout/webhooks, live chain RPC agreement, real passkey
+ceremonies on hardware authenticators, production Turnstile/GitHub OAuth
+round-trips, and the screening provider have **not** been exercised
+end-to-end in this environment. The logic is covered by unit tests
+against a local D1-compatible harness with stubbed providers; a
+test-mode staging run with real provider accounts is a release gate.

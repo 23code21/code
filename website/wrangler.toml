@@ -1,4 +1,4 @@
-﻿name = "code"
+name = "code"
 compatibility_date = "2024-12-01"
 pages_build_output_dir = "public"
 
@@ -7,6 +7,10 @@ pages_build_output_dir = "public"
 [env.production.vars]
 CODE_API_URL = "https://code-regalyon.pages.dev"
 ADMIN_EMAILS = "admin@code.local"
+WEBAUTHN_RP_ID = "code-regalyon.pages.dev"
+WEBAUTHN_RP_NAME = "code"
+WEBAUTHN_ORIGIN = "https://code-regalyon.pages.dev"
+AUTH_SUCCESS_REDIRECT = "/account"
 STRIPE_PRICE_STARTER_MONTHLY = ""
 STRIPE_PRICE_PRO_MONTHLY = ""
 STRIPE_PRICE_POWER_MONTHLY = ""
@@ -20,6 +24,10 @@ GOOGLE_CLIENT_ID = "1043994487282-5r1qvb2tg323os6j3ef6lntv4f9qi4av.apps.googleus
 
 [env.preview.vars]
 CODE_API_URL = "https://code-regalyon.pages.dev"
+WEBAUTHN_RP_ID = "code-regalyon.pages.dev"
+WEBAUTHN_RP_NAME = "code"
+WEBAUTHN_ORIGIN = "https://code-regalyon.pages.dev"
+AUTH_SUCCESS_REDIRECT = "/account"
 
 [[env.production.kv_namespaces]]
 binding = "FREE_KV"
@@ -38,3 +46,13 @@ preview_id = "5d628e534cb64f69ad2757af87bf65ad"
 
 [env.preview.ai]
 binding = "AI"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "code-auth"
+database_id = "36e8dbee-c8fa-4673-881d-237d55c01683"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "code-auth-preview"
+database_id = "c1e37f36-fb5c-4a9e-8ab4-b44880477430"

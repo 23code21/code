@@ -21,7 +21,15 @@ type KV = {
 type Env = {
   STRIPE_WEBHOOK_SECRET?: string;
   FREE_KV?: KV;
+  DB?: unknown;
+  PLATFORM_FEE_BPS?: string;
+  AFFILIATE_BPS?: string;
+  AFFILIATE_MANUAL_THRESHOLD_EUR_CENTS?: string;
 };
+
+import { audit as auditLog, db as d1, nowIso as isoNow, type Env as CoreEnv } from '../../lib/core';
+import { grantEntitlement, recordPaidLedger } from '../../lib/payments';
+import { isPlanId, isPrepaidMonths, priceEurCents, type PlanId } from '../../lib/plans';
 
 // Grant value in micros (1_000_000 micros = EUR 1).
 const PLAN_GRANTS_MICROS: Record<string, number> = {
@@ -94,6 +102,97 @@ async function applyCredit(env: Env, sub: string, micros: number, source: string
   return after;
 }
 
+async function handleLedgerEvent(env: Env, event: any): Promise<void> {
+  if (!env.DB || !event?.id || typeof event.id !== 'string') return;
+  const database = d1(env as unknown as CoreEnv);
+  let claimed = false;
+  try {
+    await database
+      .prepare('INSERT INTO processed_stripe_events (event_id, event_type, created_at) VALUES (?, ?, ?)')
+      .bind(event.id, String(event.type ?? ''), isoNow())
+      .run();
+    claimed = true;
+  } catch {
+    claimed = false;
+  }
+  if (!claimed) return;
+  try {
+    const obj = event.data?.object || {};
+    const md = obj.metadata || {};
+    if (event.type === 'checkout.session.completed' && md.kind === 'code_plan') {
+      const plan = md.plan as PlanId;
+      const months = parseInt(String(md.months ?? ''), 10);
+      const userId = typeof md.user_id === 'string' ? md.user_id : '';
+      const amountTotal = Number(obj.amount_total ?? 0);
+      const userRow = userId
+        ? await database.prepare('SELECT id FROM users WHERE id = ? AND disabled_at IS NULL').bind(userId).first()
+        : null;
+      if (!userRow || !isPlanId(plan) || plan === 'free' || !isPrepaidMonths(months)) {
+        await auditLog(env as unknown as CoreEnv, userId || null, 'stripe_plan_event_ignored', null, { eventType: event.type });
+        return;
+      }
+      if (obj.payment_status !== 'paid' || String(obj.currency ?? '').toLowerCase() !== 'eur' || !(amountTotal > 0)) {
+        await auditLog(env as unknown as CoreEnv, userId, 'stripe_plan_unpaid_ignored', null, { eventId: event.id });
+        return;
+      }
+      const expected = priceEurCents(plan, months);
+      if (amountTotal !== expected) {
+        await recordPaidLedger(env as unknown as CoreEnv, {
+          userId,
+          kind: 'stripe_amount_mismatch',
+          currency: 'EUR',
+          amountMinor: amountTotal,
+          eurCents: amountTotal,
+          plan,
+          months,
+          stripeEventId: event.id,
+          withSplits: false,
+          status: 'held_review',
+        }).catch(() => undefined);
+        await auditLog(env as unknown as CoreEnv, userId, 'stripe_amount_mismatch', null, { expected, got: amountTotal });
+        return;
+      }
+      await recordPaidLedger(env as unknown as CoreEnv, {
+        userId,
+        kind: 'stripe_plan',
+        currency: 'EUR',
+        amountMinor: amountTotal,
+        eurCents: amountTotal,
+        plan,
+        months,
+        stripeEventId: event.id,
+      });
+      await grantEntitlement(
+        env as unknown as CoreEnv,
+        userId,
+        plan,
+        months,
+        'stripe',
+        typeof obj.customer === 'string' && obj.customer ? obj.customer : String(obj.id ?? event.id),
+      );
+      await auditLog(env as unknown as CoreEnv, userId, 'stripe_plan_paid', null, { plan, months });
+    } else if (event.type === 'charge.dispute.created') {
+      const customer = typeof obj.customer === 'string' ? obj.customer : '';
+      if (customer) {
+        const sub = await database
+          .prepare('SELECT user_id FROM subscriptions WHERE provider_ref = ?')
+          .bind(customer)
+          .first<{ user_id: string }>();
+        if (sub) {
+          await database
+            .prepare("UPDATE subscriptions SET status = 'suspended', updated_at = ? WHERE user_id = ?")
+            .bind(isoNow(), sub.user_id)
+            .run();
+          await auditLog(env as unknown as CoreEnv, sub.user_id, 'stripe_dispute_suspended', null, { customer });
+        }
+      }
+    }
+  } catch (e) {
+    await database.prepare('DELETE FROM processed_stripe_events WHERE event_id = ?').bind(event.id).run().catch(() => undefined);
+    throw e;
+  }
+}
+
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!env.FREE_KV) return Response.json({ error: 'ledger not configured' }, { status: 503 });
   if (!env.STRIPE_WEBHOOK_SECRET) return Response.json({ error: 'webhook not configured' }, { status: 503 });
@@ -109,6 +208,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     event = JSON.parse(rawBody);
   } catch {
     return Response.json({ error: 'invalid JSON' }, { status: 400 });
+  }
+
+  try {
+    await handleLedgerEvent(env, event);
+  } catch (e) {
+    console.error('ledger processing failed', e instanceof Error ? e.message : 'unknown');
+    return Response.json({ error: 'processing failed' }, { status: 500 });
   }
 
   const dedupeKey = `stripe:event:${event.id || ''}`;

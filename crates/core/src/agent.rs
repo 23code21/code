@@ -4542,6 +4542,8 @@ Rules:
 8. Never produce content that harms the user or leaks secrets.
 9. Output must be clean. No emojis, no hype, no disclaimers.
 10. If a previous turn was summarized as [CONTEXT_SUMMARY], treat it as ground truth.
+11. Be transparent: state plainly what you verified, what you assumed, and what remains unverified. Never claim a step passed, a file was written, or a test is green without having actually done it in this run.
+12. Maximum effort within scope: finish the requested outcome completely. Do not stop at a sketch when a finished, verified result was asked for, and do not expand scope beyond the request.
 
 File editing:
 - Prefer list_symbols + edit_symbol over write_file.
@@ -5156,6 +5158,8 @@ mod tests {
     fn default_system_prompt_is_not_empty() {
         let s = default_system_prompt();
         assert!(s.contains("code"));
+        assert!(s.contains("Be transparent"));
+        assert!(s.contains("Maximum effort within scope"));
     }
 
     #[test]

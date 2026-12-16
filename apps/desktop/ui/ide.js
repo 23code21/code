@@ -2099,7 +2099,7 @@ function renderAccountTab(acct, bill) {
       <h3 data-i18n="setnav.account">Account</h3>
       <div class="settings-signin-hint">
         <span data-i18n="set2.acct_signed_out">You are not signed in. Sign in to manage your profile, plan and credits.</span>
-        <button class="btn solid btn-google-signin" id="btn-signin-from-settings"><svg viewBox="0 0 48 48" aria-hidden="true" class="google-icon"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/><path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/><path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/></svg><span data-i18n="chrome.signin_google">Sign in with Google</span></button>
+        <button class="btn solid btn-google-signin" id="btn-signin-from-settings"><span data-i18n="chrome.signin_google">Sign in</span></button>
       </div>
     </div>
   `;
@@ -2706,7 +2706,7 @@ function setAuthTab() {
 }
 
 function authSwitch(to) {
-  // No-op: only Google OAuth is supported now
+  // No-op: sign-in happens on the web (passkey / GitHub / wallet)
 }
 
 function storedAccount() {
@@ -2730,7 +2730,7 @@ function refreshAuthUI() {
     if (state.updateAvailable) {
       label.textContent = t('account.update_available') || 'Update available';
     } else {
-      label.textContent = state.account ? (state.account.name || t('account.title') || 'Account') : (t('account.google_login') || 'Sign in with Google');
+      label.textContent = state.account ? (state.account.name || t('account.title') || 'Account') : (t('account.google_login') || 'Sign in');
     }
   }
   const ub = $('account-update-badge');
@@ -6813,14 +6813,9 @@ function renderPlan(container) {
     heroR.appendChild(button(t('account.logout'), async () => {
       try { await invoke('account_signout'); await refreshPlan(); } catch (e) { notice(String(e)); }
     }));
-  } else if (acct && acct.google_configured) {
+  } else if (acct) {
     heroR.appendChild(el('span', 'plan-mail', t('plan.signin_buy')));
     heroR.appendChild(button(t('plan.signin'), startGoogle, 'solid'));
-  } else if (acct) {
-    const b = button(t('plan.signin'), () => { notice('CODE_GOOGLE_CLIENT_ID is missing'); });
-    b.disabled = true;
-    b.title = 'Set CODE_GOOGLE_CLIENT_ID';
-    heroR.appendChild(b);
   }
   hero.appendChild(heroR);
   target.appendChild(hero);
@@ -7191,14 +7186,16 @@ async function checkout(id, btn) {
   notice(t('checkout.opened_sub'));
 }
 
+const WEB_LOGIN_URL = 'https://code-regalyon.pages.dev/login';
 async function startGoogle() {
+  // Web sign-in (passkey / GitHub / wallet) lives on the website; the
+  // desktop app holds no auth secrets and no OAuth client.
   if (state._googlePending) return;
   state._googlePending = true;
   const btn = $('auth-google-btn');
   if (btn) btn.disabled = true;
   try {
-    const out = await invoke('account_signin_url');
-    await invoke('open_url', { url: out.url });
+    await invoke('open_url', { url: WEB_LOGIN_URL });
     notice(t('auth.signin_browser'));
   } catch (e) { notice(String(e)); }
   finally {

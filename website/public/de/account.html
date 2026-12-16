@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Account â€” code</title>
+  <link rel="stylesheet" href="/styles/auth.css">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+</head>
+<body>
+  <main class="auth-wrap wide">
+    <a class="auth-logo" href="/">
+      <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect width="28" height="28" rx="6" fill="currentColor" opacity="0.12"/><path d="M8 10h12M8 14h12M8 18h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+      code
+    </a>
+
+    <div id="account-msg" class="msg" role="status" aria-live="polite"></div>
+
+    <div id="migrate-banner" class="msg msg-info show" style="display:none;">
+      Migration in progress: link a passkey or wallet to finish securing your account. Google sign-in will then be disabled permanently.
+    </div>
+
+    <section class="auth-card" aria-labelledby="account-title">
+      <h1 id="account-title">Account</h1>
+      <p class="auth-sub" id="user-info">Loadingâ€¦</p>
+      <p class="hint" id="plan-info"></p>
+      <div class="row" style="margin-top:16px;">
+        <button type="button" class="btn btn-secondary" id="btn-logout">Sign out</button>
+        <button type="button" class="btn btn-danger" id="btn-logout-everywhere">Sign out everywhere</button>
+      </div>
+    </section>
+
+    <section class="auth-card" aria-labelledby="methods-title">
+      <h2 id="methods-title">Sign-in methods</h2>
+      <p class="auth-sub">Linking or removing a method requires verifying it is you (step-up). At least two methods must stay linked.</p>
+      <div id="methods-warning" class="msg msg-info" style="display:none;" role="status"></div>
+      <ul class="kv-list" id="methods-list"></ul>
+      <div class="auth-divider">link a new method</div>
+      <button type="button" class="btn btn-primary" id="btn-link-passkey">Add passkey</button>
+      <button type="button" class="btn btn-secondary" id="btn-link-wallet">Link wallet</button>
+      <button type="button" class="btn btn-secondary" id="btn-link-github">Link GitHub</button>
+      <div class="turnstile-box" id="turnstile-box" aria-label="Bot verification"></div>
+    </section>
+
+    <section class="auth-card" aria-labelledby="sessions-title">
+      <h2 id="sessions-title">Devices &amp; sessions</h2>
+      <ul class="kv-list" id="sessions-list"></ul>
+    </section>
+
+    <section class="auth-card" aria-labelledby="billing-title">
+      <h2 id="billing-title">Billing</h2>
+      <p class="auth-sub" id="billing-sub">Loadingâ€¦</p>
+      <p class="hint" id="affiliate-info" style="display:none;"></p>
+      <ul class="kv-list" id="billing-list"></ul>
+      <div class="auth-divider">upgrade</div>
+      <a class="btn btn-primary" href="/checkout" style="text-decoration:none;">Choose a plan</a>
+    </section>
+
+    <section class="auth-card" aria-labelledby="log-title">
+      <h2 id="log-title">Security log</h2>
+      <ul class="kv-list" id="security-log"></ul>
+    </section>
+
+    <section class="auth-card" aria-labelledby="recovery-title">
+      <h2 id="recovery-title">Lost access?</h2>
+      <p class="auth-sub">Recovery takes effect after 48 hours, notifies all linked methods, and can be cancelled.</p>
+      <div class="field">
+        <label for="recovery-email">Account email</label>
+        <input type="email" id="recovery-email" autocomplete="email" placeholder="you@example.com">
+      </div>
+      <button type="button" class="btn btn-secondary" id="btn-recovery-request">Request recovery</button>
+    </section>
+
+    <p class="footer-note"><a href="/checkout">Checkout</a> Â· <a href="/legal#terms">Terms</a> Â· <a href="/legal#privacy">Privacy</a></p>
+  </main>
+
+  <script src="/auth-config"></script>
+  <script src="/js/auth-common.js"></script>
+  <script src="/js/auth-account.js"></script>
+</body>
+</html>

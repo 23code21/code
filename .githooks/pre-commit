@@ -1,0 +1,24 @@
+#!/bin/sh
+# Pre-commit secret scan: block committing obvious secret material.
+# Install with: git config core.hooksPath .githooks
+set -eu
+
+patterns='AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}|sk_test_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|TREASURY_XPUB=[A-Za-z0-9]|JWT_SECRET=[A-Za-z0-9]| AUTH_HASH_PEPPER=[A-Za-z0-9]|STRIPE_WEBHOOK_SECRET=whsec_[A-Za-z0-9]'
+
+fail=0
+for f in $(git diff --cached --name-only --diff-filter=ACM); do
+  case "$f" in
+    website/node_modules/*|website/public/functions/*) continue ;;
+  esac
+  if git show ":$f" 2>/dev/null | grep -nE "$patterns" >/dev/null 2>&1; then
+    echo "BLOCKED: possible secret material in staged file: $f"
+    git show ":$f" | grep -nE "$patterns" | head -5
+    fail=1
+  fi
+done
+
+if [ "$fail" -ne 0 ]; then
+  echo "Commit aborted. Remove the secret, rotate it if it was ever pushed, and retry."
+  exit 1
+fi
+exit 0

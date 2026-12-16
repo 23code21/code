@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Checkout â€” code</title>
+  <link rel="stylesheet" href="/styles/auth.css">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+</head>
+<body>
+  <main class="auth-wrap wide">
+    <a class="auth-logo" href="/">
+      <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect width="28" height="28" rx="6" fill="currentColor" opacity="0.12"/><path d="M8 10h12M8 14h12M8 18h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+      code
+    </a>
+
+    <section class="auth-card" aria-labelledby="checkout-title">
+      <h1 id="checkout-title">Choose your plan</h1>
+      <p class="auth-sub">Prepaid plans. Card via Stripe, or crypto (USDC/USDT) at a EUR price locked for 15 minutes.</p>
+
+      <div id="checkout-msg" class="msg" role="status" aria-live="polite"></div>
+
+      <div class="plan-grid cols-3" id="plan-grid" role="group" aria-label="Plans"></div>
+
+      <div class="field">
+        <label for="months-select">Prepaid period</label>
+        <select id="months-select"></select>
+      </div>
+
+      <p class="hint" id="price-summary" aria-live="polite"></p>
+
+      <div class="auth-divider">payment method</div>
+
+      <div class="segmented" id="method-row" role="tablist" aria-label="Payment method">
+        <button type="button" data-method="card" class="active">Card</button>
+        <button type="button" data-method="crypto">Crypto</button>
+      </div>
+
+      <div id="card-box">
+        <button type="button" class="btn btn-primary" id="btn-card">Pay by card</button>
+        <p class="hint">You will be redirected to Stripe Checkout. Card details never touch our servers.</p>
+      </div>
+
+      <div id="crypto-box" style="display:none;">
+        <div class="row">
+          <div class="field">
+            <label for="chain-select">Network</label>
+            <select id="chain-select"></select>
+          </div>
+          <div class="field">
+            <label for="token-select">Token</label>
+            <select id="token-select">
+              <option value="USDC">USDC</option>
+              <option value="USDT">USDT</option>
+            </select>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-crypto">Get payment address</button>
+        <p class="hint">Send exactly the amount shown to the generated address on the selected network. Each invoice has its own address â€” never reuse it. Connecting your wallet is never required for payment.</p>
+
+        <div id="invoice-box" style="display:none;">
+          <div class="auth-divider">your invoice</div>
+          <div class="qr-box">
+            <div id="inv-qr" aria-label="Payment QR code"></div>
+            <div class="amount-big" id="inv-amount"></div>
+            <span class="status-pill" id="inv-status"></span>
+            <span class="countdown" id="inv-countdown"></span>
+          </div>
+          <div class="field">
+            <label>Recipient address</label>
+            <div class="copy-row">
+              <span class="mono" id="inv-recipient"></span>
+              <button type="button" class="btn btn-secondary" id="btn-copy-recipient">Copy address</button>
+            </div>
+          </div>
+          <button type="button" class="btn btn-secondary" id="btn-copy-amount">Copy amount</button>
+          <button type="button" class="btn btn-primary" id="btn-verify">I have paid â€” check now</button>
+          <p class="hint">Status updates automatically after on-chain confirmation. Underpayments can be topped up to the same address before the quote expires.</p>
+        </div>
+      </div>
+    </section>
+
+    <p class="footer-note"><a href="/account">Back to your account</a> Â· <a href="/legal#terms">Terms</a> Â· <a href="/legal#privacy">Privacy</a></p>
+  </main>
+
+  <script src="/auth-config"></script>
+  <script src="/js/auth-common.js"></script>
+  <script src="/js/auth-checkout.js"></script>
+</body>
+</html>

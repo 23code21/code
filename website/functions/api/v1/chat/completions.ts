@@ -105,6 +105,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     return jsonError(401, 'unauthorized');
   }
   const sub = String(user.sub);
+  if (user.scope === 'migration') return jsonError(403, 'migration required');
 
   let body: any;
   try {

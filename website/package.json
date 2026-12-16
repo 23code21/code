@@ -10,11 +10,27 @@
     "deploy:preview": "npm run build && wrangler pages deploy public --project-name=code --branch=preview"
   },
   "dependencies": {
-    "@stripe/stripe-js": "^4.0.0",
-    "stripe": "^16.0.0"
+    "@noble/curves": "1.9.2",
+    "@scure/bip32": "1.6.2",
+    "@simplewebauthn/server": "13.3.3",
+    "@stripe/stripe-js": "4.1.0",
+    "qrcode": "1.5.4",
+    "stripe": "17.7.0",
+    "viem": "2.58.13"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.2025000.0",
-    "wrangler": "^3.80.0"
+    "@cloudflare/workers-types": "4.20250617.0",
+    "@types/node": "22.17.0",
+    "@types/qrcode": "1.5.5",
+    "tsx": "4.20.3",
+    "typescript": "5.8.3",
+    "wrangler": "3.114.17"
+  },
+  "overrides": {
+    "zod": "4.6.7",
+    "ws": "8.23.2",
+    "miniflare": {
+      "zod": "3.25.76"
+    }
   }
 }

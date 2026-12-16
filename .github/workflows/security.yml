@@ -1,0 +1,38 @@
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  website-security:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx tsx --test --test-concurrency=1 test/security.test.ts
+      - run: npm audit --audit-level=critical
+      - run: node build.js
+      - name: Secret scan (diff)
+        run: |
+          if git log -1 --format= >/dev/null 2>&1; then :; fi
+          # fail on obvious secret material in tracked text files
+          patterns='AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|TREASURY_XPUB=[A-Za-z0-9]'
+          if grep -rInE "$patterns" --exclude-dir=node_modules --exclude-dir=public --exclude-dir=.git . ; then
+            echo "Possible secret material found — aborting."
+            exit 1
+          fi
+          echo "Secret scan clean."

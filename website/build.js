@@ -10,6 +10,8 @@ const PAGES = [
   'features',   // Features
   'docs',       // Documentation
   'login',      // Login/Auth
+  'checkout',   // Checkout (card + crypto)
+  'account',    // Account/security settings
   'dashboard',  // User Dashboard
   'admin',      // Admin Dashboard
   'legal',       // Legal (Privacy, Terms, DPA)
@@ -142,6 +144,16 @@ function copyAssets() {
   const assetsSrc = path.join(__dirname, 'src', 'assets');
   if (fs.existsSync(assetsSrc)) {
     copyRecursive(assetsSrc, path.join(__dirname, 'public'));
+  }
+
+  // Copy styles and scripts (auth pages)
+  const stylesSrc = path.join(__dirname, 'src', 'styles');
+  if (fs.existsSync(stylesSrc)) {
+    copyRecursive(stylesSrc, path.join(__dirname, 'public', 'styles'));
+  }
+  const jsSrc = path.join(__dirname, 'src', 'js');
+  if (fs.existsSync(jsSrc)) {
+    copyRecursive(jsSrc, path.join(__dirname, 'public', 'js'));
   }
   
   // Copy functions

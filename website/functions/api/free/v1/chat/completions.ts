@@ -176,9 +176,9 @@ const onRequestPostImpl: PagesFunction<Env> = async ({ request, env, waitUntil }
   const settle = async (tokensIn: number, tokensOut: number) => {
     const current = await getUsage(env, deviceId);
     await putUsage(env, deviceId, { req: current.req, tok: current.tok + tokensIn + tokensOut });
-    const spent = parseFloat((await env.FREE_KV.get(poolKey)) || '0') || 0;
+    const spent = parseFloat((await env.FREE_KV!.get(poolKey)) || '0') || 0;
     const add = useGroq ? 1 : neuronsFor(tokensIn, tokensOut);
-    await env.FREE_KV.put(poolKey, String(spent + add), { expirationTtl: COUNTER_TTL });
+    await env.FREE_KV!.put(poolKey, String(spent + add), { expirationTtl: COUNTER_TTL });
   };
 
   // --- upstream 1: Groq (free tier, OpenAI-compatible, streamed)---------
