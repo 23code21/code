@@ -4401,6 +4401,13 @@ function renderCtxPop() {
   planRowEl.appendChild(el('span', 'ctx-row-val', info ? info.planLabel : '—'));
   list.appendChild(planRowEl);
 
+  if (info && info.tier === 'free') {
+    const resetRow = el('div', 'ctx-row');
+    resetRow.appendChild(el('span', 'ctx-row-label', t('ctx.free_reset')));
+    resetRow.appendChild(el('span', 'ctx-row-val', t('ctx.free_reset_at')));
+    list.appendChild(resetRow);
+  }
+
   if (tab && tab.ctx && tab.ctx.limit > 0) {
     const pct = Math.min(100, Math.round((tab.ctx.used / tab.ctx.limit) * 100));
     const bar = el('div', 'ctx-bar');
@@ -4453,6 +4460,7 @@ function showFreeLimitCard() {
   const node = el('div', 'free-limit-card');
   const line = el('div', 'free-limit-line');
   line.appendChild(el('span', 'free-limit-title', t('free_limit.title')));
+  line.appendChild(el('span', 'free-limit-body', t('free_limit.body_reset')));
   const b = el('button', 'free-limit-link', t('free_limit.see_plans'));
   b.type = 'button';
   b.addEventListener('click', () => openSettingsModal('credits'));
