@@ -4351,13 +4351,7 @@ function planUsageInfo(bill) {
     }
   }
   const pct = Math.max(0, Math.min(100, Number(bill.free_tier_usage_percent) || 0));
-  const reqUsed = Number(bill.free_tier_requests_used) || 0;
-  const reqLimit = Number(bill.free_tier_requests_limit) || 0;
-  const tokUsed = Number(bill.free_tier_tokens_used) || 0;
-  const tokLimit = Number(bill.free_tier_tokens_limit) || 0;
-  const detail = reqLimit > 0 && tokLimit > 0
-    ? reqUsed + '/' + reqLimit + ' requests · ' + fmtK(tokUsed) + '/' + fmtK(tokLimit) + ' tokens'
-    : 'Free allowance used today';
+  const detail = 'Free allowance used today';
   return {
     pct, planLabel, tier,
     detail: tier === 'free' ? detail : 'Balance exhausted — free tier active',
@@ -4406,30 +4400,6 @@ function renderCtxPop() {
   planRowEl.appendChild(el('span', 'ctx-row-label', t('set2.acct_plan')));
   planRowEl.appendChild(el('span', 'ctx-row-val', info ? info.planLabel : '—'));
   list.appendChild(planRowEl);
-
-  if (info) {
-    const bill = state.billing || {};
-    const reqUsed = Number(bill.free_tier_requests_used) || 0;
-    const reqLimit = Number(bill.free_tier_requests_limit) || 0;
-    const tokUsed = Number(bill.free_tier_tokens_used) || 0;
-    const tokLimit = Number(bill.free_tier_tokens_limit) || 0;
-    if (reqLimit > 0) {
-      const rr = el('div', 'ctx-row');
-      rr.appendChild(el('span', 'ctx-row-label', t('ctx.requests_today')));
-      rr.appendChild(el('span', 'ctx-row-val', reqUsed + ' / ' + reqLimit));
-      list.appendChild(rr);
-    }
-    if (tokLimit > 0) {
-      const tr = el('div', 'ctx-row');
-      tr.appendChild(el('span', 'ctx-row-label', t('ctx.tokens_today')));
-      tr.appendChild(el('span', 'ctx-row-val', fmtK(tokUsed) + ' / ' + fmtK(tokLimit)));
-      list.appendChild(tr);
-    }
-    const pr = el('div', 'ctx-row');
-    pr.appendChild(el('span', 'ctx-row-label', t('ctx.free_allowance')));
-    pr.appendChild(el('span', 'ctx-row-val', t('ctx.used_today').replace('{pct}', info.pct)));
-    list.appendChild(pr);
-  }
 
   if (tab && tab.ctx && tab.ctx.limit > 0) {
     const pct = Math.min(100, Math.round((tab.ctx.used / tab.ctx.limit) * 100));
@@ -4483,10 +4453,6 @@ function showFreeLimitCard() {
   const node = el('div', 'free-limit-card');
   const line = el('div', 'free-limit-line');
   line.appendChild(el('span', 'free-limit-title', t('free_limit.title')));
-  const reqLimit = Number(state.billing && state.billing.free_tier_requests_limit) || 0;
-  let body = t('free_limit.body_reset').replace('{time}', '00:00');
-  if (reqLimit > 0) body = body.replace('50', String(reqLimit));
-  line.appendChild(el('span', 'free-limit-body', body));
   const b = el('button', 'free-limit-link', t('free_limit.see_plans'));
   b.type = 'button';
   b.addEventListener('click', () => openSettingsModal('credits'));
@@ -5967,7 +5933,7 @@ function speedLabel(m) {
 function modelBlurb(m) {
   // Free tier DeepSeek Flash v4.1 - show limits
   if (m.id === 'deepseek-v4-flash') {
-    const bits = ['50 requests/day · 200k tokens/day · 8k tokens/request'];
+    const bits = [];
     const cost = costLabel(m);
     if (cost && cost !== t('model.free_lower')) bits.push(cost);
     else bits.push(t('chrome.free_tier'));
@@ -5975,7 +5941,7 @@ function modelBlurb(m) {
     return bits.join(' · ');
   }
   
-  if (m.id === 'deepseek-free') return m.local ? 'local · smart routing · 50/day' : 'cloud · 50/day';
+  if (m.id === 'deepseek-free') return m.local ? 'local · smart routing' : 'cloud';
 
   const bits = [];
   if (m.local) {
@@ -6888,7 +6854,6 @@ function renderPlan(container) {
     const freeRow = el('div', 'plan-row plan-sub-row');
     const fLeft = el('div', 'plan-sub-left');
     fLeft.appendChild(el('span', 'plan-row-label', t('plan.free')));
-    fLeft.appendChild(el('span', 'plan-sub-credits', t('plan.free_req')));
     freeRow.appendChild(fLeft);
     const fRight = el('div', 'plan-sub-right');
     fRight.appendChild(el('span', 'plan-sub-price', '0€'));
