@@ -1356,7 +1356,6 @@ const SETTINGS_GROUPS = [
     { id: 'general', label: 'General', icon: setIcon('<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>') },
     { id: 'appearance', label: 'Appearance', icon: setIcon('<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="0.6" fill="currentColor"/><circle cx="12" cy="7.5" r="0.6" fill="currentColor"/><circle cx="15.5" cy="10" r="0.6" fill="currentColor"/><path d="M12 21c4.5 0 9-3.6 9-9"/>') },
     { id: 'notifications', label: 'Notifications', icon: setIcon('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/>') },
-    { id: 'free', label: 'Free Tier', icon: setIcon('<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.8 12.2 20 3M16 6l3 3M13.5 8.5l2.5 2.5"/>') },
     { id: 'keybindings', label: 'Keyboard Shortcuts', icon: setIcon('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>') },
   ] },
   { group: 'Data', items: [
@@ -1526,9 +1525,6 @@ function renderSettingsTab(tabId, settings, acct, bill) {
       break;
     case 'notifications':
       html = renderNotificationsTab();
-      break;
-    case 'free':
-      html = renderFreeTab();
       break;
     case 'privacy':
       html = renderPrivacyTab(settings.privacy);
@@ -2092,40 +2088,93 @@ function renderTerminalTab(term) {
   `;
 }
 
+const AVATAR_PRESETS = [
+  ['code', 'Code', '#8a6a12', '<path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/>'],
+  ['nova', 'Nova', '#3b6fe0', '<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>'],
+  ['orion', 'Orion', '#5b4bc4', '<circle cx="6" cy="6" r="1.7" fill="#fff" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="#fff" stroke="none"/><circle cx="18" cy="18" r="1.7" fill="#fff" stroke="none"/><path d="M7.6 7.6l2.8 2.8M13.6 13.6l2.8 2.8"/>'],
+  ['vega', 'Vega', '#0e7c86', '<path d="M3 16c3-6 6-6 9 0s6 6 9 0"/><circle cx="17" cy="6" r="2"/>'],
+  ['lyra', 'Lyra', '#b04a8a', '<path d="M9 3v13"/><path d="M9 16a4.2 3.2 0 1 1-6.2 0A4.2 3.2 0 0 1 9 16z"/><path d="M18 4v12"/><path d="M18 16a4.2 3.2 0 1 1-6.2 0A4.2 3.2 0 0 1 18 16z"/>'],
+  ['sol', 'Sol', '#d97b36', '<circle cx="12" cy="12" r="3.6"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2.1 2.1M16.9 16.9L19 19M19 5l-2.1 2.1M7.1 16.9L5 19"/>'],
+  ['atlas', 'Atlas', '#4a6fa0', '<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c3 3.6 3 13.6 0 17.2M12 3.4c-3 3.6-3 13.6 0 17.2"/>'],
+  ['aurora', 'Aurora', '#2ea84f', '<path d="M4 19a8.5 8.5 0 0 1 17 0"/><path d="M7.5 19a5 5 0 0 1 9 0"/><path d="M12 3v3"/>'],
+  ['ember', 'Ember', '#c2452d', '<path d="M12 3c1.2 4.2-4.2 6.2-4.2 10.2a4.6 4.6 0 0 0 9.2 0c0-2.1-1-3.6-2.1-5.2-.7 1.2-1.3 1.9-2.3 2.1.9-2.5.2-5.3-.6-7.1z"/>'],
+  ['halo', 'Halo', '#7a5fd0', '<circle cx="12" cy="12" r="7.2"/><circle cx="12" cy="12" r="2.4"/>'],
+  ['iris', 'Iris', '#3f8fbf', '<circle cx="12" cy="12" r="8.2"/><path d="M12 3.8v5.4M19.1 7.9l-4.7 2.7M19.1 16.1l-4.7-2.7M12 20.2v-5.4M4.9 16.1l4.7-2.7M4.9 7.9l4.7 2.7"/>'],
+  ['juno', 'Juno', '#a85b2a', '<path d="M4 18.5L3 9.5l5 4 4-7.2 4 7.2 5-4-1 9z"/><path d="M5 21.5h14"/>'],
+  ['koda', 'Koda', '#5d7a3a', '<path d="M5 19.5C5 10.5 11 4.5 20 4.5c0 9-6 15-15 15z"/><path d="M5 19.5c2.8-6 6.8-10.2 11-12.5"/>'],
+  ['luna', 'Luna', '#4b5cc4', '<path d="M20.2 14.8A8.6 8.6 0 1 1 9.2 3.8a7.2 7.2 0 0 0 11 11z"/>'],
+  ['mira', 'Mira', '#bc4a6b', '<path d="M12 3l2.8 6.2L21 12l-6.2 2.8L12 21l-2.8-6.2L3 12l6.2-2.8z"/>'],
+  ['onyx', 'Onyx', '#3a3f4a', '<path d="M12 3l8.2 4.7v9.6L12 22l-8.2-4.7V7.7z"/><circle cx="12" cy="12.2" r="2.2"/>'],
+  ['pixel', 'Pixel', '#2f9e8f', '<rect x="4" y="4" width="7" height="7" rx="1.4"/><rect x="13" y="4" width="7" height="7" rx="1.4"/><rect x="4" y="13" width="7" height="7" rx="1.4"/><rect x="13" y="13" width="7" height="7" rx="1.4"/>'],
+  ['zephyr', 'Zephyr', '#6b7fa3', '<path d="M3 8h10.5a3 3 0 1 0-3-3"/><path d="M3 12.5h14.5a3 3 0 1 1-3 3"/><path d="M3 17h7.5"/>'],
+];
+
+const FOOT_PERSON_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6.8" r="3.1"/><path d="M3.6 16.8c1.3-3.1 3.6-4.6 6.4-4.6s5.1 1.5 6.4 4.6"/></svg>';
+
+function avatarPreset(id) {
+  return AVATAR_PRESETS.find((p) => p[0] === id) || AVATAR_PRESETS[0];
+}
+
+function avatarArt(id) {
+  const p = avatarPreset(id);
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" fill="' + p[2] + '"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + p[3] + '</g></svg>';
+}
+
+function acctEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const ACCT_KEY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8L20 3"/><path d="M16.5 6.5l3 3"/></svg>';
+const ACCT_GITHUB_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>';
+const ACCT_GOOGLE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.85 0-5.23-1.92-6.08-4.5H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.92 14.13A6.13 6.13 0 0 1 5.6 12c0-.74.13-1.46.35-2.13V7.03H2.18a11 11 0 0 0 0 9.94l3.74-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.2 1.64l3.15-3.15A11 11 0 0 1 12 1 11 11 0 0 0 2.18 7.03l3.74 2.84C6.77 7.3 9.15 5.38 12 5.38z"/></svg>';
+const ACCT_WALLET_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h12A2.5 2.5 0 0 1 20 7.5v1"/><path d="M3 7.5V17a2.5 2.5 0 0 0 2.5 2.5H20a1 1 0 0 0 1-1v-8a2.5 2.5 0 0 0-2.5-2.5H5.5A2.5 2.5 0 0 1 3 5.5v2z"/><circle cx="16.8" cy="13.8" r="1.15" fill="currentColor" stroke="none"/></svg>';
+
 function renderAccountTab(acct, bill) {
   if (!state.account) {
+    const row = (method, svg, labelKey, label) =>
+      '<button type="button" id="set-acct-auth-' + method + '" class="auth-option" data-method="' + method + '">' + svg +
+      '<span data-i18n="' + labelKey + '">' + label + '</span></button>';
     return `
     <div class="settings-section">
       <h3 data-i18n="setnav.account">Account</h3>
-      <div class="settings-signin-hint">
-        <span data-i18n="set2.acct_signed_out">You are not signed in. Sign in to manage your profile, plan and credits.</span>
-        <button class="btn solid btn-google-signin" id="btn-signin-from-settings"><span data-i18n="chrome.signin_google">Sign in</span></button>
+      <div class="auth-forms acct-signin-forms">
+        ${row('passkey', ACCT_KEY_SVG, 'auth.passkey', 'Continue with passkey')}
+        ${row('google', ACCT_GOOGLE_SVG, 'auth.google', 'Continue with Google')}
+        ${row('github', ACCT_GITHUB_SVG, 'auth.github', 'Continue with GitHub')}
+        ${row('wallet', ACCT_WALLET_SVG, 'auth.wallet', 'Connect wallet')}
       </div>
     </div>
   `;
   }
+  const currentAvatar = acct.avatar || 'code';
+  const gallery = AVATAR_PRESETS.map((p) =>
+    '<button type="button" class="avatar-option' + (p[0] === currentAvatar ? ' is-selected' : '') + '" data-avatar="' + p[0] + '" title="' + p[1] + '" aria-label="' + p[1] + '">' + avatarArt(p[0]) + '</button>'
+  ).join('');
   return `
     <div class="settings-section">
       <h3 data-i18n="set2.acct_profile">Profile</h3>
       <div class="settings-row avatar-row">
-        <div class="account-avatar-large">${(acct.name?.charAt(0) || 'U').toUpperCase()}</div>
+        <div class="account-avatar-large" id="acct-avatar-preview">${avatarArt(currentAvatar)}</div>
         <div class="avatar-info">
-          <div class="avatar-name">${acct.name || 'User'}</div>
-          <div class="avatar-email">${acct.email || 'No email'}</div>
+          <div class="avatar-name">${acctEsc(acct.name || 'User')}</div>
+          <div class="avatar-email">${acctEsc(acct.email || '')}</div>
         </div>
       </div>
       <div class="settings-row">
         <label data-i18n="account.name">Display Name</label>
-        <input type="text" id="set-profile-name" value="${acct.name || ''}" placeholder="Your name" data-i18n-placeholder="chrome.your_name">
+        <input type="text" id="set-profile-name" value="${acctEsc(acct.name || '')}" placeholder="Your name" data-i18n-placeholder="chrome.your_name">
       </div>
       <div class="settings-actions">
         <button class="btn solid" id="btn-save-profile" data-i18n="set2.acct_save_profile">Save Profile</button>
       </div>
+      <div class="avatar-gallery-label" data-i18n="set2.acct_avatar">Profile picture</div>
+      <div class="avatar-gallery" role="group" aria-label="Profile picture">${gallery}</div>
     </div>
     <div class="settings-section">
       <h3 data-i18n="set2.acct_subscription">Subscription</h3>
       <div class="settings-row"><label data-i18n="set2.acct_plan">Plan</label><span class="setting-value">${formatSubscription(bill)}</span></div>
       <div class="settings-row"><label data-i18n="foot.credits">Credits</label><span class="setting-value highlight">${creditsText(bill.credits_label || '0 Credits')}</span></div>
+      <div class="settings-row"><label data-i18n="settab.email">Email</label><span class="setting-value">${acctEsc(acct.email || '—')}</span></div>
       <div class="settings-actions">
         <button class="btn" id="btn-manage-billing-2" data-i18n="set2.acct_manage_billing">Manage Billing</button>
         <button class="btn solid" id="btn-upgrade-2" data-i18n="set2.acct_upgrade">Upgrade Plan</button>
@@ -2346,56 +2395,6 @@ function wireNotificationsTab() {
   });
 }
 
-function renderFreeTab() {
-  const presets = [
-    ['Groq', 'https://api.groq.com/openai/v1', 'openai/gpt-oss-120b'],
-    ['OpenRouter', 'https://openrouter.ai/api/v1', 'openrouter/free'],
-    ['Muse Spark', 'https://api.meta.ai/v1', 'muse-spark-1.3-contributor'],
-    ['MiMo', 'https://api.xiaomimimo.com/v1', 'mimo-v2.6-flash'],
-  ];
-  const buttons = presets.map(([name, base, model]) =>
-    `<button type="button" class="btn free-preset" data-base="${base}" data-model="${model}">${name}</button>`).join('');
-  return `
-    <div class="settings-section">
-      <h3 data-i18n="set2.free_title">Your own free key</h3>
-      <div class="settings-row">
-        <label data-i18n="set2.free_base">Base URL</label>
-        <input type="text" id="set-free-base" placeholder="https://api.groq.com/openai/v1" spellcheck="false">
-      </div>
-      <div class="settings-row">
-        <label data-i18n="settab.model">Model</label>
-        <input type="text" id="set-free-model" placeholder="openai/gpt-oss-120b" spellcheck="false">
-      </div>
-      <div class="settings-row">
-        <label data-i18n="set2.free_key">API key</label>
-        <input type="password" id="set-free-key" placeholder="Your own free key" autocomplete="off" spellcheck="false">
-      </div>
-      <p class="settings-hint" data-i18n="set2.free_hint">Bring your own free key (Groq, OpenRouter, Meta or MiMo). Every account has its own daily quota, so the key stays on this device and is never shipped with the app. Leave the key empty to use the local Ollama models instead.</p>
-      <div class="settings-actions">${buttons}</div>
-    </div>
-  `;
-}
-
-function wireFreeTab(settings) {
-  if (!settings.ai) settings.ai = {};
-  const ai = settings.ai;
-  const base = $('#set-free-base');
-  const model = $('#set-free-model');
-  const key = $('#set-free-key');
-  if (!base && !model && !key) return;
-  if (base) base.value = ai.free_model_base_url || '';
-  if (model) model.value = ai.free_model || '';
-  if (key) key.value = ai.free_model_key || '';
-  base?.addEventListener('input', (e) => { ai.free_model_base_url = e.target.value; });
-  model?.addEventListener('input', (e) => { ai.free_model = e.target.value; });
-  key?.addEventListener('input', (e) => { ai.free_model_key = e.target.value; });
-  document.querySelectorAll('.free-preset').forEach((btn) => btn.addEventListener('click', () => {
-    if (base) { base.value = btn.dataset.base; base.dispatchEvent(new Event('input', { bubbles: true })); }
-    if (model) { model.value = btn.dataset.model; model.dispatchEvent(new Event('input', { bubbles: true })); }
-    key?.focus();
-  }));
-}
-
 function attachSettingsListeners(settings, acct, bill) {
   // Appearance (theme/accent/scale live on the Appearance tab)
   $('#set-language')?.addEventListener('change', e => { settings.appearance.language = e.target.value; setLanguage(e.target.value); refreshLocalizedChrome(); });
@@ -2443,15 +2442,26 @@ function attachSettingsListeners(settings, acct, bill) {
   $('#set-cursor-style')?.addEventListener('change', e => { settings.terminal.cursor_style = e.target.value; });
   
   // Account
-  $('#btn-signin-from-settings')?.addEventListener('click', () => {
-    closeSettingsModal();
-    openAuthModal();
-  });
+  for (const m of ['passkey', 'google', 'github', 'wallet']) {
+    $('#set-acct-auth-' + m)?.addEventListener('click', () => { closeSettingsModal(); startWebAuth(m); });
+  }
+  document.querySelectorAll('.avatar-option').forEach((btn) => btn.addEventListener('click', async () => {
+    const id = btn.dataset.avatar;
+    if (!id) return;
+    try {
+      await invoke('account_profile_update', { args: { avatar: id } });
+      if (state.account) { state.account.avatar = id; storeAccount(state.account); }
+      document.querySelectorAll('.avatar-option').forEach((b) => b.classList.toggle('is-selected', b.dataset.avatar === id));
+      const prev = $('#acct-avatar-preview');
+      if (prev) prev.innerHTML = avatarArt(id);
+      refreshAuthUI();
+    } catch (e) { notice(String(e)); }
+  }));
   $('#btn-save-profile')?.addEventListener('click', () => {
     const name = $('#set-profile-name')?.value?.trim();
     if (name) {
       invoke('account_profile_update', { args: { name } }).then(() => {
-        if (state.account) state.account.name = name;
+        if (state.account) { state.account.name = name; storeAccount(state.account); }
         refreshAuthUI();
         notice(t('common.save') + ': ' + name, 3000);
       });
@@ -2518,7 +2528,6 @@ function attachSettingsListeners(settings, acct, bill) {
   // Appearance / Notifications / About tabs (elements exist only on their tab)
   wireAppearanceTab(settings.appearance);
   wireNotificationsTab();
-  wireFreeTab(settings);
   wireAboutTab();
 }
 
@@ -2724,13 +2733,16 @@ function clearAccount() {
 function refreshAuthUI() {
   setAuthTab();
   const label = $('foot-login-label');
+  const avatarEl = $('foot-avatar');
+  if (avatarEl) {
+    const av = state.account && state.account.avatar;
+    avatarEl.innerHTML = av ? avatarArt(av) : FOOT_PERSON_SVG;
+  }
   if (label) {
-    // Requirement: bottom-left shows the account name, but when an
-    // update is available the name is REPLACED by "Update available".
     if (state.updateAvailable) {
       label.textContent = t('account.update_available') || 'Update available';
     } else {
-      label.textContent = state.account ? (state.account.name || t('account.title') || 'Account') : (t('account.google_login') || 'Sign in');
+      label.textContent = state.account ? (state.account.name || 'Account') : (t('account.google_login') || 'Sign in');
     }
   }
   const ub = $('account-update-badge');
@@ -6854,7 +6866,6 @@ function renderPlan(container) {
       packs.rows.appendChild(row);
     }
   }
-  target.appendChild(packs.card);
 
   /* ---- subscriptions ---------------------------------------------------- */
   const subs = planCard(t('plan.subscriptions'), t('plan.subs_sub'));
@@ -6904,6 +6915,7 @@ function renderPlan(container) {
     }
   }
   target.appendChild(subs.card);
+  target.appendChild(packs.card);
 
   if (bill && !bill.stripe_configured) {
     target.appendChild(el('p', 'plan-note', t('plan.stripe_missing')));
@@ -6916,19 +6928,23 @@ function renderPlan(container) {
   // and credits are computed by the same function that will charge them,
   // so the screen and the charge cannot disagree.
   const custom = planCard(t('plan.custom'), t('plan.custom_sub'));
-  const amountRow = el('div', 'plan-row');
-  amountRow.appendChild(el('span', 'plan-row-label', t('plan.buy_credits')));
+  const customBox = el('div', 'plan-custom');
+  const customInputWrap = el('div', 'plan-custom-input');
+  customInputWrap.appendChild(el('span', 'plan-custom-euro', '€'));
   const amountInput = el('input');
-  amountInput.type = 'number';
+  amountInput.type = 'text';
+  amountInput.inputMode = 'decimal';
   amountInput.min = '5';
+  amountInput.max = '10000000';
   amountInput.step = '0.01';
   amountInput.value = '25.00';
   amountInput.setAttribute('aria-label', t('plan.amount_aria'));
-  amountInput.classList.add('plan-amount');
-  amountRow.appendChild(amountInput);
-  custom.rows.appendChild(amountRow);
+  amountInput.classList.add('plan-custom-field');
+  customInputWrap.appendChild(amountInput);
+  customBox.appendChild(customInputWrap);
+  custom.rows.appendChild(customBox);
 
-  const customQuote = el('p', 'plan-note', '');
+  const customQuote = el('p', 'plan-note plan-custom-quote', '');
   custom.rows.appendChild(customQuote);
   const buyCustom = button(t('plan.buy'), () => checkoutCustom(amountInput.value, buyCustom));
   buyCustom.disabled = !bill || !bill.stripe_configured;
@@ -6945,7 +6961,7 @@ function renderPlan(container) {
     if (quoteTimer) clearTimeout(quoteTimer);
     quoteTimer = setTimeout(async () => {
       const cents = euroToCents(amountInput.value);
-      if (cents === null) {
+      if (cents === null || cents > 1000000000) {
         customQuote.textContent = t('plan.amount_range');
         buyCustom.disabled = true;
         return;
@@ -7025,10 +7041,10 @@ function renderPlan(container) {
 let usagePollTimer = null;
 
 function syncUpgradeButton() {
-  const b = document.getElementById('welcome-upgrade');
-  if (!b) return;
+  const line = document.getElementById('welcome-plan-line');
+  if (!line) return;
   const tier = (state.billing && state.billing.subscription_tier) || 'free';
-  b.classList.toggle('hidden', tier !== 'free');
+  line.classList.toggle('hidden', tier !== 'free');
 }
 
 function startUsagePolling() {
@@ -7071,7 +7087,7 @@ setTimeout(initUsageIndicator, 1000);
  */
 function euroToCents(raw) {
   const s = String(raw == null ? '' : raw).trim().replace(',', '.');
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(s)) return null;
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(s)) return null;
   const [whole, frac] = s.split('.');
   return Number(whole) * 100 + Number(frac || 0) * (frac && frac.length === 1 ? 10 : 1);
 }
@@ -8011,10 +8027,18 @@ function sideCursorMove(x, y, labelText) {
   if (!cur) return;
   cur.style.transform = 'translate(' + x + 'px,' + y + 'px)';
   const lab = $('side-cursor-label');
-  if (lab) lab.textContent = labelText ? clipped(labelText, 42) : '';
+  if (lab) lab.textContent = 'code';
   cur.classList.remove('tap');
   void cur.offsetWidth;
   cur.classList.add('tap');
+}
+
+function sideSimpleText(s) {
+  const t = String(s || '').replace(/[A-Za-z]:\\[^\s]+/g, (m) => {
+    const parts = m.split(/[\\/]/);
+    return parts[parts.length - 1];
+  }).replace(/\s+/g, ' ').trim();
+  return clipped(t, 90);
 }
 
 function sideSay(kind, text) {
@@ -8023,7 +8047,7 @@ function sideSay(kind, text) {
   const row = el('div', 'side-row side-' + kind);
   row.appendChild(el('span', 'side-row-dot'));
   const body = el('span', 'side-row-text');
-  body.textContent = text;
+  body.textContent = sideSimpleText(text);
   row.appendChild(body);
   feed.appendChild(row);
   while (feed.children.length > 80) feed.removeChild(feed.firstChild);
@@ -8112,7 +8136,7 @@ function sideObserve(ev) {
       sideSetStatus('working');
       if (side.thinkTimer) clearTimeout(side.thinkTimer);
       side.thinkTimer = setTimeout(() => {
-        const txt = clipped(stripThinkDeltas(side.thinkBuf).replace(/\s+/g, ' ').trim(), 160);
+        const txt = sideSimpleText(stripThinkDeltas(side.thinkBuf));
         side.thinkBuf = '';
         if (txt) sideSay('thinking', txt);
       }, 900);
@@ -8120,11 +8144,11 @@ function sideObserve(ev) {
     }
     case 'action':
       sideSetStatus('working');
-      if (ev.preview) sideSay('action', clipped(String(ev.preview), 160));
+      if (ev.preview) sideSay('action', sideSimpleText(ev.preview));
       sideTour(ev.preview || '');
       break;
     case 'result':
-      sideSay(ev.ok ? 'ok' : 'fail', clipped(String(ev.output || ''), 160));
+      sideSay(ev.ok ? 'ok' : 'fail', sideSimpleText(ev.output || ''));
       sideTour('');
       break;
     case 'diff':
@@ -8145,7 +8169,7 @@ function sideObserve(ev) {
       sideSay('done', t('panel.done'));
       break;
     case 'error':
-      sideSay('fail', clipped(String(ev.message || ev.error || ''), 160));
+      sideSay('fail', sideSimpleText(ev.message || ev.error || ''));
       break;
     default:
       break;
@@ -8599,9 +8623,7 @@ document.addEventListener('keydown', (e) => {
   });
 }
 wire(els.footAgent, 'click', () => { openPop('agent'); });
-wire(els.footLogin, 'click', () => {
-  if (state.account) { openSettingsModal(); } else { openAuthModal(); }
-});
+wire(els.footLogin, 'click', () => { openSettingsModal('account'); });
 wire(els.railNew, 'click', () => { newChat(); });
 wire(els.railSearchBtn, 'click', () => {
   // The search field is always visible; the icon button just focuses it
@@ -8682,6 +8704,14 @@ wire($('side-close'), 'click', () => { toggleSidePanel(false); });
 wire($('side-open-btn'), 'click', () => { sideOpenCurrent(); });
 wire($('side-file-open'), 'click', () => { sideOpenCurrent(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && side.open) toggleSidePanel(false); });
+document.addEventListener('click', (e) => {
+  if (!side.open) return;
+  const panel = $('side-panel');
+  const tog = $('side-toggle');
+  if (panel && panel.contains(e.target)) return;
+  if (tog && tog.contains(e.target)) return;
+  toggleSidePanel(false);
+});
 window.codeSide = { toggle: toggleSidePanel, previewFile: sidePreviewFile, say: sideSay };
 wire(els.historyToggle, 'click', () => {
   state.historyOpen = !state.historyOpen;
@@ -9500,6 +9530,16 @@ async function boot() {
 
   // Load and apply user settings first
   await loadAndApplySettings();
+  state.account = storedAccount();
+  try {
+    const prof = await invoke('account_profile_get');
+    if (prof && state.account) {
+      if (!state.account.name && prof.name) state.account.name = prof.name;
+      if (!state.account.avatar && prof.avatar) state.account.avatar = prof.avatar;
+      storeAccount(state.account);
+    }
+  } catch (_) {}
+  refreshAuthUI();
 
   try { applyTheme(localStorage.getItem('code-theme') || 'light'); } catch (_) { applyTheme('light'); }
   // Apply the persisted UI language across every [data-i18n] node before

@@ -39,6 +39,18 @@ pub enum AvatarId {
     Vega,
     Lyra,
     Sol,
+    Atlas,
+    Aurora,
+    Ember,
+    Halo,
+    Iris,
+    Juno,
+    Koda,
+    Luna,
+    Mira,
+    Onyx,
+    Pixel,
+    Zephyr,
 }
 
 impl AvatarId {
@@ -50,6 +62,18 @@ impl AvatarId {
             Self::Vega => "vega",
             Self::Lyra => "lyra",
             Self::Sol => "sol",
+            Self::Atlas => "atlas",
+            Self::Aurora => "aurora",
+            Self::Ember => "ember",
+            Self::Halo => "halo",
+            Self::Iris => "iris",
+            Self::Juno => "juno",
+            Self::Koda => "koda",
+            Self::Luna => "luna",
+            Self::Mira => "mira",
+            Self::Onyx => "onyx",
+            Self::Pixel => "pixel",
+            Self::Zephyr => "zephyr",
         }
     }
 
@@ -61,6 +85,18 @@ impl AvatarId {
             Self::Vega => "Vega",
             Self::Lyra => "Lyra",
             Self::Sol => "Sol",
+            Self::Atlas => "Atlas",
+            Self::Aurora => "Aurora",
+            Self::Ember => "Ember",
+            Self::Halo => "Halo",
+            Self::Iris => "Iris",
+            Self::Juno => "Juno",
+            Self::Koda => "Koda",
+            Self::Luna => "Luna",
+            Self::Mira => "Mira",
+            Self::Onyx => "Onyx",
+            Self::Pixel => "Pixel",
+            Self::Zephyr => "Zephyr",
         }
     }
 
@@ -72,6 +108,18 @@ impl AvatarId {
             "vega" => Some(Self::Vega),
             "lyra" => Some(Self::Lyra),
             "sol" => Some(Self::Sol),
+            "atlas" => Some(Self::Atlas),
+            "aurora" => Some(Self::Aurora),
+            "ember" => Some(Self::Ember),
+            "halo" => Some(Self::Halo),
+            "iris" => Some(Self::Iris),
+            "juno" => Some(Self::Juno),
+            "koda" => Some(Self::Koda),
+            "luna" => Some(Self::Luna),
+            "mira" => Some(Self::Mira),
+            "onyx" => Some(Self::Onyx),
+            "pixel" => Some(Self::Pixel),
+            "zephyr" => Some(Self::Zephyr),
             _ => None,
         }
     }
@@ -84,6 +132,18 @@ impl AvatarId {
             Self::Vega,
             Self::Lyra,
             Self::Sol,
+            Self::Atlas,
+            Self::Aurora,
+            Self::Ember,
+            Self::Halo,
+            Self::Iris,
+            Self::Juno,
+            Self::Koda,
+            Self::Luna,
+            Self::Mira,
+            Self::Onyx,
+            Self::Pixel,
+            Self::Zephyr,
         ]
     }
 }
@@ -290,7 +350,7 @@ mod tests {
         assert_eq!(AvatarId::parse("code"), Some(AvatarId::Code));
         assert_eq!(AvatarId::parse("nova"), Some(AvatarId::Nova));
         assert_eq!(AvatarId::parse("NOPE"), None);
-        assert_eq!(AvatarId::all().len(), 6);
+        assert_eq!(AvatarId::all().len(), 18);
         assert_eq!(Language::parse("de"), Some(Language::De));
         assert_eq!(Language::parse("pt-BR"), None);
         assert_eq!(Language::all().len(), 6);

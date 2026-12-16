@@ -1827,18 +1827,22 @@ fn free_local_model_name() -> String {
     }
 }
 
+fn pretty_free_model_name(model: &str) -> String {
+    let lower = model.to_ascii_lowercase();
+    if lower.contains("muse-spark") {
+        "Muse Spark Free".to_string()
+    } else if lower.contains("mimo") {
+        "MiMo Free".to_string()
+    } else if lower.contains("llama-3.1-8b") {
+        "Llama 3.1 8B".to_string()
+    } else {
+        model.to_string()
+    }
+}
+
 fn free_display_label() -> String {
     match free_remote_model() {
-        Some(model) => {
-            let lower = model.to_ascii_lowercase();
-            if lower.contains("muse-spark") {
-                "Muse Spark Free".to_string()
-            } else if lower.contains("mimo") {
-                "MiMo Free".to_string()
-            } else {
-                model
-            }
-        }
+        Some(model) => pretty_free_model_name(&model),
         None => {
             // An explicitly loopback free endpoint (developer setup)
             // keeps showing the local tag; the default free tier runs
@@ -1902,7 +1906,7 @@ fn load_free_backend_creds(data_dir: &Path) -> Option<FreeBackendCreds> {
 fn free_backend_label() -> String {
     if let Some(dir) = milo_data_dir() {
         if let Some(creds) = load_free_backend_creds(&dir) {
-            return creds.model;
+            return pretty_free_model_name(&creds.model);
         }
     }
     "Free Cloud".to_string()

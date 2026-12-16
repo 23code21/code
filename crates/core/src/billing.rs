@@ -341,37 +341,39 @@ pub const CREDIT_FEE_BPS: u64 = 0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CreditPack {
-    #[serde(rename = "credits_5")]
-    C5,
-    #[serde(rename = "credits_10")]
-    C10,
-    #[serde(rename = "credits_25")]
-    C25,
     #[serde(rename = "credits_50")]
     C50,
     #[serde(rename = "credits_100")]
     C100,
+    #[serde(rename = "credits_250")]
+    C250,
+    #[serde(rename = "credits_500")]
+    C500,
+    #[serde(rename = "credits_1000")]
+    C1000,
 }
 
 impl CreditPack {
     pub fn id(self) -> &'static str {
         match self {
-            Self::C5 => "credits_5",
-            Self::C10 => "credits_10",
-            Self::C25 => "credits_25",
             Self::C50 => "credits_50",
             Self::C100 => "credits_100",
+            Self::C250 => "credits_250",
+            Self::C500 => "credits_500",
+            Self::C1000 => "credits_1000",
         }
     }
 
     /// Base face value in euro-cents (granted 1:1 as credits).
+    /// Same steps as the subscription ladder (€50/100/250/500/1000), so the
+    /// one-time packs and the monthly plans read as one price system.
     pub fn base_cents(self) -> u64 {
         match self {
-            Self::C5 => 500,
-            Self::C10 => 1_000,
-            Self::C25 => 2_500,
             Self::C50 => 5_000,
             Self::C100 => 10_000,
+            Self::C250 => 25_000,
+            Self::C500 => 50_000,
+            Self::C1000 => 100_000,
         }
     }
 
@@ -406,17 +408,17 @@ impl CreditPack {
 
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_lowercase().as_str() {
-            "credits_5" => Some(Self::C5),
-            "credits_10" => Some(Self::C10),
-            "credits_25" => Some(Self::C25),
             "credits_50" => Some(Self::C50),
             "credits_100" => Some(Self::C100),
+            "credits_250" => Some(Self::C250),
+            "credits_500" => Some(Self::C500),
+            "credits_1000" => Some(Self::C1000),
             _ => None,
         }
     }
 
     pub fn all() -> &'static [Self] {
-        &[Self::C5, Self::C10, Self::C25, Self::C50, Self::C100]
+        &[Self::C50, Self::C100, Self::C250, Self::C500, Self::C1000]
     }
 }
 
@@ -450,10 +452,10 @@ pub const MIN_TOPUP_CENTS: u64 = 500;
 
 /// Largest custom top-up, in euro-cents.
 ///
-/// €10,000. Well above the largest pack (€100) and below what a single
-/// Stripe payment will accept, so the cap is a product decision rather
-/// than a provider limit being rediscovered at checkout.
-pub const MAX_TOPUP_CENTS: u64 = 1_000_000;
+/// €10,000,000. The packs stop at €1,000; the custom amount is the escape
+/// hatch for genuinely large pre-payments (teams, annual budgets), still
+/// inside what a single Stripe payment accepts.
+pub const MAX_TOPUP_CENTS: u64 = 1_000_000_000;
 
 /// The platform fee on a custom top-up. The same rate a pack pays.
 pub const TOPUP_FEE_BPS: u64 = CREDIT_FEE_BPS;
@@ -2693,17 +2695,21 @@ mod tests {
             assert_eq!(p.fee_cents(), 0, "fee for {}", p.id());
             assert_eq!(p.total_cents(), p.base_cents());
         }
-        assert_eq!(CreditPack::C5.total_label(), "€5.00");
-        assert_eq!(CreditPack::C5.fee_label(), "€0.00");
+        assert_eq!(CreditPack::C50.total_label(), "€50.00");
+        assert_eq!(CreditPack::C50.fee_label(), "€0.00");
+        assert_eq!(CreditPack::C1000.total_label(), "€1000.00");
         assert_eq!(CreditPack::C100.credits_micros(), 100_000_000);
         assert_eq!(credits_label(CreditPack::C100.credits_micros()), "1000.00 cr");
     }
 
     #[test]
     fn pack_credits_map_one_to_one_with_base() {
-        // €10 = 100 credits at 10 credits per euro.
-        assert_eq!(CreditPack::C10.credits_micros(), 10_000_000);
-        assert_eq!(credits_label(CreditPack::C10.credits_micros()), "100.00 cr");
+        // €100 pack = 1,000 credits at 10 credits per euro.
+        assert_eq!(CreditPack::C100.credits_micros(), 100_000_000);
+        assert_eq!(credits_label(CreditPack::C100.credits_micros()), "1000.00 cr");
+        // Largest pack: €1,000 face value.
+        assert_eq!(CreditPack::C1000.credits_micros(), 1_000_000_000);
+        assert_eq!(credits_label(CreditPack::C1000.credits_micros()), "10000.00 cr");
     }
 
     #[test]
@@ -2810,7 +2816,8 @@ mod tests {
 
         // Bounds.
         assert!(TopupQuote::of(499).is_err()); // below €5.00
-        assert!(TopupQuote::of(1_000_001).is_err()); // above €10,000.00
+        assert!(TopupQuote::of(1_000_000_001).is_err()); // above €10,000,000.00
+        assert!(TopupQuote::of(1_000_000_000).is_ok()); // exactly €10,000,000.00
         assert!(TopupQuote::of(500).is_ok()); // exactly €5.00
 
         // €50 base → credits €50, total €50, fee €0.

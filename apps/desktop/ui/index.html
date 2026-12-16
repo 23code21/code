@@ -70,8 +70,7 @@
       <span class="rail-foot-label" data-i18n="nav.settings">Settings</span>
     </button>
     <button type="button" id="foot-login" class="nav-btn quiet" title="Sign in" data-i18n-title="chrome.signin_google">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6.8" r="3.1"/><path d="M3.6 16.8c1.3-3.1 3.6-4.6 6.4-4.6s5.1 1.5 6.4 4.6"/></svg>
-      <span class="rail-foot-label" data-i18n="chrome.signin_google">Sign in</span>
+      <span id="foot-avatar" class="rail-avatar"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6.8" r="3.1"/><path d="M3.6 16.8c1.3-3.1 3.6-4.6 6.4-4.6s5.1 1.5 6.4 4.6"/></svg></span><span id="foot-login-label" class="rail-foot-label">Sign in</span>
     </button>
   </div>
 </aside>
@@ -81,6 +80,7 @@
   <div id="top-drag" data-tauri-drag-region></div>
   <div class="top-chips">
     <button type="button" id="chip-credits" class="top-credits" title="Credits" data-i18n-title="foot.credits" aria-label="Credits" data-i18n-aria="foot.credits"><span id="chip-credits-label">0 Credits</span></button>
+    <button type="button" id="side-toggle" class="chip credits top-panel-btn" aria-haspopup="dialog" aria-expanded="false" title="Live panel" data-i18n-title="panel.toggle" data-i18n-aria="panel.toggle"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M12.5 3.5v13"/></svg></button>
   </div>
   <div id="winctl" role="group" aria-label="Window" data-i18n-aria="chrome.window">
     <button type="button" class="winbtn" id="win-min" title="Minimize" data-i18n-title="chrome.minimize" aria-label="Minimize" data-i18n-aria="chrome.minimize">
@@ -105,9 +105,9 @@
 
     <div id="welcome" class="scroll-reveal">
       <div class="welcome-mark"><img src="code.png" alt="" draggable="false" /></div>
+      <div id="welcome-plan-line" class="welcome-plan-line hidden"><span data-i18n="plan.free_prefix">Free plan</span><button type="button" id="welcome-upgrade" class="welcome-upgrade" data-i18n="plan.upgrade">Upgrade</button></div>
       <h1 data-i18n="chat.welcome_title">What should code build?</h1>
       <p class="welcome-sub" data-i18n="chat.welcome_sub">Pick a folder, choose a model, and describe the task.</p>
-      <button type="button" id="welcome-upgrade" class="welcome-upgrade hidden" data-i18n="plan.free_upgrade">Free plan — Upgrade</button>
     </div>
 
     <div id="dock">
@@ -149,10 +149,6 @@
           <span id="folder-btn-label">No folder</span>
         </button>
         <span class="grow"></span>
-                <button type="button" id="side-toggle" class="ctl" aria-haspopup="dialog" aria-expanded="false" title="Live panel" data-i18n-title="panel.toggle" data-i18n-aria="panel.toggle">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M12.5 3.5v13"/></svg>
-                  <span data-i18n="panel.toggle">Live panel</span>
-                </button>
         <button type="button" id="ckpt-btn" class="ctl" aria-haspopup="dialog" aria-expanded="false" title="Checkpoints" data-i18n-title="chrome.checkpoints">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10a6.5 6.5 0 1 1 1.9 4.6M3.5 10V5.8M3.5 10H7.6M10 6.2V10l2.6 1.6"/></svg>
           <span id="ckpt-btn-label" data-i18n="chrome.checkpoints">Checkpoint</span>
@@ -421,7 +417,7 @@
     <button id="foot-rights"></button>
     <button id="foot-theme"></button>
     <button id="foot-agent"></button>
-    <span id="foot-avatar"></span>
+    <span id="foot-avatar-stub"></span>
     <input id="file-filter" />
     <button id="file-new"></button>
     <button id="file-new-dir"></button>
@@ -457,7 +453,7 @@
     <span id="mic-btn-label"></span>
     <span id="agent-btn-label"></span>
     <span id="foot-settings-label"></span>
-    <span id="foot-login-label"></span>
+    <span id="foot-login-label-stub"></span>
     <span id="rail-search-label"></span>
     <span id="history-count-label"></span>
     <button id="mic-btn"></button>
