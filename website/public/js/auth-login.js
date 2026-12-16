@@ -113,6 +113,53 @@
     }).then(function () { A.setBusy(btnWallet, false); });
   }
 
+  var btnGoogleBox = document.getElementById('btn-google-box');
+  var googleReady = false;
+
+  function initGoogle() {
+    var cfg = window.CODE_AUTH_CONFIG || {};
+    var clientId = cfg.googleClientId || '';
+    if (!clientId || !btnGoogleBox) return;
+    function render() {
+      if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: function (res) {
+          A.clearMsg(msg);
+          A.api('/api/auth/token', { method: 'POST', allowRefresh: false, body: { id_token: res.credential } })
+            .then(function (body) {
+              if (body && body.migration_required) {
+                successThen('Signed in with Google. Link a new method to finish securing your account.');
+              } else {
+                successThen('Signed in with Google.');
+              }
+            }).catch(fail);
+        },
+      });
+      window.google.accounts.id.renderButton(btnGoogleBox, { theme: 'outline', size: 'large', width: 320, text: 'continue_with' });
+      googleReady = true;
+      return true;
+    }
+    if (!render()) {
+      var tries = 0;
+      var iv = window.setInterval(function () { tries++; if (render() || tries > 24) window.clearInterval(iv); }, 250);
+    }
+  }
+
+  function googlePrompt() {
+    if (btnGoogleBox) btnGoogleBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var tries = 0;
+    var iv = window.setInterval(function () {
+      tries++;
+      if (googleReady && window.google && window.google.accounts && window.google.accounts.id) {
+        window.clearInterval(iv);
+        window.google.accounts.id.prompt();
+      } else if (tries > 24) {
+        window.clearInterval(iv);
+      }
+    }, 250);
+  }
+
   function recoveryRequest() {
     var email = (recoveryEmail.value || '').trim();
     if (!email.includes('@')) { A.showMsg(msg, 'error', 'Enter your account email.'); return; }
@@ -146,13 +193,14 @@
   // (…/login#passkey, #github, #wallet): start exactly that method.
   function handleMethodHash() {
     var hash = window.location.hash || '';
-    var method = hash === '#passkey' ? 'passkey' : hash === '#github' ? 'github' : hash === '#wallet' ? 'wallet' : null;
+    var method = hash === '#passkey' ? 'passkey' : hash === '#google' ? 'google' : hash === '#github' ? 'github' : hash === '#wallet' ? 'wallet' : null;
     if (!method) return;
     window.location.hash = '';
     A.api('/api/auth/session', { allowRefresh: false }).then(function () {
       if (signedInBar) signedInBar.style.display = 'block';
     }).catch(function () {
       if (method === 'passkey') passkeyLogin();
+      else if (method === 'google') googlePrompt();
       else if (method === 'github') githubLogin();
       else walletLogin();
     });
@@ -174,5 +222,6 @@
   if (errParam) A.showMsg(msg, 'error', 'Sign-in failed. Please try again.');
   handleRecoveryHash();
   handleMethodHash();
+  initGoogle();
   checkSignedIn();
 })();

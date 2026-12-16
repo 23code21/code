@@ -507,7 +507,7 @@ test('github callback: state required, single-use, creates account', async () =>
   assert.ok((replay.headers.get('location') ?? '').includes('error=auth_failed'));
 });
 
-test('google migration: flag-gated, migrate scope, wallet link completes', async () => {
+test('google sign-in restored: normal login creates full session; legacy pending user still migrates', async () => {
   const state = newFetchState();
   installFetchStub(state);
   state.tokeninfo = {
@@ -522,9 +522,16 @@ test('google migration: flag-gated, migrate scope, wallet link completes', async
     request: jsonReq('https://code-regalyon.pages.dev/api/auth/token', { id_token: 'x' }),
     env: offEnv,
   } as never);
-  assert.equal(off.status, 410);
+  assert.equal(off.status, 200);
+  const offBody = (await off.json()) as { token: string; user: { email: string; sub: string } };
+  assert.equal(offBody.user.email, 'old@example.com');
+  assert.equal(offBody.user.sub, 'google_gsub1');
+  assert.equal(offBody.token.split('.').length, 3);
+  const offMe = await sessionGet({ request: req('https://code-regalyon.pages.dev/api/auth/session', { headers: { Cookie: cookieHeaderFromResponse(off) } }), env: offEnv } as never);
+  const offMeBody = (await offMe.json()) as { session: { scope: string } };
+  assert.equal(offMeBody.session.scope, 'full');
 
-  const { env } = makeEnv({ GOOGLE_CLIENT_ID: 'cid123', GOOGLE_MIGRATION_ENABLED: 'true' });
+  const { env } = makeEnv({ GOOGLE_CLIENT_ID: 'cid123' });
   const { createUser: mkUser } = await import('../functions/lib/core');
   const user = await mkUser(env, { email: 'old@example.com' });
   await db(env)

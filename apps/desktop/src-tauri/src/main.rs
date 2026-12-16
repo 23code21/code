@@ -4091,6 +4091,7 @@ async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let u = url.trim().to_string();
     if u.len() > 2048
         || !(u.starts_with("https://accounts.google.com/")
+            || u.starts_with("https://code-regalyon.pages.dev/")
             || u.starts_with("https://checkout.stripe.com/")
             || u.starts_with("https://buy.stripe.com/")
             || u.starts_with("https://billing.stripe.com/")
@@ -6112,6 +6113,46 @@ async fn read_file_ipc(
         mtime: mtime_of(&meta),
         truncated: false,
     })
+}
+
+/// Open a workspace file in its system viewer (side-panel "Open").
+/// Same boundary as `read_file_ipc` (safe_join + no symlinked ancestor),
+/// plus an extension allowlist: documents and media only, never executables.
+#[tauri::command]
+async fn open_workspace_file(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    args: FileReadArgs,
+) -> Result<(), String> {
+    const OK_EXT: &[&str] = &[
+        "pdf", "html", "htm", "md", "markdown", "txt", "csv", "json", "png", "jpg", "jpeg",
+        "gif", "webp", "svg", "mp3", "wav", "mp4", "webm",
+    ];
+    let ext = args
+        .path
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !OK_EXT.contains(&ext.as_str()) {
+        return Err(format!("refused: .{ext} files cannot be opened from the panel"));
+    }
+    let workspace = workspace_for(&state, args.chat_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let full = safe_join(&workspace, &args.path).map_err(|e| e.to_string())?;
+    ensure_no_symlink_ancestor(&workspace, &full)
+        .map_err(|e| format!("open {}: {e:#}", args.path))?;
+    let meta = tokio::fs::metadata(&full)
+        .await
+        .map_err(|e| format!("stat {}: {e}", args.path))?;
+    if !meta.is_file() {
+        return Err("not a regular file".into());
+    }
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_path(full.to_string_lossy().into_owned(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /// Write boundary for everything that can change the workspace from the
@@ -14066,6 +14107,7 @@ cancel_run,
             // Tree / file IO
             list_dir_tree,
             read_file_ipc,
+            open_workspace_file,
             write_file_ipc,
             create_file_ipc,
             create_dir_ipc,

@@ -87,7 +87,7 @@ const els = {
   tabs: $('tabs'),
   theme: $('btn-theme'),
   chipCredits: $('chip-credits'),
-  chipUpgrade: $('chip-upgrade'),
+  welcomeUpgrade: $('welcome-upgrade'),
   chipCreditsLabel: $('chip-credits-label'),
   chipModel: $('chip-model'),
   chipModelDot: $('chip-model-dot'),
@@ -7025,7 +7025,7 @@ function renderPlan(container) {
 let usagePollTimer = null;
 
 function syncUpgradeButton() {
-  const b = document.getElementById('chip-upgrade');
+  const b = document.getElementById('welcome-upgrade');
   if (!b) return;
   const tier = (state.billing && state.billing.subscription_tier) || 'free';
   b.classList.toggle('hidden', tier !== 'free');
@@ -7954,6 +7954,204 @@ function showSendError(e) {
   else showErrorOnce(e);
 }
 
+const SIDE_TOUR_SCRIPT = `<scr${'ipt'}>(function(){
+var c=document.createElement('div');
+c.setAttribute('style','position:fixed;left:24px;top:24px;z-index:2147483647;pointer-events:none;transition:transform .6s cubic-bezier(.22,1,.36,1);display:flex;align-items:flex-start;');
+c.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 2 L20 12 L11.5 14 L8 22 Z" fill="white" stroke="black" stroke-width="1.3" stroke-linejoin="round"/></svg><span style="margin-left:15px;margin-top:9px;background:#fff;color:#111;border:1px solid #ddd;border-radius:999px;padding:1px 8px;font:11px system-ui,sans-serif;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;"></span>';
+function mount(){ if(!c.parentNode) document.body.appendChild(c); }
+if(document.body){ mount(); } else { document.addEventListener('DOMContentLoaded', mount); }
+var label=c.querySelector('span');
+function targets(){
+  var els=document.querySelectorAll('a,button,input,select,textarea,[role="button"],h1,h2,h3,img,section,article');
+  var out=[];
+  for(var i=0;i<els.length;i++){ var r=els[i].getBoundingClientRect(); if(r.width>4&&r.height>4&&r.bottom>0&&r.top<window.innerHeight){ out.push(els[i]); } }
+  return out.length?out:[document.body];
+}
+function step(n){
+  mount();
+  var list=targets(); if(!list.length) return;
+  var t=list[n%list.length];
+  var r=t.getBoundingClientRect();
+  c.style.transform='translate('+(r.left+r.width/2)+'px,'+(r.top+r.height/2)+'px)';
+  var txt=(t.getAttribute('aria-label')||t.textContent||t.tagName||'').replace(/\s+/g,' ').trim().slice(0,36);
+  label.textContent=txt;
+  var ring=document.createElement('div');
+  ring.setAttribute('style','position:absolute;left:-5px;top:-5px;width:26px;height:26px;border:2px solid #111;border-radius:50%;opacity:.75;transition:transform .45s ease-out,opacity .45s ease-out;pointer-events:none;');
+  c.appendChild(ring);
+  requestAnimationFrame(function(){ ring.style.transform='scale(1.8)'; ring.style.opacity='0'; });
+  setTimeout(function(){ ring.remove(); },520);
+  if((t.tagName==='BUTTON'&&t.type!=='submit')||(t.tagName==='INPUT'&&(t.type==='checkbox'||t.type==='radio'))){ try{ t.click(); }catch(e){} }
+}
+window.addEventListener('message', function(e){ if(e.data&&e.data.codeTour){ step(e.data.codeTour.step||0); } });
+})();</scr${'ipt'}>`;
+
+const side = { open: false, mode: 'empty', path: null, thinkBuf: '', thinkTimer: 0, tourStep: 0 };
+
+function toggleSidePanel(force) {
+  const shell = $('shell');
+  const panel = $('side-panel');
+  if (!shell || !panel) return;
+  side.open = typeof force === 'boolean' ? force : !side.open;
+  shell.classList.toggle('panel-on', side.open);
+  panel.setAttribute('aria-hidden', side.open ? 'false' : 'true');
+  const btn = $('side-toggle');
+  if (btn) btn.setAttribute('aria-expanded', side.open ? 'true' : 'false');
+}
+
+function sideSetStatus(kind) {
+  const key = kind === 'working' || kind === 'done' || kind === 'waiting' ? kind : 'idle';
+  const label = $('side-status-text');
+  if (label) label.textContent = t('panel.' + key);
+  const wrap = $('side-status');
+  if (wrap) wrap.className = 'side-status' + (key === 'idle' ? '' : ' is-' + key);
+}
+
+function sideCursorMove(x, y, labelText) {
+  const cur = $('side-cursor');
+  if (!cur) return;
+  cur.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  const lab = $('side-cursor-label');
+  if (lab) lab.textContent = labelText ? clipped(labelText, 42) : '';
+  cur.classList.remove('tap');
+  void cur.offsetWidth;
+  cur.classList.add('tap');
+}
+
+function sideSay(kind, text) {
+  const feed = $('side-feed');
+  if (!feed || !text) return;
+  const row = el('div', 'side-row side-' + kind);
+  row.appendChild(el('span', 'side-row-dot'));
+  const body = el('span', 'side-row-text');
+  body.textContent = text;
+  row.appendChild(body);
+  feed.appendChild(row);
+  while (feed.children.length > 80) feed.removeChild(feed.firstChild);
+  feed.scrollTop = feed.scrollHeight;
+  const panel = $('side-panel');
+  if (panel && side.open) {
+    const pr = panel.getBoundingClientRect();
+    const rr = row.getBoundingClientRect();
+    sideCursorMove(rr.left - pr.left + 8, rr.top - pr.top + rr.height / 2 - 9, text);
+  }
+}
+
+function sideTour(labelText) {
+  const wrap = $('side-preview-wrap');
+  const panel = $('side-panel');
+  if (!wrap || !panel) return;
+  side.tourStep++;
+  const pr = panel.getBoundingClientRect();
+  const wr = wrap.getBoundingClientRect();
+  const x = wr.left - pr.left + (wr.width * (0.16 + ((side.tourStep * 37) % 66) / 100));
+  const y = wr.top - pr.top + (wr.height * (0.18 + ((side.tourStep * 53) % 60) / 100));
+  sideCursorMove(x, y, labelText || '');
+  if (side.mode === 'html') {
+    const frame = $('side-frame');
+    try {
+      if (frame && frame.contentWindow) frame.contentWindow.postMessage({ codeTour: { step: side.tourStep } }, '*');
+    } catch (_) {}
+  }
+}
+
+async function sideOpenCurrent() {
+  if (!side.path || !state.chatId) return;
+  try {
+    await invoke('open_workspace_file', { args: { chatId: state.chatId, path: side.path } });
+  } catch (e) {
+    notice(String(e));
+  }
+}
+
+async function sidePreviewFile(path) {
+  if (!path || !state.chatId) return;
+  const lower = String(path).toLowerCase();
+  const isHtml = /\.(html|htm)$/.test(lower);
+  const isDoc = /\.(pdf|md|markdown|txt|csv|json|png|jpe?g|gif|webp|svg|mp3|wav|mp4|webm)$/.test(lower);
+  if (!isHtml && !isDoc) return;
+  const frame = $('side-frame');
+  const empty = $('side-empty');
+  const card = $('side-filecard');
+  const openBtn = $('side-open-btn');
+  if (isHtml) {
+    let html = '';
+    try {
+      const f = await invoke('read_file_ipc', { args: { chatId: state.chatId, path } });
+      html = String((f && f.content) || '');
+    } catch (e) {
+      notice(String(e));
+      return;
+    }
+    if (!/<\/body>/i.test(html)) html += '</body>';
+    html = html.replace(/<\/body>/i, SIDE_TOUR_SCRIPT + '</body>');
+    side.mode = 'html';
+    side.path = path;
+    if (card) card.hidden = true;
+    if (frame) { frame.hidden = false; frame.srcdoc = html; }
+  } else {
+    side.mode = 'file';
+    side.path = path;
+    if (frame) { frame.hidden = true; frame.removeAttribute('srcdoc'); }
+    const nameEl = $('side-file-name');
+    if (nameEl) nameEl.textContent = String(path).split(/[\\/]/).pop() || path;
+    const kindEl = $('side-file-kind');
+    if (kindEl) kindEl.textContent = (lower.split('.').pop() || '').toUpperCase();
+    if (card) card.hidden = false;
+  }
+  if (empty) empty.hidden = true;
+  if (openBtn) openBtn.hidden = false;
+  sideSay('action', t('panel.changed').replace('{path}', path));
+  window.setTimeout(() => sideTour(path), 380);
+}
+
+function sideObserve(ev) {
+  if (!ev || !ev.type) return;
+  switch (ev.type) {
+    case 'thinking': {
+      side.thinkBuf += ev.delta || '';
+      sideSetStatus('working');
+      if (side.thinkTimer) clearTimeout(side.thinkTimer);
+      side.thinkTimer = setTimeout(() => {
+        const txt = clipped(stripThinkDeltas(side.thinkBuf).replace(/\s+/g, ' ').trim(), 160);
+        side.thinkBuf = '';
+        if (txt) sideSay('thinking', txt);
+      }, 900);
+      break;
+    }
+    case 'action':
+      sideSetStatus('working');
+      if (ev.preview) sideSay('action', clipped(String(ev.preview), 160));
+      sideTour(ev.preview || '');
+      break;
+    case 'result':
+      sideSay(ev.ok ? 'ok' : 'fail', clipped(String(ev.output || ''), 160));
+      sideTour('');
+      break;
+    case 'diff':
+      sideSetStatus('working');
+      sideSay('action', t('panel.changed').replace('{path}', ev.path || ''));
+      if (ev.path) sidePreviewFile(ev.path);
+      break;
+    case 'test_run':
+      sideSay(ev.ok ? 'ok' : 'fail', ev.ok ? 'Tests passed' : 'Tests failed — ' + clipped(ev.summary || '', 120));
+      break;
+    case 'consent_required':
+    case 'plan_proposed':
+      sideSetStatus('waiting');
+      sideSay('waiting', t('panel.waiting'));
+      break;
+    case 'done':
+      sideSetStatus('done');
+      sideSay('done', t('panel.done'));
+      break;
+    case 'error':
+      sideSay('fail', clipped(String(ev.message || ev.error || ''), 160));
+      break;
+    default:
+      break;
+  }
+}
+
 function handleAgentEvent(ev) {
   if (!ev || !ev.type) return;
 
@@ -7990,6 +8188,7 @@ function handleAgentEvent(ev) {
     markTabUpdated(ev.chat_id);
     return;
   }
+  sideObserve(ev);
   switch (ev.type) {
     case 'message': {
       const delta = ev.delta || '';
@@ -8317,7 +8516,7 @@ const _requiredEls = [
   'rail','projectsToggle','projectsAdd','projectList','projectDialog','projectName',
   'projectWhere','projectFolder','projectClone','projectKindChat','projectStepDetails','projectGo',
   'agentBtn','agentPop','agentList','agentPopSub','agentPopHint',
-  'tabs','theme','chipCredits','chipCreditsLabel','chipUpgrade','chipModel','chipModelDot','chipModelLabel',
+  'tabs','theme','chipCredits','chipCreditsLabel','welcomeUpgrade','chipModel','chipModelDot','chipModelLabel',
   'railNew','railSearchBtn','railSearchInput',
   'stream','welcome','composer','input','send','micBtn',
   'attachBtn','attachments','modelBtn','modelBtnLabel','effortBtn','effortBtnLabel',
@@ -8335,7 +8534,7 @@ const _requiredEls = [
   'slashMenu','slashList','slashHint',
   'palette','paletteInput','paletteList',
   'vault','clone','cloneUrl','server','notice',
-  'auth-edit-name','auth-link','auth-logout','auth-passkey-btn','auth-github-btn','auth-wallet-btn','pay-card-btn','pay-crypto-btn','pay-cancel-btn','project-cancel','profile-name','foot-update-badge'
+  'auth-edit-name','auth-link','auth-logout','auth-passkey-btn','auth-google-btn','auth-github-btn','auth-wallet-btn','pay-card-btn','pay-crypto-btn','pay-cancel-btn','project-cancel','profile-name','foot-update-badge'
 ];
 for (const _id of _requiredEls) {
   if (!document.getElementById(_id)) {
@@ -8475,8 +8674,15 @@ wire($('auth-logout'), 'click', () => {
   notice(t('account.logout') || 'Signed out', 3000);
 });
 wire($('auth-passkey-btn'), 'click', () => { startWebAuth('passkey'); });
+wire($('auth-google-btn'), 'click', () => { startWebAuth('google'); });
 wire($('auth-github-btn'), 'click', () => { startWebAuth('github'); });
 wire($('auth-wallet-btn'), 'click', () => { startWebAuth('wallet'); });
+wire($('side-toggle'), 'click', () => { toggleSidePanel(); });
+wire($('side-close'), 'click', () => { toggleSidePanel(false); });
+wire($('side-open-btn'), 'click', () => { sideOpenCurrent(); });
+wire($('side-file-open'), 'click', () => { sideOpenCurrent(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && side.open) toggleSidePanel(false); });
+window.codeSide = { toggle: toggleSidePanel, previewFile: sidePreviewFile, say: sideSay };
 wire(els.historyToggle, 'click', () => {
   state.historyOpen = !state.historyOpen;
   renderHistory();
@@ -8528,7 +8734,7 @@ wire(els.projectClone, 'click', async () => {
   } catch (e) { notice(String(e)); }
 });
 wire(els.chipCredits, 'click', () => { openSettingsModal('credits'); });
-wire(els.chipUpgrade, 'click', () => { openSettingsModal('credits'); });
+wire(els.welcomeUpgrade, 'click', () => { openSettingsModal('credits'); });
 
 wire(els.modelBtn, 'click', () => { openPop('model'); });
 wire(els.ctxBtn, 'click', () => { openPop('ctx'); });

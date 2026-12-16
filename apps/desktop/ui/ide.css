@@ -1779,7 +1779,7 @@ body {
   gap: 8px;
   -webkit-app-region: no-drag;
 }
-#chip-credits, #chip-upgrade {
+#chip-credits {
   height: 26px;
   display: flex;
   align-items: center;
@@ -1793,8 +1793,7 @@ body {
   -webkit-app-region: no-drag;
   transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
 }
-#chip-upgrade.hidden { display: none; }
-#chip-credits:hover, #chip-upgrade:hover { color: var(--fg); border-color: var(--edge-2); background: var(--raised); }
+#chip-credits:hover { color: var(--fg); border-color: var(--edge-2); background: var(--raised); }
 #stream { padding-top: 54px; }
 .google-icon { width: 18px; height: 18px; flex: none; }
 
@@ -2793,3 +2792,114 @@ body {
 .auth-tiny:hover { text-decoration: underline; }
 .auth-danger { color: var(--bad, #c0392b); }
 .auth-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
+
+/* Live side panel + welcome upgrade + pay modal stacking */
+#pay-modal { z-index: 1100; }
+.welcome-upgrade {
+  margin-top: 12px; background: none; border: 0; cursor: pointer;
+  color: var(--accent); font: 500 var(--t-13)/1.3 var(--sans);
+  padding: 4px 10px; border-radius: 8px;
+  transition: opacity var(--t-fast) var(--ease);
+}
+.welcome-upgrade:hover { text-decoration: underline; text-underline-offset: 3px; }
+.welcome-upgrade:active { opacity: .7; }
+.welcome-upgrade:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#side-panel {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  width: min(440px, 94%); z-index: 120;
+  display: flex; flex-direction: column;
+  background: var(--panel-solid); border-left: 1px solid var(--edge);
+  box-shadow: -18px 0 44px rgba(0, 0, 0, .16);
+  transform: translateX(103%); visibility: hidden;
+  transition: transform .38s var(--ease), visibility 0s linear .38s;
+}
+#shell.panel-on #side-panel {
+  transform: none; visibility: visible;
+  transition: transform .38s var(--ease), visibility 0s;
+}
+.side-head {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; border-bottom: 1px solid var(--edge);
+}
+.side-title { font: 600 var(--t-13)/1.2 var(--sans); color: var(--fg); }
+.side-status { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); font-size: var(--t-11); }
+.side-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
+.side-status.is-working .side-dot { background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+.side-status.is-done .side-dot { background: var(--accent-brand); }
+.side-status.is-waiting .side-dot { background: var(--accent); }
+.side-head .grow { flex: 1; }
+.side-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 8px; border: 1px solid transparent;
+  background: none; color: var(--dim); cursor: pointer;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.side-icon-btn:hover { background: var(--raised); color: var(--fg); }
+.side-icon-btn svg { width: 14px; height: 14px; }
+.side-preview-wrap {
+  position: relative; flex: none; height: 320px; margin: 12px 14px 4px;
+}
+.side-frame {
+  width: 100%; height: 100%; border: 1px solid var(--edge); border-radius: 12px;
+  background: #fff; display: block;
+}
+.side-frame[hidden], .side-empty[hidden], .side-filecard[hidden] { display: none !important; }
+.side-empty {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  border: 1px dashed var(--edge); border-radius: 12px; padding: 20px;
+  color: var(--dim); font-size: var(--t-13); line-height: 1.5; text-align: center;
+}
+.side-filecard {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px; text-align: center;
+  border: 1px solid var(--edge); border-radius: 12px; padding: 20px; background: var(--raised);
+}
+.side-filecard svg { width: 34px; height: 34px; color: var(--dim); }
+.side-file-name { color: var(--fg); font-size: var(--t-13); font-weight: 600; overflow-wrap: anywhere; }
+.side-file-kind { color: var(--dim); font-size: var(--t-11); letter-spacing: .04em; }
+.side-cursor {
+  position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none;
+  transition: transform .55s var(--ease); will-change: transform;
+}
+.side-cursor svg { width: 18px; height: 18px; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .3)); transition: transform var(--t-fast) var(--ease); }
+.side-cursor.tap svg { transform: scale(1.22); }
+.side-cursor-ring {
+  position: absolute; left: -5px; top: -5px; width: 26px; height: 26px;
+  border: 1.5px solid var(--accent); border-radius: 50%; opacity: 0;
+}
+.side-cursor.tap .side-cursor-ring { animation: sideRing .5s var(--ease); }
+@keyframes sideRing { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.7); } }
+.side-cursor-label {
+  position: absolute; left: 16px; top: 12px; white-space: nowrap; max-width: 200px;
+  overflow: hidden; text-overflow: ellipsis;
+  background: var(--panel-solid); color: var(--dim);
+  border: 1px solid var(--edge); border-radius: 999px; padding: 1px 8px;
+  font-size: var(--t-11); line-height: 1.5;
+}
+.side-feed-head {
+  flex: none; padding: 10px 14px 4px; color: var(--dim);
+  font-size: var(--t-11); letter-spacing: .06em; text-transform: uppercase;
+}
+.side-feed {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 7px; padding: 4px 14px 12px;
+}
+.side-row { display: flex; gap: 8px; align-items: flex-start; font-size: var(--t-12); line-height: 1.45; color: var(--fg); }
+.side-row-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); margin-top: 6px; flex: none; }
+.side-row.side-action .side-row-dot { background: var(--accent); }
+.side-row.side-ok .side-row-dot { background: var(--accent-brand); }
+.side-row.side-fail .side-row-dot { background: #c0453a; }
+.side-row.side-waiting .side-row-text { color: var(--accent); }
+.side-row.side-thinking .side-row-text { color: var(--dim); font-style: italic; }
+.side-row-text { overflow-wrap: anywhere; }
+.side-foot {
+  flex: none; display: flex; align-items: center; gap: 7px;
+  padding: 9px 14px; border-top: 1px solid var(--edge);
+  color: var(--dim); font-size: var(--t-11);
+}
+.side-foot svg { width: 12px; height: 12px; flex: none; }
+@media (prefers-reduced-motion: reduce) {
+  #side-panel, .side-cursor { transition: none; }
+  .side-status.is-working .side-dot { animation: none; }
+}

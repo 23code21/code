@@ -44,6 +44,8 @@ export class SqliteD1 implements D1Like {
   constructor() {
     const sql = readFileSync(path.join(here, '..', 'migrations', '0001_auth_payments.sql'), 'utf8');
     this.db.exec(sql);
+    const sql2 = readFileSync(path.join(here, '..', 'migrations', '0002_google_method.sql'), 'utf8');
+    this.db.exec(sql2);
   }
   prepare(query: string): D1StmtLike {
     return new SqliteStmt(this.db, query);

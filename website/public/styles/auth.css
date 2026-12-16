@@ -63,6 +63,8 @@ a:hover { text-decoration: underline; }
 .btn-quiet { background: transparent; color: var(--accent); width: auto; padding: 6px 10px; font-size: 14px; }
 .btn-danger { background: transparent; color: var(--danger); border-color: var(--border); }
 .btn + .btn { margin-top: 10px; }
+.btn-google-box { display: flex; justify-content: center; margin-top: 10px; min-height: 40px; }
+.btn-google-box:empty { display: none; }
 .auth-divider { display: flex; align-items: center; gap: 12px; color: var(--fg-secondary); font-size: 13px; margin: 20px 0 14px; }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .field { margin-bottom: 12px; }

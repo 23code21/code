@@ -424,7 +424,7 @@ export async function linkMethod(
   env: Env,
   opts: {
     userId: string;
-    type: 'passkey' | 'github' | 'wallet' | 'google_legacy';
+    type: 'passkey' | 'github' | 'wallet' | 'google' | 'google_legacy';
     subject: string;
     display?: string | null;
     credentialId?: string | null;
