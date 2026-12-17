@@ -76,6 +76,14 @@ impl FreeTierLimits {
         }
     }
 
+    pub fn local_unlimited() -> Self {
+        Self {
+            requests_per_day: 10_000,
+            tokens_per_day: 1_000_000_000,
+            tokens_per_request: 128_000,
+        }
+    }
+
     pub fn for_tier(tier: crate::billing::SubscriptionTier) -> Self {
         use crate::billing::SubscriptionTier as T;
         match tier {
@@ -214,6 +222,54 @@ pub fn catalog() -> Vec<CatalogModel> {
             subscriber_only: true,
             free_tier_limits: None,
             note: "Cloud video generation — 720p/1080p, marked as Cloud (non-local)".into(),
+        },
+        CatalogModel {
+            id: "nemotron3:8b".into(),
+            name: "Nemotron 3 Ultra 8B (local)".into(),
+            provider: "ollama".into(),
+            deployment: ModelDeployment::Local,
+            cloud: false,
+            cost: TokenCost { input_micros_per_mtok: 0, output_micros_per_mtok: 0 },
+            base_deepseek_flash: false,
+            subscriber_only: false,
+            free_tier_limits: Some(FreeTierLimits::local_unlimited()),
+            note: "NVIDIA's best open model — strong reasoning & coding, runs locally free".into(),
+        },
+        CatalogModel {
+            id: "nemotron3:flint".into(),
+            name: "Nemotron Flint 8B (local)".into(),
+            provider: "ollama".into(),
+            deployment: ModelDeployment::Local,
+            cloud: false,
+            cost: TokenCost { input_micros_per_mtok: 0, output_micros_per_mtok: 0 },
+            base_deepseek_flash: false,
+            subscriber_only: false,
+            free_tier_limits: Some(FreeTierLimits::local_unlimited()),
+            note: "Nemotron fine-tune — optimized for chat & coding, free local".into(),
+        },
+        CatalogModel {
+            id: "muse:ember".into(),
+            name: "Muse Ember 8B (local)".into(),
+            provider: "ollama".into(),
+            deployment: ModelDeployment::Local,
+            cloud: false,
+            cost: TokenCost { input_micros_per_mtok: 0, output_micros_per_mtok: 0 },
+            base_deepseek_flash: false,
+            subscriber_only: false,
+            free_tier_limits: Some(FreeTierLimits::local_unlimited()),
+            note: "Muse fine-tune — balanced reasoning & creativity, free local".into(),
+        },
+        CatalogModel {
+            id: "iceman:8b".into(),
+            name: "Iceman 8B (local)".into(),
+            provider: "ollama".into(),
+            deployment: ModelDeployment::Local,
+            cloud: false,
+            cost: TokenCost { input_micros_per_mtok: 0, output_micros_per_mtok: 0 },
+            base_deepseek_flash: false,
+            subscriber_only: false,
+            free_tier_limits: Some(FreeTierLimits::local_unlimited()),
+            note: "Iceman fine-tune — strong coding & instruction following, free local".into(),
         },
     ]
 }
