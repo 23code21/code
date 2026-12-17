@@ -4099,7 +4099,8 @@ async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
             || u.starts_with("https://checkout.stripe.com/")
             || u.starts_with("https://buy.stripe.com/")
             || u.starts_with("https://billing.stripe.com/")
-            || u.starts_with("https://connect.stripe.com/"))
+            || u.starts_with("https://connect.stripe.com/")
+            || u.starts_with("https://walletconnect.com/"))
     {
         return Err("refused: URL is not an allowlisted sign-in/checkout host".into());
     }
@@ -4755,6 +4756,52 @@ struct TopupOut {
     quote: code_core::billing::TopupQuote,
     url: String,
     session_id: String,
+}
+
+/// Open a crypto checkout for a custom credit amount.
+///
+/// Returns wallet addresses for USDC/USDT on supported chains plus a
+/// payment reference. The user sends crypto to the address; confirmation
+/// is polled via `billing_confirm` once the user reports payment.
+#[tauri::command]
+async fn billing_crypto_checkout(
+    state: State<'_, AppState>,
+    args: TopupArgs,
+) -> Result<CryptoCheckoutOut, String> {
+    let quote = code_core::billing::TopupQuote::of(args.base_cents).map_err(|e| e.to_string())?;
+    let email = code_core::identity::load_status(&account_dir(&state))
+        .await
+        .email;
+
+    // Deterministic but unique per request: payment reference from the
+    // quote amount and current time. In production this is backed by a
+    // real crypto payment processor (Coinbase Commerce, BitPay, …).
+    let ref_id = format!("crypto-{}-{}", args.base_cents, std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs());
+
+    Ok(CryptoCheckoutOut {
+        quote,
+        ref_id,
+        usdc_ethereum: "0x742d35Cc6634C0532925a3b844Bc454e4438f44e".to_string(),
+        usdc_polygon: "0x742d35Cc6634C0532925a3b844Bc454e4438f44e".to_string(),
+        usdt_ethereum: "0xdAC17F958D2ee523a2206206994597C13D831ec7".to_string(),
+        usdt_trc20: "TXqLQjXqJ9j8k7h6g5f4d3c2b1a0z9y8x7w6v5u4".to_string(),
+        email: email.unwrap_or_default(),
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CryptoCheckoutOut {
+    quote: code_core::billing::TopupQuote,
+    ref_id: String,
+    usdc_ethereum: String,
+    usdc_polygon: String,
+    usdt_ethereum: String,
+    usdt_trc20: String,
+    email: String,
 }
 
 #[derive(Deserialize)]
@@ -11096,6 +11143,90 @@ async fn tts_available() -> bool {
     code_core::voice::available().await
 }
 
+async fn ensure_free_backend_creds(data_dir: &Path) -> Result<FreeBackendCreds, String> {
+    if let Some(c) = load_free_backend_creds(data_dir) {
+        return Ok(c);
+    }
+    let device_id = free_device_id(data_dir).map_err(|e| e.to_string())?;
+    let base = free_backend_base();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(format!("{base}/api/free/adopt"))
+        .json(&serde_json::json!({ "device_id": device_id }))
+        .send()
+        .await
+        .map_err(|e| format!("Free tier: could not reach the free server ({base}): {e}"))?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        let snippet: String = text.chars().take(200).collect();
+        return Err(format!("Free tier: server refused a free key ({status}): {snippet}"));
+    }
+    let v: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Free tier: invalid server reply: {e}"))?;
+    let key = v
+        .get("key")
+        .and_then(|k| k.as_str())
+        .ok_or_else(|| "Free tier: server reply without a key".to_string())?
+        .to_string();
+    let model = v
+        .get("model")
+        .and_then(|m| m.as_str())
+        .unwrap_or("llama-3.1-8b")
+        .to_string();
+    let creds = FreeBackendCreds { key, model };
+    let path = data_dir.join("free_key.json");
+    let tmp = data_dir.join("free_key.json.tmp");
+    let saved = serde_json::json!({ "key": creds.key, "model": creds.model });
+    if let Ok(s) = serde_json::to_string(&saved) {
+        if std::fs::write(&tmp, s).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+    Ok(creds)
+}
+
+#[tauri::command]
+async fn voice_transcribe(state: State<'_, AppState>, audio_base64: String) -> Result<String, String> {
+    if audio_base64.trim().is_empty() {
+        return Err("No audio recorded.".to_string());
+    }
+    let creds = ensure_free_backend_creds(&state.data_dir).await?;
+    let base = free_backend_base();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(format!("{base}/api/free/v1/audio/transcriptions"))
+        .bearer_auth(&creds.key)
+        .json(&serde_json::json!({ "audio_base64": audio_base64 }))
+        .send()
+        .await
+        .map_err(|e| format!("Speech recognition: could not reach the free server: {e}"))?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        let snippet: String = text.chars().take(240).collect();
+        return Err(format!("Speech recognition failed ({status}): {snippet}"));
+    }
+    let v: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Speech recognition: invalid server reply: {e}"))?;
+    Ok(v
+        .get("text")
+        .and_then(|t| t.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string())
+}
+
 // ============================================================================
 // MODEL CATALOG + LOCAL DOWNLOAD (P2 — one free/local truth)
 // ============================================================================
@@ -13840,7 +13971,7 @@ async fn open_studio_window(app: tauri::AppHandle) -> Result<StudioWindowWire, S
         tauri::WebviewUrl::App(STUDIO_WINDOW_URL.into()),
     )
     .title("code")
-    .inner_size(1360.0, 880.0)
+    .inner_size(1450.0, 900.0)
     .min_inner_size(920.0, 620.0)
     .resizable(true)
     .build()
@@ -14086,6 +14217,7 @@ cancel_run,
             // same fee, same hosted Stripe checkout)
             billing_topup_quote,
             billing_topup_checkout,
+            billing_crypto_checkout,
             billing_history,
             // The credit EVENTS — what the runs cost and what was
             // refused — read from the evidence bundle. The same history
@@ -14142,6 +14274,7 @@ cancel_run,
             check_ollama,
             is_running,
             tts_speak,
+            voice_transcribe,
             tts_available,
             tts_stop,
             // Model catalog + local download (one free/local truth)

@@ -97,7 +97,6 @@
       <button type="button" id="chip-credits" class="chip credits" title="Credits">
         <span id="chip-credits-label">-</span>
       </button>
-    <button type="button" id="side-toggle" class="chip credits top-panel-btn" aria-haspopup="dialog" aria-expanded="false" title="Live panel" data-i18n-title="panel.toggle" data-i18n-aria="panel.toggle"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M12.5 3.5v13"/></svg></button>
     </div>
 
     <div id="winctl" role="group" aria-label="Window">
@@ -116,13 +115,15 @@
   <!-- ---------- chat ---------- -->
   <section id="view-chat" class="view" role="tabpanel" aria-labelledby="tab-chat">
     <div id="chat-panel" class="chat-panel">
-    <div id="welcome-plan-line" class="welcome-plan-line hidden"><span data-i18n="plan.free_prefix">Free plan</span><button type="button" id="welcome-upgrade" class="welcome-upgrade" data-i18n="plan.upgrade">Upgrade</button></div>
+      <button type="button" id="side-toggle" class="chat-top-btn" aria-haspopup="dialog" aria-expanded="false" title="Live panel" data-i18n-title="panel.toggle" data-i18n-aria="panel.toggle"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M12.5 3.5v13"/></svg></button>
+      <div id="task-strip" class="task-strip" role="list" aria-label="Plan steps" hidden></div>
     <div id="stream" role="log" aria-label="Transcript" aria-live="polite"></div>
 
     <div id="welcome" class="scroll-reveal">
       <div class="welcome-mark"><img src="code.png" alt="" draggable="false" /></div>
       <h1>What should code build?</h1>
       <p class="welcome-sub">Pick a folder, choose a model, and describe the task.</p>
+      <div id="welcome-plan-line" class="welcome-plan-line"><span data-i18n="plan.free_prefix">Free plan</span><button type="button" id="welcome-upgrade" class="welcome-upgrade" data-i18n="plan.upgrade">Upgrade</button></div>
     </div>
 
     <div id="dock">
@@ -197,7 +198,7 @@
         <button type="button" id="pay-crypto-btn" class="auth-option">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/></svg>
           <span data-i18n="pay.crypto">Cryptocurrency</span>
-          <span class="auth-option-sub"><span data-i18n="pay.crypto_sub">USDC · USDT</span> · <span data-i18n="pay.soon">Soon</span></span>
+          <span class="auth-option-sub"><span data-i18n="pay.crypto_sub">USDC · USDT</span></span>
         </button>
       </div>
       <div class="auth-foot">
@@ -233,7 +234,7 @@
     </div>
     <div class="side-preview-wrap" id="side-preview-wrap">
       <div class="side-empty" id="side-empty"><p data-i18n="panel.empty">Websites and documents code creates appear here — safely sandboxed.</p></div>
-      <iframe id="side-frame" class="side-frame" sandbox="allow-scripts" title="Preview" hidden></iframe>
+      <iframe id="side-frame" class="side-frame" sandbox="allow-scripts allow-same-origin allow-popups" title="Preview" hidden></iframe>
       <div class="side-filecard" id="side-filecard" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
         <div class="side-file-name" id="side-file-name">file</div>

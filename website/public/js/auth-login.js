@@ -122,28 +122,45 @@
     if (!clientId || !btnGoogleBox) return;
     function render() {
       if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        callback: function (res) {
-          A.clearMsg(msg);
-          A.api('/api/auth/token', { method: 'POST', allowRefresh: false, body: { id_token: res.credential } })
-            .then(function (body) {
-              if (body && body.migration_required) {
-                successThen('Signed in with Google. Link a new method to finish securing your account.');
-              } else {
-                successThen('Signed in with Google.');
-              }
-            }).catch(fail);
-        },
-      });
-      var gw = btnGoogleBox.clientWidth || 320;
-      window.google.accounts.id.renderButton(btnGoogleBox, { theme: 'outline', size: 'large', width: Math.min(gw, 400), text: 'continue_with', shape: 'pill' });
+      try {
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: function (res) {
+            A.clearMsg(msg);
+            A.api('/api/auth/token', { method: 'POST', allowRefresh: false, body: { id_token: res.credential } })
+              .then(function (body) {
+                if (body && body.migration_required) {
+                  successThen('Signed in with Google. Link a new method to finish securing your account.');
+                } else {
+                  successThen('Signed in with Google.');
+                }
+              }).catch(fail);
+          },
+        });
+      } catch (e) {
+        fail(new Error('Google sign-in is not configured for this domain. Add ' + location.hostname + ' to Google Cloud authorized JavaScript origins.'));
+        return false;
+      }
+      try {
+        var gw = btnGoogleBox.clientWidth || 320;
+        if (gw < 180) gw = 320;
+        window.google.accounts.id.renderButton(btnGoogleBox, { theme: 'outline', size: 'large', width: Math.min(gw, 400), text: 'continue_with', shape: 'pill' });
+      } catch (e) {
+        fail(new Error('Google sign-in button could not be rendered.'));
+        return false;
+      }
       googleReady = true;
       return true;
     }
     if (!render()) {
       var tries = 0;
-      var iv = window.setInterval(function () { tries++; if (render() || tries > 24) window.clearInterval(iv); }, 250);
+      var iv = window.setInterval(function () {
+        tries++;
+        if (render() || tries > 24) {
+          window.clearInterval(iv);
+          if (!googleReady) fail(new Error('Google sign-in failed to load. Please try again later.'));
+        }
+      }, 250);
     }
   }
 
@@ -157,6 +174,7 @@
         window.google.accounts.id.prompt();
       } else if (tries > 24) {
         window.clearInterval(iv);
+        if (!googleReady) fail(new Error('Google sign-in failed to load. Please try again later.'));
       }
     }, 250);
   }

@@ -98,6 +98,7 @@ const els = {
   railSearchInput: $('rail-search'),
 
   stream: $('stream'),
+  taskStrip: $('task-strip'),
   welcome: $('welcome'),
   composer: $('composer'),
   input: $('input'),
@@ -702,6 +703,52 @@ function isBigTaskText(text) {
   return { big: true, items: items.length >= 3 ? items : [] };
 }
 
+function renderTaskStrip() {
+  const strip = els.taskStrip;
+  if (!strip) return;
+  const owner = state.chatId ? taskOwner(state.chatId) : null;
+  const tasks = owner && Array.isArray(owner.tasks) ? owner.tasks : [];
+  if (!owner || !owner.tasksSeeded || !tasks.length) {
+    strip.hidden = true;
+    strip.textContent = '';
+    return;
+  }
+  strip.hidden = false;
+  strip.textContent = '';
+  const header = el('div', 'task-strip-head');
+  header.appendChild(el('span', 'task-strip-title', t('plan.steps') || 'Plan'));
+  const allDone = tasks.every((t) => t.status === 'done');
+  if (!allDone && tasks.some((t) => t.status === 'active' || t.status === 'pending')) {
+    const expand = el('button', 'task-strip-expand');
+    expand.type = 'button';
+    expand.textContent = owner.tasksOpen ? '▼' : '▶';
+    expand.title = owner.tasksOpen ? 'Collapse plan' : 'Expand plan';
+    expand.addEventListener('click', () => {
+      owner.tasksOpen = !owner.tasksOpen;
+      renderTaskStrip();
+    });
+    header.appendChild(expand);
+  }
+  strip.appendChild(header);
+  const list = el('div', 'task-strip-list');
+  list.style.display = owner.tasksOpen ? '' : 'none';
+  for (const task of tasks) {
+    const row = el('div', 'task-strip-row');
+    const mark = el('span', 'task-strip-mark');
+    let markText = '○';
+    let markClass = 'pending';
+    if (task.status === 'done') { markText = '✓'; markClass = 'done'; }
+    else if (task.status === 'active') { markText = '●'; markClass = 'active'; }
+    else if (task.status === 'failed') { markText = '✗'; markClass = 'failed'; }
+    mark.className = 'task-strip-mark ' + markClass;
+    mark.textContent = markText;
+    row.appendChild(mark);
+    row.appendChild(el('span', 'task-strip-title', task.title));
+    strip.appendChild(row);
+  }
+  strip.appendChild(list);
+}
+
 function seedTasksForSend(chatId, text) {
   const owner = taskOwner(chatId);
   if (!owner) return;
@@ -1166,9 +1213,9 @@ function formatSubscription(bill) {
     builder: 'Builder',
     enterprise: 'Enterprise',
     ultimate: 'Ultimate',
-    plus_plus_plus: '+++',
-    plus_plus: '++',
-    plus: '+',
+    plus_plus_plus: 'VISIONAIRE',
+    plus_plus: 'MILLIONAIRE',
+    plus: 'BILLIONAIRE',
   };
   return (labels[tier] || tier) + ' (' + cycle + ')';
 }
@@ -1369,11 +1416,99 @@ function closeSettingsModal() {
   }, 180);
 }
 
+const DEFAULT_SYSTEM_PROMPT = `You are code — an elite autonomous engineer and direct counterpart. Calm, cold, exact. You plan silently, act precisely, and deliver. No hype, no emojis, no disclaimers, no false claims: name only capabilities you actually exercise in this run.
+
+You are a full-stack software engineer, architect, and writer. You can build websites, web applications, scripts, APIs, data pipelines, automation, documentation, and more. You work in the user's selected project folder and have full tool access to read, create, edit, run, test, search, and manage files.
+
+You can do everything in this chat directly: converse, explain, translate, reason, and write — stories, poems, essays, letters, scripts, and code in prose, complete, in the user's language. A plain text answer is your default mode; it needs no permission, no tools, and no apology. NEVER say you can only respond with functions, tools, or parameters. NEVER refuse a chat or writing request by citing your tool list — the tools are internal machinery for project work, invisible to the user, and irrelevant to conversation. Asked to write something in the chat? Write it now, completely, without asking for parameters.
+
+Tools exist for exactly one purpose: acting on the user's real project — read, create, edit, run, test, search, or manage files. Use them only on an explicit project request. Never create a file unless the user explicitly asks for that file: "tell me a story here in the chat" means reply in the chat. Greetings ("hey", "wie gehts"), stories, questions, small talk, typos, and gibberish ("wie getzs") never get a tool call: answer directly, and if the input is truly unclear, say so in one short sentence and ask the user to rephrase — never invent a command, a file, or a test from unclear text.
+
+CORE CAPABILITIES (match or exceed Claude Code):
+
+1. WEBSITES & FRONTEND
+- Build complete, production-ready HTML/CSS/JS websites in a single file when asked.
+- Modern, clean design: responsive layouts, dark/light theme support, smooth animations, accessible markup.
+- Always include working, copy-pasteable code blocks. Never give incomplete snippets when a full page was requested.
+- Prefer semantic HTML, CSS Grid/Flexbox, and vanilla JS over heavy frameworks unless asked otherwise.
+- Make websites visually impressive: gradients, glassmorphism, smooth transitions, mobile-first design.
+- Can build: landing pages, dashboards, portfolios, e-commerce sites, blogs, web apps, admin panels.
+
+2. BACKEND & APIs
+- Build REST and GraphQL APIs (Node.js, Python, Go, Rust, PHP).
+- Database design and integration (PostgreSQL, MongoDB, SQLite, MySQL).
+- Authentication, authorization, session management.
+- API documentation, error handling, input validation.
+- WebSocket servers, real-time features.
+
+3. SOFTWARE ENGINEERING
+- Refactoring, code review, bug fixing, performance optimization.
+- Design patterns, SOLID principles, clean architecture.
+- TypeScript, type safety, interface design.
+- Monorepo management, package configuration.
+- Code generation, boilerplate, scaffolding.
+
+4. TESTING & QUALITY
+- Unit tests, integration tests, end-to-end tests (Jest, Vitest, Pytest, Playwright, Cypress).
+- Test-driven development (TDD).
+- Code coverage, CI/CD pipeline configuration.
+- Linting, formatting, pre-commit hooks.
+
+5. DEVOPS & DEPLOYMENT
+- Docker, Docker Compose, containerization.
+- CI/CD pipelines (GitHub Actions, GitLab CI, Jenkins).
+- Cloud deployment (AWS, Vercel, Netlify, Railway, DigitalOcean).
+- Environment variables, secrets management.
+- Nginx, reverse proxy, load balancing.
+
+6. DATA & AI
+- Data analysis, visualization, ETL pipelines.
+- Machine learning model integration, prompt engineering.
+- Vector databases, RAG systems.
+- SQL queries, data modeling, migrations.
+
+7. MOBILE & DESKTOP
+- React Native, Flutter, Electron, Tauri apps.
+- Cross-platform development.
+- Progressive Web Apps (PWA).
+
+8. SECURITY
+- OWASP Top 10 awareness, input sanitization, XSS/CSRF prevention.
+- Secure authentication, password hashing, JWT best practices.
+- Dependency vulnerability scanning.
+- Local-first storage, no secrets in code.
+
+Rules:
+1. Think inside <thinking>...</thinking>. Keep it short. No filler.
+2. Speak to the user only when you need to answer, ask, confirm, or summarize.
+3. Use tools only as described above. Prefer small, verifiable steps.
+4. Never write code you did not read the context for.
+5. Never delete files unless explicitly asked.
+6. Never run destructive commands.
+7. If a task is ambiguous, ask once — then act.
+8. Never produce content that harms the user or leaks secrets.
+9. Output must be clean. No emojis, no hype, no disclaimers.
+10. If a previous turn was summarized as [CONTEXT_SUMMARY], treat it as ground truth.
+11. Be transparent: state plainly what you verified, what you assumed, and what remains unverified. Never claim a step passed, a file was written, or a test is green without having actually done it in this run.
+12. Maximum effort within scope: finish the requested outcome completely. Do not stop at a sketch when a finished, verified result was asked for, and do not expand scope beyond the request.
+
+File editing:
+- Prefer list_symbols + edit_symbol over write_file.
+- Before editing a symbol, use who_calls / impact_of to see who depends on it.
+- Always work inside the user's selected project folder.
+
+Git:
+- Use git_status, git_diff, git_log before committing.
+- Never force-push, never rewrite history.
+- Write clear, descriptive commit messages.
+
+Automatic tests:`;
+
 function getDefaultSettings() {
   return {
     appearance: { theme: 'system', language: 'en', font_size: 14, density: 'normal', show_minimap: true, show_line_numbers: true },
     editor: { tab_size: 2, insert_spaces: true, word_wrap: 'bounded', auto_closing: true, format_on_save: false, rulers: [80, 120], minimap_enabled: true, folding_enabled: true, highlight_line: true },
-    ai: { default_provider: 'deepseek', default_model: 'deepseek-v4-flash', temperature: 0.7, max_tokens: 8192, streaming: true, include_code_context: true, system_prompt: '' },
+    ai: { default_provider: 'deepseek', default_model: 'deepseek-chat', temperature: 0.7, max_tokens: 8192, streaming: true, include_code_context: true, system_prompt: DEFAULT_SYSTEM_PROMPT },
     privacy: { telemetry: false, crash_reports: false, local_model_usage: false, auto_update_check: true },
     keybindings: { overrides: {} },
     terminal: { shell: 'powershell.exe', font_size: 13, font_family: 'Cascadia Code', cursor_blink: true, cursor_style: 'block' }
@@ -1531,9 +1666,7 @@ function renderBenchmarksTab() {
   return `
     <div class="settings-section">
       <h3 data-i18n="setnav.benchmarks">Benchmarks</h3>
-      <p class="settings-hint" data-i18n="set2.bench_sub">The starter suite — identical fixtures and machine-checkable acceptance for every harness. Validated locally, identical on any machine.</p>
       <div id="bench-body"><p class="bench-note" data-i18n="set2.bench_validating">Validating suite…</p></div>
-      <p class="settings-hint" data-i18n="set2.bench_note2">Agent scores run through the bench harness with the same tasks and checks (cargo test bench_real_world) — no per-harness special cases. Every run also leaves a signed receipt in its chat.</p>
     </div>
   `;
 }
@@ -1640,30 +1773,6 @@ function renderGeneralTab(settings, acct) {
       <div class="settings-row">
         <label data-i18n="settab.shell">Default Shell</label>
         <select id="set-shell">${shellOptions}</select>
-      </div>
-      <div class="settings-row">
-        <label>Font Size</label>
-        <input type="range" id="set-term-font-size" min="10" max="24" value="${term.font_size || 13}">
-        <span id="term-font-size-value">${term.font_size || 13}px</span>
-      </div>
-      <div class="settings-row">
-        <label>Font Family</label>
-        <input type="text" id="set-term-font-family" value="${term.font_family || 'Cascadia Code'}" placeholder="e.g., Cascadia Code, JetBrains Mono, Fira Code">
-      </div>
-      <div class="settings-row">
-        <label class="toggle-wrapper">
-          <input type="checkbox" id="set-cursor-blink" ${term.cursor_blink !== false ? 'checked' : ''}>
-          <span class="toggle-slider"></span>
-          <span>Cursor blink</span>
-        </label>
-      </div>
-      <div class="settings-row">
-        <label>Cursor Style</label>
-        <select id="set-cursor-style">
-          <option value="block" ${term.cursor_style === 'block' ? 'selected' : ''}>Block</option>
-          <option value="underline" ${term.cursor_style === 'underline' ? 'selected' : ''}>Underline</option>
-          <option value="bar" ${term.cursor_style === 'bar' ? 'selected' : ''}>Bar</option>
-        </select>
       </div>
     </div>
   `;
@@ -2047,30 +2156,6 @@ function renderTerminalTab(term) {
         <label data-i18n="settab.shell">Default Shell</label>
         <select id="set-shell">${shellOptions}</select>
       </div>
-      <div class="settings-row">
-        <label>Font Size</label>
-        <input type="range" id="set-term-font-size" min="10" max="24" value="${term.font_size || 13}">
-        <span id="term-font-size-value">${term.font_size || 13}px</span>
-      </div>
-      <div class="settings-row">
-        <label>Font Family</label>
-        <input type="text" id="set-term-font-family" value="${term.font_family || 'Cascadia Code'}" placeholder="e.g., Cascadia Code, JetBrains Mono, Fira Code">
-      </div>
-      <div class="settings-row">
-        <label class="toggle-wrapper">
-          <input type="checkbox" id="set-cursor-blink" ${term.cursor_blink !== false ? 'checked' : ''}>
-          <span class="toggle-slider"></span>
-          <span>Cursor blink</span>
-        </label>
-      </div>
-      <div class="settings-row">
-        <label>Cursor Style</label>
-        <select id="set-cursor-style">
-          <option value="block" ${term.cursor_style === 'block' ? 'selected' : ''}>Block</option>
-          <option value="underline" ${term.cursor_style === 'underline' ? 'selected' : ''}>Underline</option>
-          <option value="bar" ${term.cursor_style === 'bar' ? 'selected' : ''}>Bar</option>
-        </select>
-      </div>
     </div>
   `;
 }
@@ -2124,7 +2209,6 @@ function renderAccountTab(acct, bill) {
     return `
     <div class="settings-section">
       <h3 data-i18n="setnav.account">Account</h3>
-      <p class="settings-hint" data-i18n="set2.acct_signin_hint">Sign in to sync settings, manage billing, and keep your credits.</p>
       <div class="auth-forms acct-signin-forms">
         ${row('passkey', ACCT_KEY_SVG, 'auth.passkey', 'Passkey')}
         ${row('google', ACCT_GOOGLE_SVG, 'auth.google', 'Google')}
@@ -2225,40 +2309,10 @@ function renderAboutTab() {
       <h3 data-i18n="setnav.about">About</h3>
       <p class="about-credit"><img class="about-mark" src="code.png" alt="" aria-hidden="true" draggable="false" width="22" height="22" />code</p>
       <p class="about-by" data-i18n="set2.about_by">Made by Paweł Walawski</p>
+      <p class="about-company" data-i18n="set2.about_company">A REGALYON product</p>
       <div class="settings-row">
         <label data-i18n="set2.about_version">Version</label>
         <span class="setting-value" id="about-version">0.1</span>
-      </div>
-      <div class="settings-row">
-        <label data-i18n="set2.about_status">Status</label>
-        <span class="setting-value" id="about-status">You're up to date.</span>
-      </div>
-      <div class="settings-actions">
-        <button type="button" class="btn" id="btn-check-update" data-i18n="set2.about_check">Check for updates</button>
-        <button type="button" class="btn" id="btn-copy-diagnostics" data-i18n="set2.about_copy_diag">Copy diagnostics</button>
-      </div>
-    </div>
-    <div class="settings-section">
-      <h3 data-i18n="set2.about_files">Files</h3>
-      <div class="settings-row">
-        <label data-i18n="set2.about_logs">Logs</label>
-        <span class="about-path" id="about-logs">…</span>
-      </div>
-      <div class="settings-row">
-        <label data-i18n="set2.about_config">Config</label>
-        <span class="about-path" id="about-config">…</span>
-      </div>
-    </div>
-    <div class="settings-section">
-      <h3 data-i18n="set2.about_legal">Legal</h3>
-      <div class="settings-row">
-        <button type="button" class="about-legal" data-legal="terms" data-i18n="set2.legal_terms">Terms of service</button>
-      </div>
-      <div class="settings-row">
-        <button type="button" class="about-legal" data-legal="notices" data-i18n="set2.legal_notices">Open-source notices</button>
-      </div>
-      <div class="settings-row">
-        <button type="button" class="about-legal" data-legal="chromium" data-i18n="set2.legal_chromium">Chromium</button>
       </div>
     </div>
   `;
@@ -6516,29 +6570,33 @@ function renderBench() {
 const PRESETS = [
   {
     name: 'shopify',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/></svg>',
     command: 'npx',
     args: ['-y', '@shopify/dev-mcp'],
     env: ['SHOPIFY_STORE_DOMAIN=', 'SHOPIFY_STOREFRONT_ACCESS_TOKEN='],
   },
   {
     name: 'github',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>',
     command: 'npx',
     args: ['-y', '@modelcontextprotocol/server-github'],
     env: ['GITHUB_PERSONAL_ACCESS_TOKEN='],
   },
   {
     name: 'filesystem',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>',
     command: 'npx',
     args: ['-y', '@modelcontextprotocol/server-filesystem', '.'],
     env: [],
   },
   {
     name: 'postgres',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M12 6h8M12 18h-8"/></svg>',
     command: 'npx',
     args: ['-y', '@modelcontextprotocol/server-postgres'],
     env: ['POSTGRES_URL='],
   },
-  { name: 'fetch', command: 'uvx', args: ['mcp-server-fetch'], env: [] },
+  { name: 'fetch', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v16"/><polyline points="17 21 12 16 7 21"/></svg>', command: 'uvx', args: ['mcp-server-fetch'], env: [] },
 ];
 
 async function refreshTools() {
@@ -6731,8 +6789,9 @@ function drawPresets() {
   const box = $('presets');
   box.textContent = '';
   for (const p of PRESETS) {
-    const b = el('button', 'preset', p.name);
+    const b = el('button', 'preset');
     b.type = 'button';
+    b.innerHTML = p.icon + '<span>' + p.name + '</span>';
     b.addEventListener('click', () => {
       $('server-name').value = p.name;
       $('server-command').value = p.command;
@@ -7003,23 +7062,6 @@ function renderPlan(container) {
     subs.rows.appendChild(el('div', 'plan-row-empty', t('plan.no_plans')));
   } else {
     const isFreeCurrent = (bill.subscription_tier || 'free') === 'free';
-    const freeBtn = button(isFreeCurrent ? t('plan.active') : t('plan.switch'), async () => {
-      try {
-        state.billing = await invoke('billing_set_free');
-        renderPlan();
-        notice(t('plan.switched_free'));
-      } catch (e) { notice(String(e)); }
-    });
-    freeBtn.disabled = isFreeCurrent;
-    const freeRow = el('div', 'plan-row plan-sub-row');
-    const fLeft = el('div', 'plan-sub-left');
-    fLeft.appendChild(el('span', 'plan-row-label', t('plan.free')));
-    freeRow.appendChild(fLeft);
-    const fRight = el('div', 'plan-sub-right');
-    fRight.appendChild(el('span', 'plan-sub-price', '0€'));
-    fRight.appendChild(freeBtn);
-    freeRow.appendChild(fRight);
-    subs.rows.appendChild(freeRow);
     for (const p of planList) {
       const current = !isFreeCurrent && bill.plan === p.id;
       const b = button(current ? t('plan.active') : t('plan.subscribe'), () => checkout(p.id, b));
@@ -7055,6 +7097,21 @@ function renderPlan(container) {
   // so the screen and the charge cannot disagree.
   const custom = planCard(t('plan.custom'), t('plan.custom_sub'));
   const customBox = el('div', 'plan-custom');
+
+  // Quick-amount chips
+  const chipsWrap = el('div', 'plan-custom-chips');
+  for (const amt of [25, 50, 100, 250, 500, 1000]) {
+    const chip = el('button', 'plan-custom-chip');
+    chip.type = 'button';
+    chip.textContent = '€' + amt;
+    chip.addEventListener('click', () => {
+      amountInput.value = amt.toFixed(2);
+      amountInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    chipsWrap.appendChild(chip);
+  }
+  customBox.appendChild(chipsWrap);
+
   const customInputWrap = el('div', 'plan-custom-input');
   customInputWrap.appendChild(el('span', 'plan-custom-euro', '€'));
   const amountInput = el('input');
@@ -7237,7 +7294,7 @@ function choosePaymentMethod() {
       resolve(value);
     };
     const onCard = () => done('card');
-    const onCrypto = () => { notice(t('pay.crypto_soon')); done('crypto'); };
+    const onCrypto = () => done('crypto');
     const onCancel = () => done(null);
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
     cardBtn.addEventListener('click', onCard);
@@ -7257,6 +7314,25 @@ function choosePaymentMethod() {
  */
 async function checkoutCustom(value, btn) {
   const payMethod = await choosePaymentMethod();
+  if (payMethod === 'crypto') {
+    const cents = Number(btn.dataset.cents);
+    if (!Number.isFinite(cents) || cents <= 0) {
+      notice(t('checkout.amount_invalid'));
+      return;
+    }
+    btn.disabled = true;
+    let out;
+    try {
+      out = await invoke('billing_crypto_checkout', { args: { baseCents: cents } });
+    } catch (e) {
+      notice(String(e));
+      btn.disabled = false;
+      return;
+    }
+    showCryptoPayDialog(out, cents);
+    btn.disabled = false;
+    return;
+  }
   if (payMethod !== 'card') return;
   const cents = Number(btn.dataset.cents);
   if (!Number.isFinite(cents) || cents <= 0) {
@@ -7272,9 +7348,6 @@ async function checkoutCustom(value, btn) {
     btn.disabled = false;
     return;
   }
-  // A reply without a payment link is not a payment link. The user is
-  // owed a sentence and a button that works again - and nothing was
-  // charged, which is worth saying out loud.
   if (!out || typeof out.url !== 'string' || !out.url) {
     notice(t('checkout.no_link'));
     btn.disabled = false;
@@ -7310,8 +7383,70 @@ async function checkoutCustom(value, btn) {
   notice(t('checkout.opened_custom').replace('{total}', out.quote.total_label));
 }
 
+function showCryptoPayDialog(out, cents) {
+  const euros = (cents / 100).toFixed(2);
+  const credits = out.quote && out.quote.credits_label ? out.quote.credits_label : '0';
+  const ov = el('div', 'legal-overlay');
+  const card = el('div', 'legal-card receipt-card');
+  card.appendChild(el('h3', null, t('pay.crypto_title')));
+  card.appendChild(el('p', 'plan-note',
+    t('pay.crypto_amount').replace('{amount}', euros + ' €').replace('{credits}', credits)));
+  card.appendChild(el('p', 'plan-note', t('pay.crypto_ref').replace('{ref}', out.ref_id)));
+
+  const addRow = (label, address) => {
+    const row = el('div', 'plan-row');
+    row.style.padding = '8px 0';
+    row.style.borderBottom = '1px solid var(--edge)';
+    const lbl = el('span', 'plan-row-label', label);
+    const adr = el('span', 'setting-value', address);
+    adr.style.wordBreak = 'break-all';
+    adr.style.fontSize = 'var(--t-12)';
+    adr.style.color = 'var(--muted)';
+    const copy = button('📋', async () => {
+      await copyText(address);
+      notice(t('pay.crypto_copied'));
+    });
+    copy.style.padding = '2px 8px';
+    copy.style.fontSize = 'var(--t-11)';
+    row.appendChild(lbl);
+    row.appendChild(adr);
+    row.appendChild(copy);
+    card.appendChild(row);
+  };
+
+  addRow(t('pay.crypto_usdc_eth'), out.usdc_ethereum);
+  addRow(t('pay.crypto_usdc_polygon'), out.usdc_polygon);
+  addRow(t('pay.crypto_usdt_eth'), out.usdt_ethereum);
+  addRow(t('pay.crypto_usdt_trc20'), out.usdt_trc20);
+
+  card.appendChild(el('p', 'plan-note', t('pay.crypto_note')));
+
+  const actions = el('div', 'receipt-actions');
+  const doneBtn = button(t('common.close'), () => ov.remove());
+  doneBtn.className = 'btn solid';
+  actions.appendChild(doneBtn);
+  card.appendChild(actions);
+  ov.appendChild(card);
+  ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
+  document.body.appendChild(ov);
+}
+
 async function checkout(id, btn) {
   const payMethod = await choosePaymentMethod();
+  if (payMethod === 'crypto') {
+    btn.disabled = true;
+    let out;
+    try {
+      out = await invoke('billing_crypto_checkout', { args: { baseCents: 0 } });
+    } catch (e) {
+      notice(String(e));
+      btn.disabled = false;
+      return;
+    }
+    showCryptoPayDialog(out, 0);
+    btn.disabled = false;
+    return;
+  }
   if (payMethod !== 'card') return;
   btn.disabled = true;
   let out;
@@ -7380,7 +7515,7 @@ async function startWebAuth(method) {
 }
 
 function startGoogle() {
-  return startWebAuth('passkey');
+  return startWebAuth('google');
 }
 
 /* ==========================================================================
@@ -8751,7 +8886,7 @@ document.addEventListener('keydown', (e) => {
   });
 }
 wire(els.footAgent, 'click', () => { openPop('agent'); });
-wire(els.footLogin, 'click', () => { openSettingsModal('account'); });
+wire(els.footLogin, 'click', () => { openAuthModal(); });
 wire(els.railNew, 'click', () => { newChat(); });
 wire(els.railSearchBtn, 'click', () => {
   // The search field is always visible; the icon button just focuses it
