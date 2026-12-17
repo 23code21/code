@@ -754,6 +754,9 @@ pub struct AppState {
     /// different depths, and the depth belongs to the conversation, the
     /// same way the model and the workspace do.
     efforts: Arc<Mutex<HashMap<ChatId, Effort>>>,
+    /// Selected free-tier model (Nemotron, Flint, Muse Ember, Iceman).
+    /// Used by the free backend provider to request the right model.
+    active_free_model: Arc<Mutex<String>>,
     /// Non-empty when `team_policy.json` existed but failed to load.
     /// Surfaced as a bridge warning on every run while it persists
     /// (a corrupt policy file must never read as "no policy").
@@ -1097,6 +1100,7 @@ impl AppState {
             active_open_source_model: Arc::new(Mutex::new(None)),
             active_deepseek_model: Arc::new(Mutex::new(default_deepseek_model())),
             active_custom_model: Arc::new(Mutex::new(None)),
+            active_free_model: Arc::new(Mutex::new(default_free_model())),
             model_pulls: Arc::new(Mutex::new(HashMap::new())),
             run_tasks: Arc::new(Mutex::new(HashMap::new())),
             efforts: Arc::new(Mutex::new(HashMap::new())),
@@ -1628,6 +1632,14 @@ fn default_deepseek_model() -> String {
         .unwrap_or_else(|| "deepseek-v4-flash".into())
 }
 
+fn default_free_model() -> String {
+    std::env::var("CODE_FREE_MODEL")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "nemotron3:8b".into())
+}
+
 /// Model label actually constructed by `build_provider` for `active`
 /// (env overrides included; the local model is session state). Single
 /// truth for `get_provider` and the `set_provider` response, so the UI
@@ -1938,6 +1950,7 @@ async fn free_backend_provider(
     data_dir: &Path,
     active: ActiveProvider,
     deepseek_model: &str,
+    free_model: &str,
 ) -> Result<Option<Provider>> {
     if !free_backend_applies(active, deepseek_model) {
         return Ok(None);
@@ -1952,7 +1965,7 @@ async fn free_backend_provider(
                 .build()?;
             let resp = client
                 .post(format!("{base}/api/free/adopt"))
-                .json(&serde_json::json!({ "device_id": device_id }))
+                .json(&serde_json::json!({ "device_id": device_id, "model": free_model }))
                 .send()
                 .await
                 .map_err(|e| anyhow!("Free tier: could not reach the free server ({base}): {e}"))?;
@@ -1974,7 +1987,7 @@ async fn free_backend_provider(
             let model = v
                 .get("model")
                 .and_then(|m| m.as_str())
-                .unwrap_or("llama-3.1-8b")
+                .unwrap_or(free_model)
                 .to_string();
             let creds = FreeBackendCreds { key, model };
             // Persist best-effort (tmp + rename): losing the file only
@@ -2230,6 +2243,7 @@ async fn build_bundle(
     active: ActiveProvider,
     local_model: &str,
     deepseek_model: &str,
+    free_model: &str,
     open_source_model: Option<&str>,
     workspace: Option<PathBuf>,
     lsp: Arc<LspManager>,
@@ -2266,7 +2280,7 @@ let cm = code_core::provider_build::find_custom_model_env(
                 &code_core::model_fabric::ModelId::new(tag),
                 code_core::llm::DEFAULT_REQUEST_TIMEOUT_SECS,
             )?
-    } else if let Some(p) = free_backend_provider(&data_dir, active, deepseek_model).await? {
+    } else if let Some(p) = free_backend_provider(&data_dir, active, deepseek_model, free_model).await? {
         // Cloud free tier: per-device virtual key against the backend
         // proxy (adopted on first use). No local model involved.
         p
@@ -2315,6 +2329,13 @@ let cm = code_core::provider_build::find_custom_model_env(
 
     agent.lsp = Some(lsp);
     agent.mcp = Some(mcp);
+
+    // Wende das gespeicherte Frontend-System-Prompt (DEFAULT_SYSTEM_PROMPT
+    // aus ide.js, gespeichert in settings.ai.system_prompt) auf den Agent an.
+    let settings = code_core::settings::load_settings(&data_dir).await;
+    if !settings.ai.system_prompt.trim().is_empty() {
+        agent.system_prompt = settings.ai.system_prompt;
+    }
 
     if let Some(ws) = &workspace {
         agent = agent.snapshot_for_run().with_workspace_root(ws.clone());
@@ -3543,6 +3564,7 @@ async fn activate_session(state: &AppState, password: String) -> Result<(), Stri
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
     let deepseek_model = state.active_deepseek_model.lock().await.clone();
+    let free_model = state.active_free_model.lock().await.clone();
     let open_source_model = state.active_open_source_model.lock().await.clone();
     let bundle = match build_bundle(
         state.data_dir.clone(),
@@ -3551,6 +3573,7 @@ async fn activate_session(state: &AppState, password: String) -> Result<(), Stri
         active,
         &local_model,
         &deepseek_model,
+        &free_model,
         open_source_model.as_deref(),
         None,
         state.lsp.clone(),
@@ -3560,11 +3583,6 @@ async fn activate_session(state: &AppState, password: String) -> Result<(), Stri
     {
         Ok(b) => b,
         Err(first) => {
-            // A provider/env hiccup must never leave the vault looking
-            // locked: the vault itself opened fine. Fall back to the
-            // always-configured DeepSeek (Turbo) bundle so the session
-            // installs and chats/credits work; the picker can switch
-            // providers again from a live session.
             tracing::warn!("session bundle build failed ({first}); falling back to Turbo/DeepSeek");
             build_bundle(
                 state.data_dir.clone(),
@@ -3573,6 +3591,7 @@ async fn activate_session(state: &AppState, password: String) -> Result<(), Stri
                 ActiveProvider::Turbo,
                 &local_model,
                 "deepseek-chat",
+                "nemotron3:8b",
                 None,
                 None,
                 state.lsp.clone(),
@@ -4704,6 +4723,21 @@ async fn settings_update(
 }
 
 #[tauri::command]
+async fn free_model_get(state: State<'_, AppState>) -> Result<String, String> {
+    Ok(state.active_free_model.lock().await.clone())
+}
+
+#[tauri::command]
+async fn free_model_set(state: State<'_, AppState>, model: String) -> Result<String, String> {
+    let valid = ["nemotron3:8b", "nemotron3:flint", "muse:ember", "iceman:8b"];
+    if !valid.iter().any(|&m| m == model) {
+        return Err("invalid free model".into());
+    }
+    *state.active_free_model.lock().await = model.clone();
+    Ok(model)
+}
+
+#[tauri::command]
 async fn billing_status(state: State<'_, AppState>) -> Result<BillingStatusOut, String> {
     Ok(billing_status_for(&account_dir(&state)).await)
 }
@@ -5616,6 +5650,7 @@ async fn select_chat(state: State<'_, AppState>, chat_id: ChatId) -> Result<Vec<
     if let Some(pw) = master_pw {
         let local_model = state.active_local_model.lock().await.clone();
         let deepseek_model = state.active_deepseek_model.lock().await.clone();
+        let free_model = state.active_free_model.lock().await.clone();
         let open_source_model = state.active_open_source_model.lock().await.clone();
         let bundle = build_bundle(
             state.data_dir.clone(),
@@ -5624,6 +5659,7 @@ async fn select_chat(state: State<'_, AppState>, chat_id: ChatId) -> Result<Vec<
             active,
             &local_model,
             &deepseek_model,
+            &free_model,
             open_source_model.as_deref(),
             root_opt.clone(),
             state.lsp.clone(),
@@ -6017,6 +6053,7 @@ async fn set_workspace(
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
     let deepseek_model = state.active_deepseek_model.lock().await.clone();
+    let free_model = state.active_free_model.lock().await.clone();
     let open_source_model = state.active_open_source_model.lock().await.clone();
     if let Some(pw) = master_pw {
         let bundle = build_bundle(
@@ -6026,6 +6063,7 @@ async fn set_workspace(
             active,
             &local_model,
             &deepseek_model,
+            &free_model,
             open_source_model.as_deref(),
             Some(canon.clone()),
             state.lsp.clone(),
@@ -9320,6 +9358,7 @@ async fn send_message(
             let active = *state.active_provider.lock().await;
             let local_model = state.active_local_model.lock().await.clone();
             let deepseek_model = state.active_deepseek_model.lock().await.clone();
+            let free_model = state.active_free_model.lock().await.clone();
             let open_source_model = state.active_open_source_model.lock().await.clone();
             let root_opt = workspace_for(&state, args.chat_id).await.ok();
             if let Ok(bundle) = build_bundle(
@@ -9329,6 +9368,7 @@ async fn send_message(
                 active,
                 &local_model,
                 &deepseek_model,
+                &free_model,
                 open_source_model.as_deref(),
                 root_opt,
                 state.lsp.clone(),
@@ -13419,7 +13459,8 @@ async fn video_message_post(
     let active = *state.active_provider.lock().await;
     let local_model = state.active_local_model.lock().await.clone();
     let deepseek_model = state.active_deepseek_model.lock().await.clone();
-    let provider = match free_backend_provider(&state.data_dir, active, &deepseek_model).await {
+    let free_model = state.active_free_model.lock().await.clone();
+    let provider = match free_backend_provider(&state.data_dir, active, &deepseek_model, &free_model).await {
         Ok(Some(p)) => p,
         Ok(None) => build_provider(active, &local_model, &deepseek_model)
             .map_err(|e| format!("Kein Modell verfügbar: {e:#}"))?,
@@ -14186,6 +14227,8 @@ account_profile_get,
             memory_global_set,
             settings_get,
             settings_update,
+            free_model_get,
+            free_model_set,
             init_error,
             auth_login,
             auth_register,
@@ -15312,6 +15355,7 @@ mod release_gate_tests {
         let active = *state.active_provider.lock().await;
         let local_model = state.active_local_model.lock().await.clone();
         let deepseek_model = state.active_deepseek_model.lock().await.clone();
+        let free_model = state.active_free_model.lock().await.clone();
         let open_source_model = state.active_open_source_model.lock().await.clone();
         let bundle = super::build_bundle(
             state.data_dir.clone(),
@@ -15320,6 +15364,7 @@ mod release_gate_tests {
             active,
             &local_model,
             &deepseek_model,
+            &free_model,
             open_source_model.as_deref(),
             Some(workspace.clone()),
             state.lsp.clone(),

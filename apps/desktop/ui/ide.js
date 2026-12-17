@@ -6325,6 +6325,15 @@ async function selectModel(m) {
     refreshModels();
     return;
   }
+  if (m.provider === 'free') {
+    // Free-tier models (Nemotron, Flint, Muse Ember, Iceman) via virtual key
+    try {
+      await invoke('free_model_set', { model: m.id });
+      await invoke('set_provider', { provider: 'Free' });
+    } catch (e) { notice(String(e)); await refreshModels(); return; }
+    refreshModels();
+    return;
+  }
   try {
     await invoke('set_provider', { provider: providerFor(m) });
   } catch (e) { notice(String(e)); }
